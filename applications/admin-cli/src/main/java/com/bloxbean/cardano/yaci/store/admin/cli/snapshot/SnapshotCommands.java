@@ -331,9 +331,15 @@ public class SnapshotCommands {
                 var repo = new com.bloxbean.cardano.yaci.store.snapshot.remote.SnapshotRepository(store);
                 // Chosen against this target's schema too, so latest is the newest snapshot it can take.
                 com.bloxbean.cardano.yaci.store.snapshot.remote.SnapshotRepository.Resolved resolved;
+                // latest also skips a snapshot the import would refuse on settings or retention; one named
+                // by id is left to the import's preflight, which reports every blocker at once.
                 try (java.sql.Connection target = support.connect()) {
-                    resolved = repo.resolve(support.network(), snapshot,
-                            SnapshotRemoteCommands.compatibility(registry, target, support.schema()), new ProgressPrinter(0));
+                    var problems = com.bloxbean.cardano.yaci.store.snapshot.remote.SnapshotRepository.isLatest(snapshot)
+                            ? SnapshotRemoteCommands.importable(registry, support.targetSettings(),
+                                    com.bloxbean.cardano.yaci.store.snapshot.manifest.Retention.epochStake(
+                                            support.epochStakeEpochs(epochStakeEpochs)), target, support.schema())
+                            : SnapshotRemoteCommands.compatibility(registry, target, support.schema());
+                    resolved = repo.resolve(support.network(), snapshot, problems, new ProgressPrinter(0));
                 }
                 Path dir = Path.of(workDir).toAbsolutePath().normalize()
                         .resolve("snapshot-" + resolved.entry().snapshotId());

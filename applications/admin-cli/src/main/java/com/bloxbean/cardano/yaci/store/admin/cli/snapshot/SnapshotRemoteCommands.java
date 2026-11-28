@@ -2,6 +2,7 @@ package com.bloxbean.cardano.yaci.store.admin.cli.snapshot;
 
 import com.bloxbean.cardano.yaci.store.admin.cli.Groups;
 import com.bloxbean.cardano.yaci.store.admin.cli.common.CommandFailedException;
+import com.bloxbean.cardano.yaci.store.snapshot.load.ImportSettingsCheck;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.ManifestValidator;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.SnapshotManifest;
 import com.bloxbean.cardano.yaci.store.snapshot.remote.SnapshotIndex;
@@ -14,6 +15,7 @@ import org.springframework.shell.command.annotation.Option;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import static com.bloxbean.cardano.yaci.store.admin.cli.common.ConsoleWriter.info;
@@ -115,7 +117,7 @@ public class SnapshotRemoteCommands {
                     description = "Also list staged snapshots, from the store itself (needs an s3:// or local location)")
             boolean all,
             @Option(longNames = "check", defaultValue = "false",
-                    description = "Fetch each manifest and report whether this release can import it")
+                    description = "Fetch each manifest and report whether this release can import it with the configured stores and settings")
             boolean check) {
         String net = network != null && !network.isBlank() ? network : support.network();
         try (SnapshotStore store = support.remoteStore(remote)) {
@@ -133,17 +135,18 @@ public class SnapshotRemoteCommands {
             }
             String format = "  %-36s %-6s %6s %10s %10s %-32s %s";
             writeLn(format, "id", "state", "epoch", "block", "size", "release", "signed");
-            SnapshotSpecRegistry registry = check ? support.registry(null, false) : null;
+            SnapshotSpecRegistry registry = check ? support.configuredRegistry() : null;
             for (SnapshotIndex.Entry e : entries) {
                 var d = SnapshotRepository.describe(e);
                 writeLn(format, d.get("id"), d.get("state"), d.get("epoch"), d.get("block"), d.get("size"),
                         d.get("release"), d.get("signed"));
                 if (check) {
                     try {
-                        repo.resolve(net, e.snapshotId(), compatibility(registry), null);
-                        writeLn(success("    importable by this release"));
+                        repo.resolve(net, e.snapshotId(),
+                                importable(registry, support.targetSettings(), support.defaultRetention()), null);
+                        writeLn(success("    importable by this release with the configured stores and settings"));
                     } catch (Exception ex) {
-                        writeLn(warn("    %s", ex.getMessage().replace("\n", "\n    ")));
+                        writeLn(warn("    %s", String.valueOf(ex.getMessage()).replace("\n", "\n    ")));
                     }
                 }
             }
@@ -186,7 +189,12 @@ public class SnapshotRemoteCommands {
         try (SnapshotStore store = support.remoteStore(remote)) {
             SnapshotRepository repo = new SnapshotRepository(store);
             ProgressPrinter printer = new ProgressPrinter(0);
-            var resolved = repo.resolve(net, snapshot, compatibility(support.registry(null, false)), printer);
+            // latest also skips a snapshot the import would refuse on settings; one named by id is left to
+            // the import's own checks, so a mirror can download it whatever its own settings.
+            SnapshotSpecRegistry registry = support.configuredRegistry();
+            var resolved = repo.resolve(net, snapshot, SnapshotRepository.isLatest(snapshot)
+                    ? importable(registry, support.targetSettings(), support.defaultRetention())
+                    : compatibility(registry), printer);
             printSnapshot(resolved, store);
             Path out = Path.of(output).toAbsolutePath().normalize();
             SnapshotCliSupport.ensureDirectory(out);
@@ -227,6 +235,29 @@ public class SnapshotRemoteCommands {
     /** What stops this release importing a manifest, under {@code registry}'s selection. */
     static Function<SnapshotManifest, List<String>> compatibility(SnapshotSpecRegistry registry) {
         return m -> new ManifestValidator(registry).validate(m);
+    }
+
+    /**
+     * What stops the import taking a published manifest into a target with these settings, checked before
+     * anything is downloaded ({@link ImportSettingsCheck#candidateBlockers}). For choosing {@code latest} and
+     * for {@code list --check}; a snapshot named by id is left to the import's own checks, so a mirror can
+     * still download one by id whatever its own settings.
+     */
+    static Function<SnapshotManifest, List<String>> importable(SnapshotSpecRegistry registry,
+                                                               Map<String, String> targetSettings,
+                                                               Map<String, String> retention) {
+        return m -> ImportSettingsCheck.candidateBlockers(m, registry, targetSettings, retention);
+    }
+
+    /** {@link #importable(SnapshotSpecRegistry, Map, Map)}, then the target's schema. */
+    static Function<SnapshotManifest, List<String>> importable(SnapshotSpecRegistry registry,
+                                                               Map<String, String> targetSettings,
+                                                               Map<String, String> retention,
+                                                               java.sql.Connection target, String schema) {
+        return m -> {
+            List<String> problems = importable(registry, targetSettings, retention).apply(m);
+            return problems.isEmpty() ? compatibility(registry, target, schema).apply(m) : problems;
+        };
     }
 
     /**

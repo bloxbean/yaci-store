@@ -164,6 +164,15 @@ public class SnapshotCliSupport {
     }
 
     /**
+     * Specs selected by the configured store flags, the way {@link #importRegistry} selects them from the
+     * target's schema-only profile, for commands that run without a target schema.
+     */
+    public SnapshotSpecRegistry configuredRegistry() {
+        return registry(null, false).selectModules(java.util.Set.copyOf(enabledModules()))
+                .withoutDisabledOptionalTables(this::setting);
+    }
+
+    /**
      * Specs for producing a snapshot from this source: the imported tables of store modules the
      * source has disabled are left out, since it never writes their history.
      */
@@ -355,6 +364,11 @@ public class SnapshotCliSupport {
         Map<String, String> settings = targetSettings();
         return "true".equalsIgnoreCase(settings.get("store.adapot.epoch-stake-pruning-enabled"))
                 ? Integer.parseInt(settings.get("store.adapot.epoch-stake-safe-epochs").trim()) : 0;
+    }
+
+    /** What an import without {@code --epoch-stake-epochs} drops: {@code epoch_stake} as the target prunes it. */
+    public Map<String, String> defaultRetention() {
+        return com.bloxbean.cardano.yaci.store.snapshot.manifest.Retention.epochStake(epochStakeEpochs(0));
     }
 
     /** @param epochStakeEpochs keep only the newest N epochs of {@code epoch_stake}; 0 keeps every epoch */
