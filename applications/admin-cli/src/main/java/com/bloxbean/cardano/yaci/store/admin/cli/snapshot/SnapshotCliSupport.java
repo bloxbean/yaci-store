@@ -366,6 +366,11 @@ public class SnapshotCliSupport {
                 ? Integer.parseInt(settings.get("store.adapot.epoch-stake-safe-epochs").trim()) : 0;
     }
 
+    /** What an import without {@code --epoch-stake-epochs} drops: {@code epoch_stake} as the target prunes it. */
+    public Map<String, String> defaultRetention() {
+        return com.bloxbean.cardano.yaci.store.snapshot.manifest.Retention.epochStake(epochStakeEpochs(0));
+    }
+
     /** @param epochStakeEpochs keep only the newest N epochs of {@code epoch_stake}; 0 keeps every epoch */
     public ImportOptions importOptions(String manifest, String workDir, int workers, String memoryLimit,
                                        long minFreeDiskGb, boolean allowUnsigned, String specFile,

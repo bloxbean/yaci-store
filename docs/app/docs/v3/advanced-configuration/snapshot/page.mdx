@@ -781,7 +781,9 @@ snapshot import --snapshot 4417bd67 --remote https://snapshots.example.org/v1 --
 `--snapshot latest` picks the newest live snapshot that this release can import into this target.
 It checks each candidate's manifest against the digest in the index, then against the local
 specifications, the target's schema and the target's settings, and skips one this target cannot
-import with a message saying why. `--snapshot <id>` accepts a
+import with a message saying why. A snapshot named with `--snapshot <id>` is checked against the
+specifications and the schema only; the import's own checks then report every other blocker at once.
+`--snapshot <id>` accepts a
 unique prefix of a live snapshot's id, or the full id of a staged one. The network is always the
 target's configured one. Before anything is downloaded, the import prints the chosen snapshot: its
 point, the release and commit that made it, size, stores, history split, signature, and whether it
@@ -810,8 +812,9 @@ Compatibility is decided by what a snapshot contains, never by comparing version
   definitions.
 - **The target's settings** must allow it, as the import checks them: the settings a table must share
   with its source (whole transactions or only their bodies in `transaction_cbor`, the CIP-113
-  registries), the pruning a snapshot that keeps only part of a table's history needs, and a source
-  that never pruned.
+  registries), the pruning the target needs for the history the import keeps (`epoch_stake` with
+  `--epoch-stake-epochs`), and a source that never pruned. `latest` and `snapshot list --check` apply
+  this check; a snapshot named by id meets it in the import.
 
 Two releases with the same tables and migrations, for example two betas without a schema change,
 import each other's snapshots. A release that adds a migration does not take a snapshot from the
@@ -823,8 +826,10 @@ import is the oldest that can restore one.
 For an air-gapped target or a mirror, `snapshot download --snapshot latest --output /dir` writes the
 whole snapshot to a directory, resuming parts already downloaded. Then use
 `snapshot import --manifest /dir/<manifest>`. With no target schema to read, `snapshot download` and
-`snapshot list --check` select tables and check settings from the configured store flags and
-settings, so run them with the same configuration as the import.
+`snapshot list --check` select tables and check settings from the CLI's own configuration, so run them
+with the same profiles and store settings as the application that will import, with the store flags
+set the same way rather than left to their defaults. A mirror that serves targets with different
+settings downloads each snapshot by id: `--snapshot <id>` checks only the specifications.
 
 To test without a cloud account, run MinIO locally and point `store.snapshot.remote.endpoint` at it
 (`http://localhost:9000`, `path-style` on).

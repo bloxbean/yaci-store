@@ -33,6 +33,12 @@ public class SnapshotRepositoryTest {
 
     /** A real exported snapshot directory: parts, manifest and SHA256SUMS. */
     public static Path snapshot(Path dir, String id, int epoch, String flavor) throws IOException {
+        return snapshot(dir, id, epoch, flavor, Map.of());
+    }
+
+    /** As {@link #snapshot(Path, String, int, String)}, exported with these store settings. */
+    public static Path snapshot(Path dir, String id, int epoch, String flavor, Map<String, String> settings)
+            throws IOException {
         Path data = dir.resolve("data");
         List<SnapshotManifest.FileEntry> files = new ArrayList<>();
         List<String> owners = new ArrayList<>();
@@ -56,7 +62,7 @@ public class SnapshotRepositoryTest {
         var point = new ConsistencyPoint("preprod", 1, epoch, epoch * 1000L, epoch * 100L, "ab".repeat(32),
                 "cd".repeat(32), 7, 1700000000L, 1);
         var manifest = new SnapshotManifest(ManifestCodec.FORMAT_VERSION, id, "2026-10-17T00:00:0" + (epoch % 10) + "Z",
-                "test", "3.0.0", ManifestCodec.SPEC_FORMAT_VERSION, "duck", "1", point, null, List.of("blocks"), Map.of(),
+                "test", "3.0.0", ManifestCodec.SPEC_FORMAT_VERSION, "duck", "1", point, null, List.of("blocks"), settings,
                 "s", "f", List.of(table), parts, List.of(), Map.of(), flavor,
                 SnapshotManifest.FLAVOR_PRUNED.equals(flavor) ? Map.of("epoch_stake.epochs", "8") : null);
         Path manifestPath = out.resolve("yaci-preprod-e" + epoch + "-" + id.substring(0, 8) + ".manifest.json");
@@ -119,6 +125,25 @@ public class SnapshotRepositoryTest {
                 .hasMessageContaining("cannot be imported by this release");
         assertThatThrownBy(() -> repo.resolve("mainnet", "latest", m -> List.of(), null))
                 .hasMessageContaining("No live snapshot is published for mainnet");
+    }
+
+    /** The import's settings checks, applied while choosing latest: a refused newer snapshot gives way to an older one. */
+    @Test
+    void latestSkipsASnapshotTheTargetsSettingsRefuse() throws Exception {
+        var repo = new SnapshotRepository(new LocalSnapshotStore(tmp.resolve("bucket")));
+        repo.publish(snapshot(tmp.resolve("s1"), ID1, 100, null), 1, true, null);
+        repo.publish(snapshot(tmp.resolve("s2"), ID2, 102, null, Map.of("store.utxo.pruning-enabled", "true")),
+                1, true, null);
+        var registry = com.bloxbean.cardano.yaci.store.snapshot.spec.SnapshotSpecRegistry.builtIn();
+        java.util.function.Function<SnapshotManifest, List<String>> settings =
+                m -> com.bloxbean.cardano.yaci.store.snapshot.load.ImportSettingsCheck.blockers(m, registry, Map.of());
+        List<String> messages = new ArrayList<>();
+
+        assertThat(repo.resolve("preprod", "latest", settings, messages::add).entry().snapshotId()).isEqualTo(ID1);
+        assertThat(messages).anyMatch(m -> m.contains("Skipping " + ID2) && m.contains("store.utxo.pruning-enabled"));
+        assertThat(SnapshotRepository.isLatest("latest")).isTrue();
+        assertThat(SnapshotRepository.isLatest(null)).isTrue();
+        assertThat(SnapshotRepository.isLatest(ID2)).isFalse();
     }
 
     @Test

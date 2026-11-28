@@ -1,5 +1,6 @@
 package com.bloxbean.cardano.yaci.store.snapshot.load;
 
+import com.bloxbean.cardano.yaci.store.snapshot.manifest.ManifestValidator;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.Retention;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.SnapshotManifest;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.SourcePruning;
@@ -13,9 +14,10 @@ import java.util.TreeMap;
 
 /**
  * What stops a snapshot going to a target because of the settings the two ran with, rather than its
- * tables or schema. The import applies it, and so do {@code snapshot list --check}, {@code snapshot download}
- * and {@code snapshot import --snapshot latest} before they pick a snapshot, so {@code latest} skips one the
- * import would refuse and takes an older one that fits.
+ * tables or schema. The import applies {@link #blockers}; {@code snapshot list --check}, and
+ * {@code snapshot download} and {@code snapshot import} with {@code --snapshot latest}, apply
+ * {@link #candidateBlockers} before they pick a snapshot, so {@code latest} skips one the import would
+ * refuse and takes an older one that fits.
  */
 public final class ImportSettingsCheck {
 
@@ -23,9 +25,40 @@ public final class ImportSettingsCheck {
     }
 
     /**
-     * @param manifest       the snapshot, with any retention the import adds already applied
+     * What the import's preflight would refuse a published snapshot for, before anything is downloaded,
+     * checked in the same order: the retention the import applies, the specifications, then the settings.
+     * The signature, the target's schema and its import journal are checked elsewhere.
+     *
+     * @param published          the manifest as published
+     * @param registry           the specifications selected for the target
+     * @param targetSettings     the target's store settings, as for {@link #blockers}
+     * @param requestedRetention what the import is asked to drop, e.g. {@code Retention.epochStake(n)}
+     * @return the problems, empty when the import would get past them
+     */
+    public static List<String> candidateBlockers(SnapshotManifest published, SnapshotSpecRegistry registry,
+                                                 Map<String, String> targetSettings,
+                                                 Map<String, String> requestedRetention) {
+        ManifestValidator validator = new ManifestValidator(registry);
+        if (published.tables() == null) {
+            return validator.validate(published);
+        }
+        SnapshotManifest manifest;
+        try {
+            manifest = Retention.apply(published,
+                    Retention.forTarget(published, targetSettings, requestedRetention, new TreeMap<>()));
+        } catch (IllegalArgumentException e) {
+            return List.of(e.getMessage());
+        }
+        List<String> problems = validator.validate(manifest);
+        return problems.isEmpty() ? blockers(manifest, registry, targetSettings) : problems;
+    }
+
+    /**
+     * @param manifest       the snapshot, with the retention the import applies (see {@link #candidateBlockers})
      * @param registry       the specifications selected for the target
-     * @param targetSettings the target's store settings, as {@code SnapshotCliSupport.targetSettings()} builds them
+     * @param targetSettings the target's store settings, as {@code SnapshotCliSupport.targetSettings()} builds them:
+     *                       every must-match and pruning setting, with its default filled in, since a
+     *                       missing one reads as {@code false}
      * @return the problems, empty when the settings allow the import
      */
     public static List<String> blockers(SnapshotManifest manifest, SnapshotSpecRegistry registry,
@@ -77,8 +110,9 @@ public final class ImportSettingsCheck {
                 continue;
             }
             for (String setting : spec.mustMatch()) {
-                String exported = source.getOrDefault(setting, "false");
-                String wanted = targetSettings.getOrDefault(setting, "false");
+                // A setting recorded as null reads like one not recorded at all.
+                String exported = java.util.Objects.requireNonNullElse(source.get(setting), "false");
+                String wanted = java.util.Objects.requireNonNullElse(targetSettings.get(setting), "false");
                 if (!exported.equalsIgnoreCase(wanted)) {
                     problems.add(String.format("%s was exported with %s=%s, but the target runs with %s=%s. Use the"
                             + " same setting%s.", spec.targetTable(), setting, exported, setting, wanted,

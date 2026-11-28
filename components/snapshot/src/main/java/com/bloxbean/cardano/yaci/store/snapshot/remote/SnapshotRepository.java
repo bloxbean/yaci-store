@@ -345,6 +345,11 @@ public class SnapshotRepository {
         }
     }
 
+    /** Whether {@code snapshot} asks for the newest live snapshot this release can import, rather than one by id. */
+    public static boolean isLatest(String snapshot) {
+        return snapshot == null || snapshot.isBlank() || LATEST.equalsIgnoreCase(snapshot);
+    }
+
     public Resolved resolve(String network, String snapshot, Function<SnapshotManifest, List<String>> problems,
                             Consumer<String> progress) throws IOException {
         return resolve(network, snapshot, null, problems, progress);
@@ -364,7 +369,7 @@ public class SnapshotRepository {
                             Function<SnapshotManifest, List<String>> problems, Consumer<String> progress) throws IOException {
         SnapshotIndex index = index(network);
         List<SnapshotIndex.Entry> entries = index.snapshots() == null ? List.of() : index.snapshots();
-        boolean latest = snapshot == null || snapshot.isBlank() || LATEST.equalsIgnoreCase(snapshot);
+        boolean latest = isLatest(snapshot);
         List<SnapshotIndex.Entry> candidates;
         if (latest) {
             candidates = entries;
