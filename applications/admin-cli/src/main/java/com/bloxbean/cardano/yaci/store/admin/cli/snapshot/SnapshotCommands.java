@@ -333,7 +333,7 @@ public class SnapshotCommands {
                 com.bloxbean.cardano.yaci.store.snapshot.remote.SnapshotRepository.Resolved resolved;
                 try (java.sql.Connection target = support.connect()) {
                     resolved = repo.resolve(support.network(), snapshot,
-                            SnapshotRemoteCommands.compatibility(registry, target, support.schema()), new ProgressPrinter(0));
+                            SnapshotRemoteCommands.compatibility(registry, support.targetSettings(), target, support.schema()), new ProgressPrinter(0));
                 }
                 Path dir = Path.of(workDir).toAbsolutePath().normalize()
                         .resolve("snapshot-" + resolved.entry().snapshotId());

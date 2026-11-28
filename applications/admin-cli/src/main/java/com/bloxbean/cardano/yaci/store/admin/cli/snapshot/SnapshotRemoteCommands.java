@@ -2,6 +2,7 @@ package com.bloxbean.cardano.yaci.store.admin.cli.snapshot;
 
 import com.bloxbean.cardano.yaci.store.admin.cli.Groups;
 import com.bloxbean.cardano.yaci.store.admin.cli.common.CommandFailedException;
+import com.bloxbean.cardano.yaci.store.snapshot.load.ImportSettingsCheck;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.ManifestValidator;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.SnapshotManifest;
 import com.bloxbean.cardano.yaci.store.snapshot.remote.SnapshotIndex;
@@ -14,6 +15,7 @@ import org.springframework.shell.command.annotation.Option;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import static com.bloxbean.cardano.yaci.store.admin.cli.common.ConsoleWriter.info;
@@ -115,7 +117,7 @@ public class SnapshotRemoteCommands {
                     description = "Also list staged snapshots, from the store itself (needs an s3:// or local location)")
             boolean all,
             @Option(longNames = "check", defaultValue = "false",
-                    description = "Fetch each manifest and report whether this release can import it with the configured stores")
+                    description = "Fetch each manifest and report whether this release can import it with the configured stores and settings")
             boolean check) {
         String net = network != null && !network.isBlank() ? network : support.network();
         try (SnapshotStore store = support.remoteStore(remote)) {
@@ -140,7 +142,7 @@ public class SnapshotRemoteCommands {
                         d.get("release"), d.get("signed"));
                 if (check) {
                     try {
-                        repo.resolve(net, e.snapshotId(), compatibility(registry), null);
+                        repo.resolve(net, e.snapshotId(), compatibility(registry, support.targetSettings()), null);
                         writeLn(success("    importable by this release with the configured stores"));
                     } catch (Exception ex) {
                         writeLn(warn("    %s", ex.getMessage().replace("\n", "\n    ")));
@@ -186,7 +188,8 @@ public class SnapshotRemoteCommands {
         try (SnapshotStore store = support.remoteStore(remote)) {
             SnapshotRepository repo = new SnapshotRepository(store);
             ProgressPrinter printer = new ProgressPrinter(0);
-            var resolved = repo.resolve(net, snapshot, compatibility(support.configuredRegistry()), printer);
+            var resolved = repo.resolve(net, snapshot,
+                    compatibility(support.configuredRegistry(), support.targetSettings()), printer);
             printSnapshot(resolved, store);
             Path out = Path.of(output).toAbsolutePath().normalize();
             SnapshotCliSupport.ensureDirectory(out);
@@ -225,20 +228,31 @@ public class SnapshotRemoteCommands {
     }
 
     /** What stops this release importing a manifest, under {@code registry}'s selection. */
-    static Function<SnapshotManifest, List<String>> compatibility(SnapshotSpecRegistry registry) {
-        return m -> new ManifestValidator(registry).validate(m);
+    /**
+     * What stops this release importing a manifest into a target with these settings: the specifications,
+     * and the settings the import checks ({@link ImportSettingsCheck}). Used without a target schema.
+     */
+    static Function<SnapshotManifest, List<String>> compatibility(SnapshotSpecRegistry registry,
+                                                                  Map<String, String> targetSettings) {
+        return m -> {
+            List<String> problems = new java.util.ArrayList<>(new ManifestValidator(registry).validate(m));
+            problems.addAll(ImportSettingsCheck.blockers(m, registry, targetSettings));
+            return problems;
+        };
     }
 
     /**
      * What stops this release importing a manifest into {@code schema}: the specifications, and the
      * target's schema (its fingerprint and Flyway history, or each selected table's definition for a
-     * scoped target). With it, {@code latest} skips a snapshot whose tables match but whose release
-     * migrated the schema differently, and takes an older one that fits.
+     * scoped target), and the settings the import checks. With it, {@code latest} skips a snapshot whose
+     * tables match but whose release migrated the schema differently, or that the target's settings refuse,
+     * and takes an older one that fits.
      */
     static Function<SnapshotManifest, List<String>> compatibility(SnapshotSpecRegistry registry,
+                                                                  Map<String, String> targetSettings,
                                                                   java.sql.Connection target, String schema) {
         return m -> {
-            List<String> problems = new java.util.ArrayList<>(new ManifestValidator(registry).validate(m));
+            List<String> problems = new java.util.ArrayList<>(compatibility(registry, targetSettings).apply(m));
             if (problems.isEmpty()) {
                 try {
                     problems.addAll(com.bloxbean.cardano.yaci.store.snapshot.load.SchemaCompatibility.check(

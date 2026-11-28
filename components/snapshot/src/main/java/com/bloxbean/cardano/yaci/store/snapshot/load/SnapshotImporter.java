@@ -13,7 +13,6 @@ import com.bloxbean.cardano.yaci.store.snapshot.manifest.ManifestCodec;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.Retention;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.SnapshotSignature;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.SnapshotManifest;
-import com.bloxbean.cardano.yaci.store.snapshot.manifest.SourcePruning;
 import com.bloxbean.cardano.yaci.store.snapshot.spec.RestoreMode;
 import com.bloxbean.cardano.yaci.store.snapshot.spec.SnapshotSpecRegistry;
 import com.bloxbean.cardano.yaci.store.snapshot.spec.SnapshotTableSpec;
@@ -161,12 +160,7 @@ public class SnapshotImporter {
                     + options.network() + "/" + options.protocolMagic()
                     + ". A network mismatch is never overridable.");
         }
-        blockers.addAll(retentionBlockers(manifest, options));
-        blockers.addAll(matchingSettingBlockers(manifest, options));
-        List<String> sourcePruning = SourcePruning.enabled(manifest.pruningSettings());
-        if (!sourcePruning.isEmpty()) {
-            blockers.add(SourcePruning.importBlocker(sourcePruning));
-        }
+        blockers.addAll(ImportSettingsCheck.blockers(manifest, registry, options.targetSettings()));
 
         ImportJournal.Run existing = null;
         try (Connection pg = connect(options)) {
@@ -257,55 +251,6 @@ public class SnapshotImporter {
         }
 
         return new Preflight(manifest, blockers, warnings, existing, archive, signature);
-    }
-
-    /**
-     * A snapshot that keeps only part of a table's history can only go to a target that prunes that
-     * table the same way; otherwise the target would present partial history as complete.
-     */
-    private List<String> retentionBlockers(SnapshotManifest manifest, ImportOptions options) {
-        List<String> problems = new ArrayList<>();
-        new TreeMap<>(manifest.retentionOrEmpty()).forEach((key, value) -> {
-            String table = Retention.table(key);
-            boolean selected = registry.byTarget(table).filter(s -> registry.isSelected(s.id())).isPresent();
-            String setting = Retention.requiredSetting(key);
-            if (!selected || setting == null) {
-                return;
-            }
-            if (!"true".equalsIgnoreCase(options.targetSettings().getOrDefault(setting, "false"))) {
-                problems.add(String.format("This import keeps only part of %s (%s=%s). The target must run with "
-                        + "%s=true, or it would present partial history as complete.", table, key, value, setting));
-            }
-        });
-        return problems;
-    }
-
-    /**
-     * A table holds what the source's settings made it hold, e.g. whole transactions or only their bodies
-     * in {@code transaction_cbor}, or the nodes of the CIP-113 registries the source followed; a target
-     * that expects something else is refused. An empty optional table holds nothing either way; an empty
-     * table that is always written is still checked, since its emptiness came from the source's settings.
-     */
-    private List<String> matchingSettingBlockers(SnapshotManifest manifest, ImportOptions options) {
-        List<String> problems = new ArrayList<>();
-        Map<String, String> source = manifest.pruningSettings() == null ? Map.of() : manifest.pruningSettings();
-        for (SnapshotTableSpec spec : registry.importedTables()) {
-            SnapshotManifest.TableManifest t = manifest.table(spec.id());
-            if (t == null || (spec.optional() && t.rowCount() == 0)) {
-                continue;
-            }
-            for (String setting : spec.mustMatch()) {
-                String exported = source.getOrDefault(setting, "false");
-                String wanted = options.targetSettings().getOrDefault(setting, "false");
-                if (!exported.equalsIgnoreCase(wanted)) {
-                    problems.add(String.format("%s was exported with %s=%s, but the target runs with %s=%s. Use the"
-                            + " same setting%s.", spec.targetTable(), setting, exported, setting, wanted,
-                            spec.optional() ? ", or turn " + spec.targetTable() + " off on the target"
-                                    : ", or import a snapshot exported with it"));
-                }
-            }
-        }
-        return problems;
     }
 
     /**
