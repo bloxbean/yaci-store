@@ -3,7 +3,7 @@ self.__BUILD_MANIFEST = {
     "static/chunks/0i1mk5nn6f8vb.js"
   ],
   "/admin-cli/rollback": [
-    "static/chunks/074d4vya.a_d..js"
+    "static/chunks/0cs2at3uv5m_s.js"
   ],
   "__rewrites": {
     "afterFiles": [],
