@@ -175,6 +175,11 @@ class SnapshotSpecRegistryTest {
         SnapshotSpecRegistry export = all.withoutImportedTablesOf(java.util.Set.of("assets-ext"));
 
         assertThat(export.isSelected("cip68-metadata")).isFalse();
+        assertThat(export.isSelected("cip113-registry-node")).isFalse();
+        assertThat(all.isSelected("cip113-registry-node")).isTrue();
+        assertThat(all.byId("cip113-registry-node").orElseThrow().optional()).isFalse();
+        assertThat(all.byId("cip113-registry-node").orElseThrow().mustMatch()).containsExactly(
+                "store.assets.ext.cip113.enabled", "store.assets.ext.cip113.registry-nft-policy-ids");
         assertThat(export.importedTables()).noneMatch(s -> s.module().equals("assets-ext"));
         // registry-sourced extension tables stay classified, so the manifest still lists them
         assertThat(export.isSelected("cip26-metadata")).isTrue();
@@ -204,5 +209,23 @@ class SnapshotSpecRegistryTest {
         assertThat(blocks.isSelected("transaction-cbor")).isFalse();
 
         assertThat(all.withoutDisabledOptionalTables(p -> true)).isSameAs(all);
+    }
+
+    /** A target without store.utxo.save-address skips a snapshot's address table; one with it loads it. */
+    @Test
+    void theAddressTableFollowsSaveAddress() {
+        SnapshotSpecRegistry all = SnapshotSpecRegistry.builtIn();
+        assertThat(all.byId("address").orElseThrow().enabledBy()).containsExactly("store.utxo.save-address");
+        assertThat(all.byId("address").orElseThrow().mustMatch()).isEmpty();
+
+        SnapshotSpecRegistry notSaving = all.withoutDisabledOptionalTables(p -> false);
+        assertThat(notSaving.isSelected("address")).isFalse();
+        assertThat(notSaving.importedTables()).noneMatch(s -> s.id().equals("address"));
+        assertThat(notSaving.isSelected("address-utxo")).isTrue();
+        assertThat(notSaving.knownTables()).anyMatch(s -> s.id().equals("address"));
+
+        SnapshotSpecRegistry saving = all.withoutDisabledOptionalTables("store.utxo.save-address"::equals);
+        assertThat(saving.isSelected("address")).isTrue();
+        assertThat(saving.isSelected("transaction-cbor")).isFalse();
     }
 }

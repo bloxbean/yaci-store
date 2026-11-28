@@ -5,6 +5,7 @@ import com.bloxbean.cardano.yaci.store.snapshot.load.ImportOptions;
 import com.bloxbean.cardano.yaci.store.snapshot.load.PgSchema;
 import com.bloxbean.cardano.yaci.store.snapshot.load.TargetTable;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.SnapshotSignature;
+import com.bloxbean.cardano.yaci.store.snapshot.manifest.SourcePruning;
 import com.bloxbean.cardano.yaci.store.snapshot.remote.S3SnapshotStore;
 import com.bloxbean.cardano.yaci.store.snapshot.remote.SnapshotLocations;
 import com.bloxbean.cardano.yaci.store.snapshot.remote.SnapshotStore;
@@ -155,7 +156,7 @@ public class SnapshotCliSupport {
                     profile.put(spec.module(), environment.getProperty("store." + spec.module() + ".enabled", Boolean.class, false));
                 }
             }
-            // Optional tables (transaction_cbor, block_cbor) only when the target saves them (ADR 0006).
+            // Optional tables (transaction_cbor, block_cbor, address) only when the target saves them (ADR 0006).
             return registry.selectModules(profile.entrySet().stream().filter(Map.Entry::getValue)
                     .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()))
                     .withoutDisabledOptionalTables(this::setting);
@@ -182,6 +183,49 @@ public class SnapshotCliSupport {
                 .withoutDisabledOptionalTables(this::setting);
     }
 
+    private Map<String, Boolean> configuredModules() {
+        return StoreModuleConfig.configured(environment);
+    }
+
+    /**
+     * A snapshot only covers the modules this CLI's configuration enables. Run without the source
+     * application's profile (ledger-state, for example) the adapot, reward and epoch-stake tables would
+     * be left out without a word, and the import would only refuse the snapshot after a full export.
+     * The source's export journal shows which tables it actually exports, so a disabled module whose
+     * tables have exported rows is a configuration mismatch.
+     *
+     * @return the problem, or null when the configuration matches what the source exports
+     */
+    static String disabledModulesWithExportedRows(SnapshotSpecRegistry builtIn, Map<String, Boolean> modules,
+                                                  Map<String, Map<String, Long>> completedPartitions) {
+        Map<String, java.util.Set<String>> tablesByModule = new java.util.TreeMap<>();
+        for (var spec : builtIn.importedTables()) {
+            if (spec.source() == null || !Boolean.FALSE.equals(modules.get(spec.module()))) {
+                continue;
+            }
+            Map<String, Long> journal = completedPartitions.getOrDefault(spec.source().exporterId(), Map.of());
+            if (journal.values().stream().anyMatch(rows -> rows != null && rows > 0)) {
+                tablesByModule.computeIfAbsent(spec.module(), k -> new java.util.TreeSet<>())
+                        .add(spec.source().exporterId());
+            }
+        }
+        if (tablesByModule.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder("The source exports tables of modules this admin-cli configuration "
+                + "disables, so the snapshot would leave them out:");
+        tablesByModule.forEach((module, tables) -> {
+            var m = StoreModuleConfig.MODULES.get(module);
+            sb.append("\n  - ").append(module)
+                    .append(m != null && m.property() != null ? " (" + m.property() + "=false)" : "")
+                    .append(": ").append(String.join(", ", tables));
+        });
+        sb.append("\nRun admin-cli with the source application's configuration, for example from its directory with "
+                + "-Dspring.profiles.active=<its profiles> (ledger-state turns on adapot, epoch-aggr and the "
+                + "other ledger-state modules), or enable the modules explicitly.");
+        return sb.toString();
+    }
+
     /** A boolean store setting, false when unset. */
     private Boolean setting(String property) {
         return environment.getProperty(property, Boolean.class, false);
@@ -198,12 +242,38 @@ public class SnapshotCliSupport {
                 environment.getProperty("store.adapot.epoch-stake-pruning-enabled", "false"));
         out.put("store.account.pruning-enabled",
                 environment.getProperty("store.account.pruning-enabled", "false"));
+        out.put(SourcePruning.ACCOUNT_HISTORY_CLEANUP,
+                environment.getProperty(SourcePruning.ACCOUNT_HISTORY_CLEANUP, "false"));
+        out.put("store.blocks.cbor-pruning-enabled",
+                environment.getProperty("store.blocks.cbor-pruning-enabled", "false"));
+        out.put("store.transaction.cbor-pruning-enabled",
+                environment.getProperty("store.transaction.cbor-pruning-enabled", "false"));
         // What the optional CBOR tables hold (ADR 0006): a target must match the transaction form.
         for (String cbor : List.of("store.blocks.save-cbor", "store.transaction.save-cbor",
                 "store.transaction.save-full-tx-cbor")) {
             out.put(cbor, environment.getProperty(cbor, "false"));
         }
+        // Which CIP-113 registries' nodes cip113_registry_node holds: a target must follow the same ones.
+        out.put(CIP113_ENABLED, environment.getProperty(CIP113_ENABLED, "true"));
+        out.put(CIP113_REGISTRIES, cip113Registries());
         return out;
+    }
+
+    static final String CIP113_ENABLED = "store.assets.ext.cip113.enabled";
+    static final String CIP113_REGISTRIES = "store.assets.ext.cip113.registry-nft-policy-ids";
+
+    /**
+     * The configured registry policy IDs, lower case, sorted and comma separated; empty when none is
+     * configured, so the ones bundled for the network apply.
+     */
+    private String cip113Registries() {
+        List<String> ids = environment instanceof org.springframework.core.env.ConfigurableEnvironment
+                ? org.springframework.boot.context.properties.bind.Binder.get(environment)
+                        .bind(CIP113_REGISTRIES, org.springframework.boot.context.properties.bind.Bindable
+                                .listOf(String.class)).orElse(List.of())
+                : List.of(environment.getProperty(CIP113_REGISTRIES, "").split(","));
+        return ids.stream().filter(java.util.Objects::nonNull).map(id -> id.trim().toLowerCase(Locale.ROOT))
+                .filter(id -> !id.isEmpty()).distinct().sorted().collect(java.util.stream.Collectors.joining(","));
     }
 
     public SnapshotSpecRegistry registry(String specFile, boolean allowCustomSpecs) {
@@ -246,6 +316,11 @@ public class SnapshotCliSupport {
                             .put(rs.getString(2), rs.getLong(3));
                 }
             }
+        }
+        String unconfigured = disabledModulesWithExportedRows(registry(null, false), configuredModules(),
+                completedPartitions);
+        if (unconfigured != null) {
+            throw new IllegalStateException(unconfigured);
         }
         return new ExportOptions(
                 Path.of(dataDir != null ? dataDir : analyticsDataDir()).toAbsolutePath().normalize(),

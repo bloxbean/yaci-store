@@ -9,6 +9,7 @@ import com.bloxbean.cardano.yaci.store.snapshot.ducklake.DuckLakeCatalog;
 import com.bloxbean.cardano.yaci.store.snapshot.ducklake.DuckLakeFile;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.ManifestCodec;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.SnapshotManifest;
+import com.bloxbean.cardano.yaci.store.snapshot.manifest.SourcePruning;
 import com.bloxbean.cardano.yaci.store.snapshot.spec.RestoreMode;
 import com.bloxbean.cardano.yaci.store.snapshot.spec.SnapshotSpecRegistry;
 import com.bloxbean.cardano.yaci.store.snapshot.spec.SnapshotTableSpec;
@@ -90,6 +91,10 @@ public class SnapshotExporter {
             blockers.add("The pinned catalog snapshot references " + deletes + " deletion file(s). "
                     + "The initial snapshot format requires immutable, append-only Parquet.");
         }
+        List<String> sourcePruning = SourcePruning.enabled(options.pruningSettings());
+        if (!sourcePruning.isEmpty()) {
+            blockers.add(SourcePruning.exportBlocker(sourcePruning));
+        }
 
         List<SnapshotTableSpec> imported = registry.importedTables();
         List<SnapshotTableSpec> others = registry.all().stream()
@@ -104,7 +109,7 @@ public class SnapshotExporter {
             }
         }
 
-        ConsistencyPointSelector selector = new ConsistencyPointSelector(catalog);
+        ConsistencyPointSelector selector = new ConsistencyPointSelector(catalog, options.completedPartitions());
         ConsistencyPointSelector.Selection selection = snapshotId < 0
                 ? new ConsistencyPointSelector.Selection(-1, null, Map.of(), List.of(), -1,
                 List.of("No catalog snapshot"))

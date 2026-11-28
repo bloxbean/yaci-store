@@ -34,3 +34,4 @@ snapshot-table:
     key: [epoch]
     bounds: [epoch, slot]
     required-columns: [epoch]
+

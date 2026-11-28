@@ -326,6 +326,63 @@ class SnapshotImportIT {
                         && b.contains("target runs with store.transaction.save-full-tx-cbor=true"));
     }
 
+    /**
+     * cip113_registry_node holds the nodes of the registries the source followed, so a target must follow
+     * the same ones, even when the source's table is empty (CIP-113 off, or no registry known).
+     */
+    @Test
+    void aTargetMustFollowTheSameCip113RegistriesAsTheSource() throws Exception {
+        SnapshotFixture.Built built = fixture();
+        var settings = new java.util.LinkedHashMap<>(built.manifest().pruningSettings() == null
+                ? java.util.Map.<String, String>of() : built.manifest().pruningSettings());
+        settings.put("store.assets.ext.cip113.enabled", "false");
+        settings.put("store.assets.ext.cip113.registry-nft-policy-ids", "");
+        SnapshotManifest m = built.manifest();
+        SnapshotManifest cip113Off = new SnapshotManifest(m.formatVersion(), m.snapshotId(), m.createdAt(),
+                m.producer(), m.yaciStoreVersion(), m.specFormatVersion(), m.duckdbVersion(),
+                m.ducklakeFormatVersion(), m.point(), m.genesisHash(), m.modules(), settings,
+                m.schemaFingerprint(), m.flywayFingerprint(), m.tables(), m.parts(), m.declaredLossy());
+        Path path = built.archiveDir().resolve("cip113-off.manifest.json");
+        new ManifestCodec().writeAtomically(cip113Off, path);
+        assertThat(cip113Off.table("cip113-registry-node").rowCount()).isZero();
+
+        var on = java.util.Map.of("store.assets.ext.cip113.enabled", "true",
+                "store.assets.ext.cip113.registry-nft-policy-ids", "");
+        assertThat(new SnapshotImporter(registry).preflight(options(path, 1, java.util.Map.of(), on)).blockers())
+                .anySatisfy(b -> assertThat(b)
+                        .contains("cip113_registry_node was exported with store.assets.ext.cip113.enabled=false")
+                        .contains("import a snapshot exported with it"));
+
+        var off = java.util.Map.of("store.assets.ext.cip113.enabled", "false",
+                "store.assets.ext.cip113.registry-nft-policy-ids", "");
+        assertThat(new SnapshotImporter(registry).preflight(options(path, 1, java.util.Map.of(), off)).blockers())
+                .noneMatch(b -> b.contains("cip113_registry_node"));
+
+        var otherRegistry = java.util.Map.of("store.assets.ext.cip113.enabled", "false",
+                "store.assets.ext.cip113.registry-nft-policy-ids", "ab");
+        assertThat(new SnapshotImporter(registry).preflight(options(path, 1, java.util.Map.of(), otherRegistry))
+                .blockers()).anyMatch(b -> b.contains("store.assets.ext.cip113.registry-nft-policy-ids="));
+    }
+
+    /** A source without store.utxo.save-address exports no address table; only a target that saves it refuses. */
+    @Test
+    void aTargetThatSavesAddressesNeedsASnapshotThatCarriesThem() throws Exception {
+        SnapshotFixture.Built built = fixture();
+        SnapshotManifest withoutAddress = replaceTables(built.manifest(), built.manifest().tables().stream()
+                .filter(t -> !t.specId().equals("address")).toList());
+        Path path = built.archiveDir().resolve("no-address.manifest.json");
+        new ManifestCodec().writeAtomically(withoutAddress, path);
+
+        var saving = registry.withoutDisabledOptionalTables("store.utxo.save-address"::equals);
+        assertThat(new SnapshotImporter(saving).preflight(options(path, 1)).blockers())
+                .anySatisfy(b -> assertThat(b).contains("does not carry address")
+                        .contains("store.utxo.save-address"));
+
+        var notSaving = registry.withoutDisabledOptionalTables(setting -> false);
+        assertThat(new SnapshotImporter(notSaving).preflight(options(path, 1)).blockers())
+                .noneMatch(b -> b.contains("does not carry address"));
+    }
+
     @Test
     void aTrustedSignatureReplacesAllowUnsignedAndABadOneIsNeverAccepted() throws Exception {
         var built = fixture();
@@ -366,7 +423,7 @@ class SnapshotImportIT {
         assertThat(pre.blockers()).isEmpty();
         var selection = importer.selection(pre.archive(), pre.manifest());
         assertThat(selection.parts()).hasSizeLessThan(built.manifest().parts().size());
-        assertThat(selection.files()).allMatch(f -> f.startsWith("main/block/") || f.startsWith("main/rollback/"));
+        assertThat(selection.files()).allMatch(f -> f.startsWith("main/block/"));
         assertThat(pre.warnings()).anyMatch(w -> w.startsWith("Reading " + selection.parts().size() + " of "));
 
         List<String> messages = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -493,6 +550,11 @@ class SnapshotImportIT {
             assertThat(scalarString(conn, "SELECT relpages > 0 AND relallvisible = relpages FROM pg_class"
                     + " WHERE oid = '" + qt("block") + "'::regclass")).isEqualTo("t");
 
+            // MAPPED by name: adapot.total_epoch_stake comes from the export, not a target default.
+            assertThat(count(conn, "adapot")).isPositive();
+            assertThat(scalarLong(conn, "SELECT count(*) FROM " + qt("adapot")
+                    + " WHERE total_epoch_stake = 1000 + epoch")).isEqualTo(count(conn, "adapot"));
+
             // MAPPED with a rename: epoch.number comes from the export's epoch column.
             assertThat(count(conn, "epoch")).isEqualTo(3);
             assertThat(scalarLong(conn, "SELECT max(number) FROM " + qt("epoch"))).isEqualTo(2);
@@ -555,7 +617,6 @@ class SnapshotImportIT {
         }
 
         assertThat(report.handlerResults()).hasSize(4);
-        assertThat(report.sequencesReset()).containsKey("rollback_id_seq");
     }
 
     @Test
@@ -599,20 +660,6 @@ class SnapshotImportIT {
         assertThat(banners.get(6)).startsWith("Control state");
         assertThat(banners.get(7)).startsWith("Schema and load checks");
         assertThat(banners.get(8)).startsWith("Semantic checks");
-    }
-
-    @Test
-    void sequencesAreResetSoTheNextInsertDoesNotCollide() throws Exception {
-        SnapshotFixture.Built built = fixture();
-        new SnapshotImporter(registry).importSnapshot(options(built.manifestPath(), 1), null);
-
-        try (Connection conn = PostgresSupport.connect(); Statement st = conn.createStatement()) {
-            long maxId = scalarLong(conn, "SELECT max(id) FROM " + qt("rollback"));
-            try (ResultSet rs = st.executeQuery("SELECT nextval('" + schema + ".rollback_id_seq')")) {
-                rs.next();
-                assertThat(rs.getLong(1)).isGreaterThan(maxId);
-            }
-        }
     }
 
     @Test
@@ -716,6 +763,25 @@ class SnapshotImportIT {
         SnapshotImporter.Preflight pre = new SnapshotImporter(registry).preflight(wrongNetwork);
         assertThat(pre.ok()).isFalse();
         assertThat(pre.blockers()).anySatisfy(b -> assertThat(b).contains("Network mismatch"));
+    }
+
+    @Test
+    void refusesASnapshotWhoseSourcePruned() throws Exception {
+        SnapshotFixture.Built built = fixture();
+        var m = built.manifest();
+        var pruned = new SnapshotManifest(m.formatVersion(), m.snapshotId(), m.createdAt(), m.producer(),
+                m.yaciStoreVersion(), m.specFormatVersion(), m.duckdbVersion(), m.ducklakeFormatVersion(),
+                m.point(), m.genesisHash(), m.modules(),
+                java.util.Map.of("store.utxo.pruning-enabled", "true", "store.transaction.save-cbor", "true"),
+                m.schemaFingerprint(), m.flywayFingerprint(), m.tables(), m.parts(), m.declaredLossy(),
+                m.tableSchemaFingerprints());
+        new ManifestCodec().writeAtomically(pruned, built.manifestPath());
+
+        SnapshotImporter.Preflight pre = new SnapshotImporter(registry).preflight(options(built.manifestPath(), 1));
+        assertThat(pre.ok()).isFalse();
+        assertThat(pre.blockers()).anySatisfy(b -> assertThat(b)
+                .contains("exported from a source that ran with store.utxo.pruning-enabled=true")
+                .doesNotContain("save-cbor"));
     }
 
     @Test

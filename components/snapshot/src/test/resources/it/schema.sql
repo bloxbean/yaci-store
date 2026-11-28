@@ -89,7 +89,9 @@ create table adapot
     undistributed_rewards   numeric(38),
     rewards_pot             numeric(38),
     pool_rewards_pot        numeric(38),
-    update_datetime         timestamp
+    update_datetime         timestamp,
+    -- aggregates/adapot V0_1300_6__add_total_epoch_stake.sql
+    total_epoch_stake       numeric(38)
 );
 
 -- From aggregates/adapot V0_1300_1__init.sql: partitioned by epoch, with a default partition.
@@ -146,7 +148,7 @@ create table era
     block_hash varchar(64) not null
 );
 
--- Exercises sequence reset after a bulk load that writes explicit key values.
+-- EMPTY_EXPECTED in a snapshot; SequenceResetIT uses its sequence.
 create table rollback
 (
     id                    bigint not null primary key,

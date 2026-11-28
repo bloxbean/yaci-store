@@ -1,11 +1,14 @@
 package com.bloxbean.cardano.yaci.store.analytics.ducklake;
 
 import com.bloxbean.cardano.yaci.store.analytics.config.AnalyticsStoreProperties;
+import com.bloxbean.cardano.yaci.store.analytics.config.DuckDbInstances;
+import com.bloxbean.cardano.yaci.store.analytics.helper.DuckDbConnectionHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
+import org.springframework.core.env.Environment;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -15,7 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 
@@ -46,11 +48,16 @@ import java.sql.Statement;
 public class DuckDbCatalogPreInitializer implements InitializingBean {
 
     private final AnalyticsStoreProperties properties;
+    private final Environment environment;
 
     @Override
     public void afterPropertiesSet() throws Exception {
+        // Validates catalog-type: anything but duckdb/postgresql stops startup with a clear message
+        DuckDbConnectionHelper.CatalogType catalogType =
+                DuckDbConnectionHelper.CatalogType.of(properties.getDucklake().getCatalogType());
+
         // Only for DuckDB catalog type (PostgreSQL uses ATTACH, doesn't need pre-init)
-        if (!"duckdb".equalsIgnoreCase(properties.getDucklake().getCatalogType())) {
+        if (catalogType != DuckDbConnectionHelper.CatalogType.DUCKDB) {
             log.debug("PostgreSQL catalog type - skipping pre-initialization");
             return;
         }
@@ -62,6 +69,10 @@ public class DuckDbCatalogPreInitializer implements InitializingBean {
             log.info("DuckDB catalog already exists: {}", catalogPath);
             return;
         }
+
+        // First start on a DuckDB catalog: refuse if this node's catalog is in PostgreSQL and it only
+        // lands here because the default changed.
+        new CatalogTypeGuard(environment, properties).check();
 
         log.info("Pre-initializing DuckDB catalog at: {}", catalogPath);
 
@@ -88,21 +99,17 @@ public class DuckDbCatalogPreInitializer implements InitializingBean {
             }
         }
 
-        // Create catalog file using temporary in-memory connection
-        try (Connection conn = DriverManager.getConnection("jdbc:duckdb:")) {
-            // Install ducklake extension
-            executeSql(conn, "INSTALL ducklake;");
-            log.debug("Installed ducklake extension");
-
-            executeSql(conn, "LOAD ducklake;");
-            log.debug("Loaded ducklake extension");
+        // Create catalog file using a temporary in-memory DuckDB instance. It gets its own
+        // temp directory so it can never share spill files with the writer or the query layer.
+        try (DuckDbInstances.Instance instance = DuckDbInstances.open(properties, DuckDbInstances.Role.CATALOG_INIT)) {
+            Connection conn = instance.connection();
+            // LOAD first: an already installed extension needs no network access
+            DuckDbConnectionHelper.loadExtension(conn, DuckDbConnectionHelper.DUCKLAKE_EXTENSION,
+                    properties.getDuckdb().getExtensionDirectories());
 
             // ATTACH ducklake to create catalog file
-            String attachSql = String.format(
-                    "ATTACH 'ducklake:%s' AS ducklake_catalog (DATA_PATH '%s');",
-                    catalogPath,
-                    dataPath
-            );
+            String attachSql = "ATTACH 'ducklake:" + catalogPath.replace("'", "''")
+                    + "' AS ducklake_catalog (DATA_PATH '" + dataPath.replace("'", "''") + "');";
             executeSql(conn, attachSql);
 
             log.info("✅ DuckDB catalog pre-initialized successfully: {}", catalogPath);
@@ -110,7 +117,7 @@ public class DuckDbCatalogPreInitializer implements InitializingBean {
 
         } catch (SQLException e) {
             log.error("Failed to pre-initialize DuckDB catalog: {}", e.getMessage(), e);
-            throw new RuntimeException("DuckDB catalog pre-initialization failed", e);
+            throw new RuntimeException("DuckDB catalog pre-initialization failed: " + e.getMessage(), e);
         }
     }
 
