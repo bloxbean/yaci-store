@@ -1,2 +1,2 @@
-org.springframework.boot.env.EnvironmentPostProcessor=\
+org.springframework.boot.EnvironmentPostProcessor=\
 com.bloxbean.cardano.yaci.store.starter.core.schema.SchemaOnlyEnvironmentPostProcessor

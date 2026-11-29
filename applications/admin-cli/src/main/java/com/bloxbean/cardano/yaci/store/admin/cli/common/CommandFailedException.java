@@ -11,4 +11,13 @@ public class CommandFailedException extends RuntimeException {
     public CommandFailedException(String message, Throwable cause) {
         super(message, cause);
     }
+
+    /** Spring Shell 4 wraps the exception a command throws, so look through the causes. */
+    public static boolean isCause(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            if (t instanceof CommandFailedException)
+                return true;
+        }
+        return false;
+    }
 }

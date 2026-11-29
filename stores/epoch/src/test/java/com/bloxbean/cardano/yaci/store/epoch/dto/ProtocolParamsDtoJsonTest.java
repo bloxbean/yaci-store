@@ -21,7 +21,7 @@ class ProtocolParamsDtoJsonTest {
         JsonNode node = Jackson2ObjectMapperBuilder.json().build().readTree(json);
         List<String> names = new ArrayList<>();
         node.fieldNames().forEachRemaining(names::add);
-        assertThat(names).containsExactly("min_fee_a", "e_max", "n_opt");
+        assertThat(names).containsExactly("min_fee_a", "extra_entropy", "e_max", "n_opt");
         assertThat(node.get("e_max").asInt()).isEqualTo(18);
         assertThat(node.get("n_opt").asInt()).isEqualTo(150);
     }

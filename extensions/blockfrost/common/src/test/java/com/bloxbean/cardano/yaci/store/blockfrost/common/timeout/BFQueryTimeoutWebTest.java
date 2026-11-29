@@ -7,6 +7,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -64,6 +66,8 @@ class BFQueryTimeoutWebTest {
     private static MockMvc mvc(Duration timeout) {
         return MockMvcBuilders.standaloneSetup(new BfController(), new OutsideController())
                 .addInterceptors(new BFQueryTimeoutInterceptor(timeout))
+                //The applications write JSON with Jackson 2 (Jackson2WebMvc); Spring Framework 7 defaults to Jackson 3
+                .setMessageConverters(new StringHttpMessageConverter(), new MappingJackson2HttpMessageConverter())
                 .setControllerAdvice(new BFTimeoutResponseAdvice(), new BFDataAccessExceptionHandler(),
                         new BFGlobalExceptionHandler())
                 .build();

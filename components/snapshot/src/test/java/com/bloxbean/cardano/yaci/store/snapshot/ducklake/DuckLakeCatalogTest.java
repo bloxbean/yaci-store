@@ -35,7 +35,8 @@ class DuckLakeCatalogTest {
         String driver = Path.of(org.duckdb.DuckDBDriver.class.getProtectionDomain()
                 .getCodeSource().getLocation().toURI()).toString();
         Process writer = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin/java").toString(),
-                "--class-path", driver, source.toString(), root.resolve("ducklake.catalog.db").toString())
+                //Java 24+ warns on stdout-merged stderr when DuckDB loads its native library
+                "--enable-native-access=ALL-UNNAMED", "--class-path", driver, source.toString(), root.resolve("ducklake.catalog.db").toString())
                 .redirectErrorStream(true).start();
         try {
             var output = new BufferedReader(new InputStreamReader(writer.getInputStream()));

@@ -20,8 +20,10 @@ import com.bloxbean.cardano.yaci.store.snapshot.validate.SnapshotValidator;
 import com.bloxbean.cardano.yaci.store.snapshot.validate.ValidationReport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.shell.command.annotation.Command;
-import org.springframework.shell.command.annotation.Option;
+import org.springframework.shell.core.command.annotation.Command;
+import org.springframework.shell.core.command.annotation.CommandGroup;
+import org.springframework.shell.core.command.annotation.Option;
+import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,36 +44,37 @@ import static com.bloxbean.cardano.yaci.store.admin.cli.common.ConsoleWriter.wri
  * <p>These commands contain no table-specific transformation logic: everything table-related lives
  * in the snapshot specifications and the generic executors.
  */
-@Command(group = Groups.SNAPSHOT_CMD_GROUP)
+@Component //Spring Shell 4 finds commands on beans; @CommandScan is gone
+@CommandGroup(name = Groups.SNAPSHOT_CMD_GROUP)
 @RequiredArgsConstructor
 @Slf4j
 public class SnapshotCommands {
 
     private final SnapshotCliSupport support;
 
-    @Command(command = "snapshot inspect",
+    @Command(name = "snapshot inspect",
             description = "Report the consistency point, coverage and blockers for an analytics directory.")
     public void inspect(
-            @Option(longNames = "data-dir", description = "Analytics data directory (defaults to the configured export path)")
+            @Option(longName = "data-dir", description = "Analytics data directory (defaults to the configured export path)")
             String dataDir,
-            @Option(longNames = "work-dir", defaultValue = "./.snapshot-work",
+            @Option(longName = "work-dir", defaultValue = "./.snapshot-work",
                     description = "Scratch directory for DuckDB work files")
             String workDir,
-            @Option(longNames = "min-confirmations", defaultValue = "2160",
+            @Option(longName = "min-confirmations", defaultValue = "2160",
                     description = "Blocks the point must sit behind the newest exported block")
             long minConfirmations,
-            @Option(longNames = "target-epoch", defaultValue = "0",
+            @Option(longName = "target-epoch", defaultValue = "0",
                     description = "Restore to this completed epoch instead of the newest supported one")
             int targetEpoch,
-            @Option(longNames = "memory-limit", defaultValue = DuckLakeCatalog.DEFAULT_MEMORY_LIMIT,
+            @Option(longName = "memory-limit", defaultValue = DuckLakeCatalog.DEFAULT_MEMORY_LIMIT,
                     description = "DuckDB memory limit for planning; a larger value is faster, never required")
             String memoryLimit,
-            @Option(longNames = "spec-file", description = "Additional local specification file(s)")
+            @Option(longName = "spec-file", description = "Additional local specification file(s)")
             String specFile,
-            @Option(longNames = "allow-custom-specs", defaultValue = "false",
+            @Option(longName = "allow-custom-specs", defaultValue = "false",
                     description = "Acknowledge the use of operator-supplied specifications")
             boolean allowCustomSpecs,
-            @Option(longNames = "verbose", defaultValue = "false",
+            @Option(longName = "verbose", defaultValue = "false",
                     description = "List every table, and every incomplete partition of a blocker")
             boolean verbose) {
         try {
@@ -92,58 +95,58 @@ public class SnapshotCommands {
         }
     }
 
-    @Command(command = "snapshot export",
+    @Command(name = "snapshot export",
             description = "Package the pinned analytics file set into independent, verifiable ZIP parts.")
     public void export(
-            @Option(longNames = "data-dir", description = "Analytics data directory") String dataDir,
-            @Option(longNames = "output", required = true, description = "Directory to write parts and manifest into")
+            @Option(longName = "data-dir", description = "Analytics data directory") String dataDir,
+            @Option(longName = "output", required = true, description = "Directory to write parts and manifest into")
             String output,
-            @Option(longNames = "work-dir", defaultValue = "./.snapshot-work", description = "Scratch directory")
+            @Option(longName = "work-dir", defaultValue = "./.snapshot-work", description = "Scratch directory")
             String workDir,
-            @Option(longNames = "part-size", defaultValue = "8GiB", description = "Target size of each ZIP part")
+            @Option(longName = "part-size", defaultValue = "8GiB", description = "Target size of each ZIP part")
             String partSize,
-            @Option(longNames = "min-confirmations", defaultValue = "2160",
+            @Option(longName = "min-confirmations", defaultValue = "2160",
                     description = "Blocks the point must sit behind the newest exported block")
             long minConfirmations,
-            @Option(longNames = "target-epoch", defaultValue = "0",
+            @Option(longName = "target-epoch", defaultValue = "0",
                     description = "Restore to this completed epoch instead of the newest supported one")
             int targetEpoch,
-            @Option(longNames = "allow-incomplete", defaultValue = "false",
+            @Option(longName = "allow-incomplete", defaultValue = "false",
                     description = "Package even though the snapshot has declared limitations")
             boolean allowIncomplete,
-            @Option(longNames = "unsigned", defaultValue = "false",
+            @Option(longName = "unsigned", defaultValue = "false",
                     description = "Acknowledge that no signature will be produced")
             boolean unsigned,
-            @Option(longNames = "signing-key",
+            @Option(longName = "signing-key",
                     description = "Ed25519 private key (PKCS#8 PEM) to sign the snapshot with (default: store.snapshot.signing-key)")
             String signingKey,
-            @Option(longNames = "memory-limit", defaultValue = DuckLakeCatalog.DEFAULT_MEMORY_LIMIT,
+            @Option(longName = "memory-limit", defaultValue = DuckLakeCatalog.DEFAULT_MEMORY_LIMIT,
                     description = "DuckDB memory limit for planning; a larger value is faster, never required")
             String memoryLimit,
-            @Option(longNames = "spec-file", description = "Additional local specification file(s)") String specFile,
-            @Option(longNames = "allow-custom-specs", defaultValue = "false",
+            @Option(longName = "spec-file", description = "Additional local specification file(s)") String specFile,
+            @Option(longName = "allow-custom-specs", defaultValue = "false",
                     description = "Acknowledge the use of operator-supplied specifications")
             boolean allowCustomSpecs,
-            @Option(longNames = "verify", defaultValue = "false",
+            @Option(longName = "verify", defaultValue = "false",
                     description = "Re-read every written part and check its digest before publishing the manifest")
             boolean verify,
-            @Option(longNames = "publish", defaultValue = "false",
+            @Option(longName = "publish", defaultValue = "false",
                     description = "Upload the snapshot when the export succeeds; it is staged unless --live")
             boolean publish,
-            @Option(longNames = "live", defaultValue = "false",
+            @Option(longName = "live", defaultValue = "false",
                     description = "With --publish: add it to index.json at once (default: staged, importable by id)")
             boolean live,
-            @Option(longNames = "history-split", defaultValue = "true",
+            @Option(longName = "history-split", defaultValue = "true",
                     description = "Package the history of address_utxo, tx_input and epoch_stake in parts of its own,"
                             + " so an import into a target that prunes them skips it")
             boolean historySplit,
-            @Option(longNames = "utxo-safe-blocks", defaultValue = "2160",
+            @Option(longName = "utxo-safe-blocks", defaultValue = "2160",
                     description = "History split: outputs spent, and inputs, before this many blocks before the point are history")
             int utxoSafeBlocks,
-            @Option(longNames = "epoch-stake-epochs", defaultValue = "8",
+            @Option(longName = "epoch-stake-epochs", defaultValue = "8",
                     description = "History split: epoch_stake epochs older than the newest N are history (at least 4)")
             int epochStakeEpochs,
-            @Option(longNames = "remote", description = SnapshotRemoteCommands.REMOTE_HELP) String remote) {
+            @Option(longName = "remote", description = SnapshotRemoteCommands.REMOTE_HELP) String remote) {
         try {
             SnapshotCliSupport.ensureDirectory(Path.of(workDir));
             SnapshotCliSupport.ensureDirectory(Path.of(output));
@@ -204,15 +207,15 @@ public class SnapshotCommands {
         }
     }
 
-    @Command(command = "snapshot verify",
+    @Command(name = "snapshot verify",
             description = "Verify a snapshot manifest and every archive part without touching the database.")
     public void verify(
-            @Option(longNames = "manifest", required = true, description = "Path to the manifest JSON")
+            @Option(longName = "manifest", required = true, description = "Path to the manifest JSON")
             String manifest,
-            @Option(longNames = "deep", defaultValue = "true",
+            @Option(longName = "deep", defaultValue = "true",
                     description = "Also scan part entries for traversal, duplicates and coverage")
             boolean deep,
-            @Option(longNames = "trusted-key",
+            @Option(longName = "trusted-key",
                     description = "Publisher public key(s), comma-separated PEM files (default: store.snapshot.trusted-keys)")
             String trustedKey) {
         try {
@@ -265,55 +268,55 @@ public class SnapshotCommands {
         }
     }
 
-    @Command(command = "snapshot import",
+    @Command(name = "snapshot import",
             description = "Import a verified snapshot into the configured empty, migrated schema.")
     public void importSnapshot(
-            @Option(longNames = "manifest", description = "Path to the manifest JSON of a local snapshot")
+            @Option(longName = "manifest", description = "Path to the manifest JSON of a local snapshot")
             String manifest,
-            @Option(longNames = "snapshot",
+            @Option(longName = "snapshot",
                     description = "Instead of --manifest: a published snapshot id (a unique prefix of a live one's;"
                             + " the full id of a staged one), or latest,"
                             + " streamed from --remote")
             String snapshot,
-            @Option(longNames = "remote", description = SnapshotRemoteCommands.REMOTE_HELP) String remote,
-            @Option(longNames = "work-dir", required = true,
+            @Option(longName = "remote", description = SnapshotRemoteCommands.REMOTE_HELP) String remote,
+            @Option(longName = "work-dir", required = true,
                     description = "Directory for extracted Parquet and per-worker DuckDB spill files")
             String workDir,
-            @Option(longNames = "workers", defaultValue = "1", description = "Bounded worker count") int workers,
-            @Option(longNames = "memory-limit", defaultValue = ImportOptions.DEFAULT_MEMORY_LIMIT, description = "Per-worker DuckDB memory limit")
+            @Option(longName = "workers", defaultValue = "1", description = "Bounded worker count") int workers,
+            @Option(longName = "memory-limit", defaultValue = ImportOptions.DEFAULT_MEMORY_LIMIT, description = "Per-worker DuckDB memory limit")
             String memoryLimit,
-            @Option(longNames = "min-free-disk-gb", defaultValue = "20",
+            @Option(longName = "min-free-disk-gb", defaultValue = "20",
                     description = "Minimum free space required in the work directory at preflight")
             long minFreeDiskGb,
-            @Option(longNames = "allow-unsigned", defaultValue = "false",
+            @Option(longName = "allow-unsigned", defaultValue = "false",
                     description = "Import a snapshot without a signature verified by a trusted key")
             boolean allowUnsigned,
-            @Option(longNames = "trusted-key",
+            @Option(longName = "trusted-key",
                     description = "Publisher public key(s), comma-separated PEM files (default: store.snapshot.trusted-keys)")
             String trustedKey,
-            @Option(longNames = "spec-file", description = "Additional local specification file(s)") String specFile,
-            @Option(longNames = "allow-custom-specs", defaultValue = "false",
+            @Option(longName = "spec-file", description = "Additional local specification file(s)") String specFile,
+            @Option(longName = "allow-custom-specs", defaultValue = "false",
                     description = "Acknowledge the use of operator-supplied specifications")
             boolean allowCustomSpecs,
-            @Option(longNames = "keep-extracted", defaultValue = "false",
+            @Option(longName = "keep-extracted", defaultValue = "false",
                     description = "Keep extracted Parquet after a successful import")
             boolean keepExtracted,
-            @Option(longNames = "dry-run", defaultValue = "false",
+            @Option(longName = "dry-run", defaultValue = "false",
                     description = "Run preflight checks only; write nothing")
             boolean dryRun,
-            @Option(longNames = "validate", defaultValue = "false",
+            @Option(longName = "validate", defaultValue = "false",
                     description = "After the import, run 'snapshot validate --mark-ready' in the same command")
             boolean validate,
-            @Option(longNames = "tune-postgres", defaultValue = "false",
+            @Option(longName = "tune-postgres", defaultValue = "false",
                     description = "Raise max_wal_size, checkpoint_timeout and wal_compression with ALTER SYSTEM"
                             + " for the import and restore them afterwards (needs superuser or ALTER SYSTEM grants)")
             boolean tunePostgres,
-            @Option(longNames = "epoch-stake-epochs", defaultValue = "0",
+            @Option(longName = "epoch-stake-epochs", defaultValue = "0",
                     description = "Load only the newest N epochs of epoch_stake (at least 4). Default: the target's"
                             + " store.adapot.epoch-stake-safe-epochs when it runs with"
                             + " store.adapot.epoch-stake-pruning-enabled=true, otherwise every epoch")
             int epochStakeEpochs,
-            @Option(longNames = "freeze", defaultValue = "true",
+            @Option(longName = "freeze", defaultValue = "true",
                     description = "VACUUM (FREEZE) the loaded tables before the key rebuild, so the rebuild,"
                             + " validation and autovacuum do not each rewrite every page; --freeze false leaves it to autovacuum")
             boolean freeze) {
@@ -403,7 +406,7 @@ public class SnapshotCommands {
         }
     }
 
-    @Command(command = "snapshot import-status",
+    @Command(name = "snapshot import-status",
             description = "Show the state of any snapshot import recorded in the configured schema.")
     public void importStatus() {
         try (Connection conn = support.connect()) {
@@ -436,19 +439,19 @@ public class SnapshotCommands {
         }
     }
 
-    @Command(command = "snapshot validate",
+    @Command(name = "snapshot validate",
             description = "Run the offline validation levels against the imported database.")
     public void validate(
-            @Option(longNames = "manifest", required = true, description = "Path to the manifest JSON")
+            @Option(longName = "manifest", required = true, description = "Path to the manifest JSON")
             String manifest,
-            @Option(longNames = "spec-file", description = "Additional local specification file(s)") String specFile,
-            @Option(longNames = "allow-custom-specs", defaultValue = "false",
+            @Option(longName = "spec-file", description = "Additional local specification file(s)") String specFile,
+            @Option(longName = "allow-custom-specs", defaultValue = "false",
                     description = "Acknowledge the use of operator-supplied specifications")
             boolean allowCustomSpecs,
-            @Option(longNames = "mark-ready", defaultValue = "false",
+            @Option(longName = "mark-ready", defaultValue = "false",
                     description = "On success, mark the import READY and drop the temporary journal")
             boolean markReady,
-            @Option(longNames = "workers", defaultValue = "1",
+            @Option(longName = "workers", defaultValue = "1",
                     description = "Tables scanned in parallel, one database connection each")
             int workers) {
         try {

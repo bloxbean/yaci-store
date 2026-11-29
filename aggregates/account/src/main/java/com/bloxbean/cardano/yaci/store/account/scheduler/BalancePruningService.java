@@ -126,20 +126,19 @@ public class BalancePruningService {
         do {
             count = transactionTemplate.execute(status -> {
                 String query = """
-                                WITH rows_to_delete AS (SELECT address, unit, slot
-                                                        FROM address_balance a1
-                                                        WHERE a1.slot < ?
-                                                          AND EXISTS (SELECT 1
-                                                                      FROM address_balance a2
-                                                                      WHERE a1.address = a2.address
-                                                                        AND a1.unit = a2.unit
-                                                                        AND a1.slot < a2.slot
-                                                                        AND a2.slot <= ?)
-                                                        LIMIT ?
-                                                        )
                                 delete
                                 FROM address_balance
-                                WHERE (address, unit, slot) IN (SELECT address, unit, slot FROM rows_to_delete)
+                                WHERE (address, unit, slot) IN (SELECT address, unit, slot
+                                                                FROM (SELECT address, unit, slot
+                                                                      FROM address_balance a1
+                                                                      WHERE a1.slot < ?
+                                                                        AND EXISTS (SELECT 1
+                                                                                    FROM address_balance a2
+                                                                                    WHERE a1.address = a2.address
+                                                                                      AND a1.unit = a2.unit
+                                                                                      AND a1.slot < a2.slot
+                                                                                      AND a2.slot <= ?)
+                                                                      LIMIT ?) rows_to_delete)
                             """;
 
                 return dslContext.execute(query, fromSlot, fromSlot, limit);
@@ -168,19 +167,18 @@ public class BalancePruningService {
         do {
             count = transactionTemplate.execute(status -> {
                 String query = """
-                                WITH rows_to_delete AS (SELECT address, slot
-                                                        FROM stake_address_balance a1
-                                                        WHERE a1.slot < ?
-                                                          AND EXISTS (SELECT 1
-                                                                      FROM stake_address_balance a2
-                                                                      WHERE a1.address = a2.address                                                                    
-                                                                        AND a1.slot < a2.slot
-                                                                        AND a2.slot <= ?)
-                                                        LIMIT ?
-                                                        )
                                 delete
                                 FROM stake_address_balance
-                                WHERE (address, slot) IN (SELECT address, slot FROM rows_to_delete)
+                                WHERE (address, slot) IN (SELECT address, slot
+                                                          FROM (SELECT address, slot
+                                                                FROM stake_address_balance a1
+                                                                WHERE a1.slot < ?
+                                                                  AND EXISTS (SELECT 1
+                                                                              FROM stake_address_balance a2
+                                                                              WHERE a1.address = a2.address
+                                                                                AND a1.slot < a2.slot
+                                                                                AND a2.slot <= ?)
+                                                                LIMIT ?) rows_to_delete)
                             """;
 
                 return dslContext.execute(query, fromSlot, fromSlot, limit);

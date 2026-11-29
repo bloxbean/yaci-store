@@ -95,7 +95,7 @@ public class DBCommands {
     }
 
     @Command(description = "Apply only additional optional read indexes")
-    public void applyExtraIndexes(@Option(longNames = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
+    public void applyExtraIndexes(@Option(longName = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
         writeLn(info("Start to apply extra index ..."));
         applyIndexesFromFiles(parallel, EXTRA_INDEX_FILE);
     }
@@ -175,8 +175,8 @@ public class DBCommands {
 
     @Command(description = "Build address_utxo_unspent for a store synced before store.utxo.unspent-table-enabled was turned on. Stop the store first.")
     public void backfillUnspentUtxos(
-            @Option(longNames = "from-output-index", defaultValue = "0", description = "0 rebuilds the table from scratch; to resume an interrupted run, pass the output_index it last reported") int fromOutputIndex,
-            @Option(longNames = "event-publisher-id", defaultValue = "1", description = "Event Publisher ID of the store whose cursor the table is built at") long eventPublisherId) {
+            @Option(longName = "from-output-index", defaultValue = "0", description = "0 rebuilds the table from scratch; to resume an interrupted run, pass the output_index it last reported") int fromOutputIndex,
+            @Option(longName = "event-publisher-id", defaultValue = "1", description = "Event Publisher ID of the store whose cursor the table is built at") long eventPublisherId) {
         if (!databaseUtils.tableExists("address_utxo_unspent") || !databaseUtils.tableExists("store_state")
                 || !databaseUtils.tableExists("cursor_")) {
             writeLn(error("Table address_utxo_unspent, store_state or cursor_ not found. Start the store once with this version so its migrations run."));
