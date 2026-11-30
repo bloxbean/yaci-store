@@ -403,10 +403,6 @@ public class ConfigurationService {
                 putBooleanProperty(accountProps, "store.account.save-address-tx-amount", accountPrefix, accountDefaults);
                 putBooleanProperty(accountProps, "store.account.address-tx-amount-include-zero-amount", accountPrefix, accountDefaults);
                 putBooleanProperty(accountProps, "store.account.address-tx-amount-exclude-zero-token-amount", accountPrefix, accountDefaults);
-                putValueProperty(accountProps, "store.account.initial-balance-snapshot-block", accountPrefix, accountDefaults);
-                putValueProperty(accountProps, "store.account.balance-calc-job-batch-size", accountPrefix, accountDefaults);
-                putValueProperty(accountProps, "store.account.balance-calc-job-partition-size", accountPrefix, accountDefaults);
-                putValueProperty(accountProps, "store.account.balance-calc-batch-mode", accountPrefix, accountDefaults);
                 putBooleanProperty(accountProps, "store.account.content-aware-rollback", accountPrefix, accountDefaults);
                 putBooleanProperty(accountProps, "store.account.current-balance-enabled", accountPrefix, accountDefaults);
             }

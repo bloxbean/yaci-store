@@ -10,7 +10,6 @@ import java.io.InputStream;
 import java.util.Map;
 import java.util.Properties;
 
-import static com.bloxbean.cardano.yaci.store.common.config.SpringBoot4DefaultsEnvironmentPostProcessor.BATCH_JOB_ENABLED;
 import static com.bloxbean.cardano.yaci.store.common.config.SpringBoot4DefaultsEnvironmentPostProcessor.PREFERRED_JSON_MAPPER;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,16 +20,13 @@ class SpringBoot4DefaultsEnvironmentPostProcessorTest {
         StandardEnvironment environment = postProcess(Map.of());
 
         assertThat(environment.getProperty(PREFERRED_JSON_MAPPER)).isEqualTo("jackson2");
-        assertThat(environment.getProperty(BATCH_JOB_ENABLED)).isEqualTo("false");
     }
 
     @Test
     void keepsTheApplicationsChoice() {
-        StandardEnvironment environment = postProcess(Map.of(PREFERRED_JSON_MAPPER, "jackson",
-                BATCH_JOB_ENABLED, "true"));
+        StandardEnvironment environment = postProcess(Map.of(PREFERRED_JSON_MAPPER, "jackson"));
 
         assertThat(environment.getProperty(PREFERRED_JSON_MAPPER)).isEqualTo("jackson");
-        assertThat(environment.getProperty(BATCH_JOB_ENABLED)).isEqualTo("true");
     }
 
     @Test

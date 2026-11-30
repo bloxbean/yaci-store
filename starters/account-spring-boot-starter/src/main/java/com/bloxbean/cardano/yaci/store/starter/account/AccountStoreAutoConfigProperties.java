@@ -31,12 +31,6 @@ public class AccountStoreAutoConfigProperties {
         private boolean addressTxAmountIncludeZeroAmount = false;
         private boolean addressTxAmountExcludeZeroTokenAmount = true;
 
-        private long initialBalanceSnapshotBlock;
-
-        private int balanceCalcJobBatchSize = 1000;
-        private int balanceCalcJobPartitionSize = 10;
-        private String balanceCalcBatchMode = "tx-amount";
-
         /**
          * Enable Address Balance and Stake Address Balance Pruning (History records)
          */

@@ -31,13 +31,10 @@ import java.util.Map;
  *     {@code spring.jackson2.*}. A {@code spring.jackson.*} setting (from a properties or YAML file, not an
  *     environment variable) that Jackson 2 also has is copied there, so it still applies to the Jackson 2 mapper.
  *     Features only Jackson 3 has are not copied, as they would fail Jackson 2 binding.</li>
- *     <li>Spring Batch: with {@code @EnableBatchProcessing}, Spring Boot 3 never ran jobs at startup. Spring Boot 4
- *     does unless {@code spring.batch.job.enabled=false}. Yaci Store starts its jobs itself.</li>
  * </ul>
  */
 public class SpringBoot4DefaultsEnvironmentPostProcessor implements EnvironmentPostProcessor {
     static final String PREFERRED_JSON_MAPPER = "spring.http.converters.preferred-json-mapper";
-    static final String BATCH_JOB_ENABLED = "spring.batch.job.enabled";
     private static final String PROPERTY_SOURCE_NAME = "yaciStoreSpringBoot4Defaults";
 
     private static final String JACKSON = "spring.jackson.";
@@ -61,8 +58,6 @@ public class SpringBoot4DefaultsEnvironmentPostProcessor implements EnvironmentP
         Map<String, Object> defaults = new LinkedHashMap<>();
         if (!environment.containsProperty(PREFERRED_JSON_MAPPER))
             defaults.put(PREFERRED_JSON_MAPPER, "jackson2");
-        if (!environment.containsProperty(BATCH_JOB_ENABLED))
-            defaults.put(BATCH_JOB_ENABLED, "false");
 
         for (PropertySource<?> source : environment.getPropertySources()) {
             if (!(source instanceof EnumerablePropertySource<?> enumerable))

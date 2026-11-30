@@ -35,11 +35,6 @@ public class AccountStoreAutoConfiguration {
         accountStoreProperties.setSaveAddressTxAmount(properties.getAccount().isSaveAddressTxAmount());
         accountStoreProperties.setAddressTxAmountIncludeZeroAmount(properties.getAccount().isAddressTxAmountIncludeZeroAmount());
         accountStoreProperties.setAddressTxAmountExcludeTokenZeroAmount(properties.getAccount().isAddressTxAmountExcludeZeroTokenAmount());
-        accountStoreProperties.setInitialBalanceSnapshotBlock(properties.getAccount().getInitialBalanceSnapshotBlock());
-
-        accountStoreProperties.setBalanceCalcJobBatchSize(properties.getAccount().getBalanceCalcJobBatchSize());
-        accountStoreProperties.setBalanceCalcJobPartitionSize(properties.getAccount().getBalanceCalcJobPartitionSize());
-        accountStoreProperties.setBalanceCalcBatchMode(properties.getAccount().getBalanceCalcBatchMode());
 
         accountStoreProperties.setPruningEnabled(properties.getAccount().isPruningEnabled());
         accountStoreProperties.setPruningBatchSize(properties.getAccount().getPruningBatchSize());

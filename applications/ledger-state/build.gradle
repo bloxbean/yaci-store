@@ -21,7 +21,6 @@ dependencies {
     implementation project(':extensions:storage:account-rocksdb')
 
     implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation 'org.springframework.boot:spring-boot-starter-batch'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
     implementation libs.spring.boot.admin.client

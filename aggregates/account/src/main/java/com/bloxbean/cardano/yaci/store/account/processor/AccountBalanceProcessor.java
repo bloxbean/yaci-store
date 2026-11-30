@@ -10,7 +10,6 @@ import com.bloxbean.cardano.yaci.store.account.domain.AddressBalance;
 import com.bloxbean.cardano.yaci.store.account.domain.StakeAddressBalance;
 import com.bloxbean.cardano.yaci.store.account.service.AccountConfigService;
 import com.bloxbean.cardano.yaci.store.account.service.AddressBalanceSnapshotService;
-import com.bloxbean.cardano.yaci.store.account.service.BalanceSnapshotService;
 import com.bloxbean.cardano.yaci.store.account.service.MetricCollectorService;
 import com.bloxbean.cardano.yaci.store.account.storage.AccountBalanceStorage;
 import com.bloxbean.cardano.yaci.store.account.util.ConfigIds;
@@ -65,7 +64,6 @@ public class AccountBalanceProcessor {
     private final UtxoClient utxoClient;
     private final StakingClient stakingClient;
     private final AccountConfigService accountConfigService;
-    private final BalanceSnapshotService balanceSnapshotService;
     private final AddressBalanceSnapshotService addressBalanceSnapshotService;
     private final ParallelExecutor parallelExecutor;
     private final PlatformTransactionManager transactionManager;
@@ -89,7 +87,6 @@ public class AccountBalanceProcessor {
                                    @Qualifier("retryableUtxoClient") UtxoClient utxoClient,
                                    StakingClient stakingClient,
                                    AccountConfigService accountConfigService,
-                                   BalanceSnapshotService balanceSnapshotService,
                                    AddressBalanceSnapshotService addressBalanceSnapshotService,
                                    ParallelExecutor parallelExecutor,
                                    PlatformTransactionManager transactionManager,
@@ -101,7 +98,6 @@ public class AccountBalanceProcessor {
         this.utxoClient = utxoClient;
         this.stakingClient = stakingClient;
         this.accountConfigService = accountConfigService;
-        this.balanceSnapshotService = balanceSnapshotService;
         this.addressBalanceSnapshotService = addressBalanceSnapshotService;
         this.parallelExecutor = parallelExecutor;
         this.transactionManager = transactionManager;
@@ -134,10 +130,6 @@ public class AccountBalanceProcessor {
             return;
 
         try {
-            if (event.getMetadata().getBlock() < accountStoreProperties.getInitialBalanceSnapshotBlock()) {
-                log.info("Ignore balance calculation as the block is less than the initial balance snapshot block {}", accountStoreProperties.getInitialBalanceSnapshotBlock());
-                return;
-            }
             log.info("### Starting account balance calculation upto block: {} ###", event.getMetadata().getBlock());
             Collection<AddressUtxoEvent> addressUtxoEvents = addressUtxoEventsMap.values();
 
@@ -210,10 +202,6 @@ public class AccountBalanceProcessor {
                 log.error("   🔧 Use admin-cli tool's rollback feature to rollback to a previous epoch where account balance calculation is complete");
                 log.error("   🔄 After rollback, restart the application to resume from the rollback point.");
                 log.error("🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨");
-
-                if (accountStoreProperties.getInitialBalanceSnapshotBlock() > 0) {
-                    balanceSnapshotService.scheduleBalanceSnapshot();
-                }
 
                 return;
             }
@@ -747,11 +735,6 @@ public class AccountBalanceProcessor {
     public void handleGenesisBalanceEvent(GenesisBlockEvent genesisBlockEvent) {
         if (!accountStoreProperties.isBalanceAggregationEnabled())
             return; //Balance aggregation is disabled
-
-        if (accountStoreProperties.getInitialBalanceSnapshotBlock() > 0) {
-            //If balance snapshot is enabled, ignore the genesis balance
-            return;
-        }
 
         List<GenesisBalance> genesisBalanceList = genesisBlockEvent.getGenesisBalances();
         if (genesisBalanceList == null || genesisBalanceList.size() == 0)
