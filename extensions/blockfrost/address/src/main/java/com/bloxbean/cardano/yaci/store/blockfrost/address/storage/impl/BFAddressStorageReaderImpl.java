@@ -9,7 +9,7 @@ import com.bloxbean.cardano.yaci.store.common.domain.AddressUtxo;
 import com.bloxbean.cardano.yaci.store.common.model.Order;
 import com.bloxbean.cardano.yaci.store.common.util.AddressUtil;
 import com.bloxbean.cardano.yaci.store.common.util.Tuple;
-import lombok.RequiredArgsConstructor;
+import com.bloxbean.cardano.yaci.store.utxo.storage.impl.UnspentUtxoTable;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -22,7 +22,9 @@ import org.jooq.SortField;
 import org.jooq.Table;
 import org.jooq.TableField;
 import org.jooq.impl.DSL;
-import org.springframework.dao.DataAccessException;
+import org.jooq.impl.SQLDataType;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -32,19 +34,43 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import static com.bloxbean.cardano.yaci.store.utxo.jooq.Tables.ADDRESS_UTXO;
+import static com.bloxbean.cardano.yaci.store.utxo.jooq.Tables.ADDRESS_UTXO_UNSPENT;
 import static com.bloxbean.cardano.yaci.store.transaction.jooq.Tables.TRANSACTION;
 import static com.bloxbean.cardano.yaci.store.utxo.jooq.Tables.TX_INPUT;
 import static com.bloxbean.cardano.yaci.store.account.jooq.Tables.ADDRESS_BALANCE_CURRENT;
 import static com.bloxbean.cardano.yaci.store.common.Constants.QUERY_TIMEOUT_SECONDS;
 
 @Component
-@RequiredArgsConstructor
 @Slf4j
 public class BFAddressStorageReaderImpl implements BFAddressStorageReader {
     private final DSLContext dsl;
+
+    @Override
+    public boolean addressExists(String address) {
+        return dsl.fetchExists(ADDRESS_UTXO, addressCondition(address, ADDRESS_UTXO.OWNER_ADDR, ADDRESS_UTXO.OWNER_ADDR_FULL));
+    }
+
+    /**
+     * Read an address's current outputs from address_utxo_unspent instead of anti-joining address_utxo with
+     * tx_input ({@code store.utxo.unspent-table-read-enabled}, once the table is active). The totals and the
+     * transaction lists need the spent outputs too, so they always read address_utxo.
+     */
+    private final BooleanSupplier readUnspentTable;
+
+    @Autowired
+    public BFAddressStorageReaderImpl(DSLContext dsl, ObjectProvider<UnspentUtxoTable> unspentUtxoTable) {
+        this.dsl = dsl;
+        UnspentUtxoTable table = unspentUtxoTable.getIfAvailable();
+        this.readUnspentTable = table != null ? table::isReadable : () -> false;
+    }
+
+    BFAddressStorageReaderImpl(DSLContext dsl, boolean readUnspentTable) {
+        this.dsl = dsl;
+        this.readUnspentTable = () -> readUnspentTable;
+    }
 
     /**
      * Find transaction hashes for an address with pagination and ordering.
@@ -132,14 +158,49 @@ public class BFAddressStorageReaderImpl implements BFAddressStorageReader {
 
     @Override
     public List<AddressUtxo> findAddressUtxos(String address, int page, int count, Order order) {
+        if (readUnspentTable.getAsBoolean()) {
+            Condition addrCondition = addressCondition(address, ADDRESS_UTXO_UNSPENT.OWNER_ADDR, ADDRESS_UTXO_UNSPENT.OWNER_ADDR_FULL);
+            return fetchUnspentTableUtxos(addrCondition, DSL.trueCondition(), page, count, order);
+        }
         Condition addrCondition = addressCondition(address, ADDRESS_UTXO.OWNER_ADDR, ADDRESS_UTXO.OWNER_ADDR_FULL);
         return fetchAddressUtxos(addrCondition, DSL.trueCondition(), page, count, order);
     }
 
     @Override
     public List<AddressUtxo> findAddressUtxosForAsset(String address, String unit, int page, int count, Order order) {
+        if (readUnspentTable.getAsBoolean()) {
+            Condition addrCondition = addressCondition(address, ADDRESS_UTXO_UNSPENT.OWNER_ADDR, ADDRESS_UTXO_UNSPENT.OWNER_ADDR_FULL);
+            return fetchUnspentTableUtxos(addrCondition, unitCondition(ADDRESS_UTXO_UNSPENT.AMOUNTS, unit), page, count, order);
+        }
         Condition addrCondition = addressCondition(address, ADDRESS_UTXO.OWNER_ADDR, ADDRESS_UTXO.OWNER_ADDR_FULL);
-        return fetchAddressUtxos(addrCondition, unitCondition(unit), page, count, order);
+        return fetchAddressUtxos(addrCondition, unitCondition(ADDRESS_UTXO.AMOUNTS, unit), page, count, order);
+    }
+
+    /**
+     * Same rows, order and pages as {@link #fetchAddressUtxos}, read from address_utxo_unspent.
+     */
+    private List<AddressUtxo> fetchUnspentTableUtxos(Condition addrCondition, Condition extraCondition,
+                                                     int page, int count, Order order) {
+        int offset = Math.max(page, 0) * count;
+        var fields = new ArrayList<>(Arrays.asList(ADDRESS_UTXO_UNSPENT.fields()));
+        // Workaround: AddressUtxo.blockNumber maps from the column jOOQ names `block`.
+        fields.add(ADDRESS_UTXO_UNSPENT.BLOCK.as("blockNumber"));
+
+        boolean desc = order == Order.desc;
+        SortField<?> slotSort = desc ? ADDRESS_UTXO_UNSPENT.SLOT.desc() : ADDRESS_UTXO_UNSPENT.SLOT.asc();
+        SortField<?> txHashSort = desc ? ADDRESS_UTXO_UNSPENT.TX_HASH.desc() : ADDRESS_UTXO_UNSPENT.TX_HASH.asc();
+        SortField<?> outputIndexSort = desc ? ADDRESS_UTXO_UNSPENT.OUTPUT_INDEX.desc() : ADDRESS_UTXO_UNSPENT.OUTPUT_INDEX.asc();
+
+        return dsl.select(fields)
+                .from(ADDRESS_UTXO_UNSPENT)
+                .where(addrCondition)
+                .and(extraCondition)
+                .orderBy(slotSort, txHashSort, outputIndexSort)
+                .offset(offset)
+                .limit(count)
+                .queryTimeout(QUERY_TIMEOUT_SECONDS)
+                .fetch()
+                .into(AddressUtxo.class);
     }
 
     private List<AddressUtxo> fetchAddressUtxos(Condition addrCondition, Condition extraCondition,
@@ -170,40 +231,41 @@ public class BFAddressStorageReaderImpl implements BFAddressStorageReader {
                 .into(AddressUtxo.class);
     }
 
-    private Condition unitCondition(String unit) {
+    private Condition unitCondition(Field<?> amounts, String unit) {
         if (BlockfrostDialectUtil.isPostgres(dsl)) {
-            return DSL.condition("{0} @> {1}::jsonb", ADDRESS_UTXO.AMOUNTS,
+            return DSL.condition("{0} @> {1}::jsonb", amounts,
                     DSL.val("[{\"unit\": \"" + unit + "\"}]"));
         }
-        return ADDRESS_UTXO.AMOUNTS.cast(String.class).contains("\"unit\": \"" + unit + "\"")
-                .or(ADDRESS_UTXO.AMOUNTS.cast(String.class).contains("\"unit\":\"" + unit + "\""));
+        return amounts.cast(String.class).contains("\"unit\": \"" + unit + "\"")
+                .or(amounts.cast(String.class).contains("\"unit\":\"" + unit + "\""));
     }
 
     /**
      * Get received/sent totals and transaction count for an address.
      *
      * @param address Bech32 address.
-     * @return totals and tx count, empty if the query fails.
+     * @return totals and tx count. A query failure (e.g. timeout) propagates instead of being
+     * reported as an empty address.
      */
     @Override
-    public Optional<BFAddressTotal> getAddressTotal(String address) {
-        try {
-            Condition condition = addressCondition(address, ADDRESS_UTXO.OWNER_ADDR, ADDRESS_UTXO.OWNER_ADDR_FULL);
+    public BFAddressTotal getAddressTotal(String address) {
+        Condition condition = addressCondition(address, ADDRESS_UTXO.OWNER_ADDR, ADDRESS_UTXO.OWNER_ADDR_FULL);
 
-            Map<String, BigInteger> receivedMap = fetchAmountSums(condition, false);
-            Map<String, BigInteger> sentMap = fetchAmountSums(condition, true);
-
-            Table<?> combinedTx = buildAddressTxTable(address);
-            Long txCount = dsl.select(DSL.countDistinct(DSL.field("tx_hash", String.class)))
-                    .from(combinedTx)
-                    .queryTimeout(QUERY_TIMEOUT_SECONDS)
-                    .fetchOne(0, Long.class);
-
-            long count = txCount == null ? 0L : txCount;
-            return Optional.of(new BFAddressTotal(receivedMap, sentMap, count));
-        } catch (DataAccessException e) {
-            return Optional.empty();
+        if (BlockfrostDialectUtil.isPostgres(dsl)) {
+            return fetchAddressTotalPostgres(condition);
         }
+
+        Map<String, BigInteger> receivedMap = fetchAmountSumsNonPostgres(condition, false);
+        Map<String, BigInteger> sentMap = fetchAmountSumsNonPostgres(condition, true);
+
+        Table<?> combinedTx = buildAddressTxTable(address);
+        Long txCount = dsl.select(DSL.countDistinct(DSL.field("tx_hash", String.class)))
+                .from(combinedTx)
+                .queryTimeout(QUERY_TIMEOUT_SECONDS)
+                .fetchOne(0, Long.class);
+
+        long count = txCount == null ? 0L : txCount;
+        return new BFAddressTotal(receivedMap, sentMap, count);
     }
 
     /**
@@ -230,62 +292,99 @@ public class BFAddressStorageReaderImpl implements BFAddressStorageReader {
      */
     @Override
     public Map<String, BigInteger> findUnspentAddressBalanceByUnit(String address) {
-        Condition condition = addressCondition(address, ADDRESS_UTXO.OWNER_ADDR, ADDRESS_UTXO.OWNER_ADDR_FULL);
-        return fetchUnspentAmountSums(condition);
+        return fetchUnspentAmountSums(unspentOutputs(address));
     }
 
     /**
-     * Aggregate amounts for an address. When {@code spent} is true, sum amounts of spent outputs;
-     * otherwise sum received amounts. Lovelace is sourced from {@code lovelace_amount} to avoid
-     * JSON expansion where possible, and JSON amounts are used for non-lovelace assets.
-     * Non-Postgres dialects (for example H2/MySQL) use the application-side JSON aggregation path.
+     * The address's current outputs as (tx_hash, output_index, amounts, lovelace_amount): read from
+     * address_utxo_unspent when it can serve reads, otherwise from address_utxo without the spent ones.
      */
-    private Map<String, BigInteger> fetchAmountSums(Condition addressCondition, boolean spent) {
-        if (BlockfrostDialectUtil.isPostgres(dsl)) {
-            return fetchAmountSumsPostgres(addressCondition, spent);
+    private Select<?> unspentOutputs(String address) {
+        if (readUnspentTable.getAsBoolean()) {
+            return dsl.select(
+                            ADDRESS_UTXO_UNSPENT.TX_HASH.as("tx_hash"),
+                            ADDRESS_UTXO_UNSPENT.OUTPUT_INDEX.as("output_index"),
+                            ADDRESS_UTXO_UNSPENT.AMOUNTS.as("amounts"),
+                            ADDRESS_UTXO_UNSPENT.LOVELACE_AMOUNT.as("lovelace_amount")
+                    )
+                    .from(ADDRESS_UTXO_UNSPENT)
+                    .where(addressCondition(address, ADDRESS_UTXO_UNSPENT.OWNER_ADDR, ADDRESS_UTXO_UNSPENT.OWNER_ADDR_FULL));
         }
-        return fetchAmountSumsNonPostgres(addressCondition, spent);
+
+        return dsl.select(
+                        ADDRESS_UTXO.TX_HASH.as("tx_hash"),
+                        ADDRESS_UTXO.OUTPUT_INDEX.as("output_index"),
+                        ADDRESS_UTXO.AMOUNTS.as("amounts"),
+                        ADDRESS_UTXO.LOVELACE_AMOUNT.as("lovelace_amount")
+                )
+                .from(ADDRESS_UTXO)
+                .where(addressCondition(address, ADDRESS_UTXO.OWNER_ADDR, ADDRESS_UTXO.OWNER_ADDR_FULL))
+                .and(DSL.notExists(
+                        dsl.selectOne()
+                                .from(TX_INPUT)
+                                .where(TX_INPUT.TX_HASH.eq(ADDRESS_UTXO.TX_HASH))
+                                .and(TX_INPUT.OUTPUT_INDEX.eq(ADDRESS_UTXO.OUTPUT_INDEX))
+                ));
     }
 
-    private Map<String, BigInteger> fetchAmountSumsPostgres(Condition addressCondition, boolean spent) {
-        Select<?> base = spent
-                ? dsl.select(
-                            ADDRESS_UTXO.TX_HASH.as("tx_hash"),
-                            ADDRESS_UTXO.OUTPUT_INDEX.as("output_index"),
-                            ADDRESS_UTXO.AMOUNTS.as("amounts"),
-                            ADDRESS_UTXO.LOVELACE_AMOUNT.as("lovelace_amount")
-                    )
-                    .from(ADDRESS_UTXO)
-                    .join(TX_INPUT)
-                    .on(TX_INPUT.TX_HASH.eq(ADDRESS_UTXO.TX_HASH))
-                    .and(TX_INPUT.OUTPUT_INDEX.eq(ADDRESS_UTXO.OUTPUT_INDEX))
-                    .where(addressCondition)
-                : dsl.select(
-                            ADDRESS_UTXO.TX_HASH.as("tx_hash"),
-                            ADDRESS_UTXO.OUTPUT_INDEX.as("output_index"),
-                            ADDRESS_UTXO.AMOUNTS.as("amounts"),
-                            ADDRESS_UTXO.LOVELACE_AMOUNT.as("lovelace_amount")
-                    )
-                    .from(ADDRESS_UTXO)
-                    .where(addressCondition);
+    /**
+     * Compute received/sent totals and the tx count in one statement. The address outputs are
+     * left-joined with {@code tx_input} once into a materialized CTE that every aggregate reads,
+     * so the spent lookup runs once per output instead of once per aggregate.
+     * Lovelace is sourced from {@code lovelace_amount}; JSON is used for non-lovelace assets,
+     * and for lovelace when the scalar amount is missing or zero.
+     */
+    private BFAddressTotal fetchAddressTotalPostgres(Condition addressCondition) {
+        var baseCte = DSL.name("base").asMaterialized(
+                dsl.select(
+                                ADDRESS_UTXO.TX_HASH.as("tx_hash"),
+                                ADDRESS_UTXO.AMOUNTS.as("amounts"),
+                                ADDRESS_UTXO.LOVELACE_AMOUNT.as("lovelace_amount"),
+                                DSL.field(TX_INPUT.TX_HASH.isNotNull()).as("spent"),
+                                TX_INPUT.SPENT_TX_HASH.as("spent_tx_hash")
+                        )
+                        .from(ADDRESS_UTXO)
+                        .leftJoin(TX_INPUT)
+                        .on(TX_INPUT.TX_HASH.eq(ADDRESS_UTXO.TX_HASH))
+                        .and(TX_INPUT.OUTPUT_INDEX.eq(ADDRESS_UTXO.OUTPUT_INDEX))
+                        .where(addressCondition)
+        );
 
-        Table<?> baseTable = base.asTable("base");
+        Table<?> baseTable = DSL.table(DSL.name("base"));
+        Field<String> txHashField = DSL.field(DSL.name("base", "tx_hash"), String.class);
         Field<?> amountsField = DSL.field(DSL.name("base", "amounts"));
         Field<BigDecimal> lovelaceAmountField = DSL.field(DSL.name("base", "lovelace_amount"), BigDecimal.class);
+        Condition spent = DSL.condition(DSL.field(DSL.name("base", "spent"), Boolean.class));
+        Field<String> spentTxHashField = DSL.field(DSL.name("base", "spent_tx_hash"), String.class);
 
-        Select<Record2<String, BigDecimal>> lovelaceSelect = dsl.select(
-                        DSL.inline("lovelace").as("unit"),
-                        DSL.sum(lovelaceAmountField).cast(BigDecimal.class).as("quantity")
-                )
+        Table<?> txHashes = dsl.select(txHashField.as("tx_hash"))
                 .from(baseTable)
-                .where(lovelaceAmountField.isNotNull());
+                .unionAll(dsl.select(spentTxHashField)
+                        .from(baseTable)
+                        .where(spentTxHashField.isNotNull()))
+                .asTable("tx_hashes");
+        Field<Long> txCountField = DSL.field(
+                        dsl.select(DSL.countDistinct(txHashes.field("tx_hash", String.class))).from(txHashes))
+                .coerce(Long.class);
+
+        Select<Record4<String, BigDecimal, BigDecimal, Long>> lovelaceSelect = dsl.select(
+                        DSL.inline("lovelace").as("unit"),
+                        DSL.sum(lovelaceAmountField).as("received"),
+                        DSL.sum(lovelaceAmountField).filterWhere(spent).as("sent"),
+                        txCountField.as("tx_count")
+                )
+                .from(baseTable);
 
         Table<?> amountTable = DSL.table("jsonb_to_recordset({0}::jsonb) as amt(unit text, quantity numeric)", amountsField);
         Field<String> unitField = DSL.field("amt.unit", String.class);
         Field<BigDecimal> quantityField = DSL.field("amt.quantity", BigDecimal.class);
-        Field<BigDecimal> quantitySum = DSL.sum(quantityField).as("quantity");
 
-        Select<Record2<String, BigDecimal>> assetsSelect = dsl.select(unitField.as("unit"), quantitySum.as("quantity"))
+        Select<Record4<String, BigDecimal, BigDecimal, Long>> assetsSelect = dsl.select(
+                        unitField.as("unit"),
+                        DSL.sum(quantityField).as("received"),
+                        DSL.sum(quantityField).filterWhere(spent).as("sent"),
+                        DSL.inline(null, SQLDataType.BIGINT).as("tx_count")
+                )
                 .from(baseTable)
                 .join(DSL.lateral(amountTable)).on(DSL.trueCondition())
                 .where(amountsField.isNotNull())
@@ -295,21 +394,35 @@ public class BFAddressStorageReaderImpl implements BFAddressStorageReader {
                                 .and(unitField.eq("lovelace"))))
                 .groupBy(unitField);
 
-        Table<?> combined = lovelaceSelect.unionAll(assetsSelect).asTable("combined");
-        Field<String> combinedUnit = combined.field("unit", String.class);
-        Field<BigDecimal> combinedQuantity = combined.field("quantity", BigDecimal.class);
-        Field<BigDecimal> combinedSum = DSL.sum(combinedQuantity).as("quantity");
+        Table<?> totals = lovelaceSelect.unionAll(assetsSelect).asTable("totals");
+        Field<String> totalsUnit = totals.field("unit", String.class);
+        Field<BigDecimal> totalsReceived = totals.field("received", BigDecimal.class);
+        Field<BigDecimal> totalsSent = totals.field("sent", BigDecimal.class);
+        Field<Long> totalsTxCount = totals.field("tx_count", Long.class);
 
-        var finalQuery = dsl.select(combinedUnit, combinedSum)
-                .from(combined)
-                .groupBy(combinedUnit)
-                .queryTimeout(QUERY_TIMEOUT_SECONDS);
+        Result<Record4<String, BigDecimal, BigDecimal, Long>> rows = dsl.with(baseCte)
+                .select(totalsUnit, totalsReceived, totalsSent, totalsTxCount)
+                .from(totals)
+                .queryTimeout(QUERY_TIMEOUT_SECONDS)
+                .fetch();
 
-        return finalQuery.fetchMap(combinedUnit, combinedSum)
-                .entrySet()
-                .stream()
-                .filter(entry -> entry.getValue() != null)
-                .collect(HashMap::new, (map, entry) -> map.put(entry.getKey(), entry.getValue().toBigInteger()), HashMap::putAll);
+        // lovelace can appear twice: from lovelace_amount and from JSON when the scalar is missing or zero
+        Map<String, BigInteger> receivedMap = new HashMap<>();
+        Map<String, BigInteger> sentMap = new HashMap<>();
+        long txCount = 0L;
+        for (Record4<String, BigDecimal, BigDecimal, Long> row : rows) {
+            if (row.value2() != null) {
+                receivedMap.merge(row.value1(), row.value2().toBigInteger(), BigInteger::add);
+            }
+            if (row.value3() != null) {
+                sentMap.merge(row.value1(), row.value3().toBigInteger(), BigInteger::add);
+            }
+            if (row.value4() != null) {
+                txCount = row.value4();
+            }
+        }
+
+        return new BFAddressTotal(receivedMap, sentMap, txCount);
     }
 
     private Map<String, BigInteger> fetchAmountSumsNonPostgres(Condition addressCondition, boolean spent) {
@@ -331,34 +444,19 @@ public class BFAddressStorageReaderImpl implements BFAddressStorageReader {
     }
 
     /**
-     * Aggregate unspent amounts for an address using an anti-join to exclude spent outputs.
+     * Aggregate the amounts of an address's current outputs ({@link #unspentOutputs}).
      * Lovelace is sourced from {@code lovelace_amount}; JSON is used for non-lovelace assets,
      * and for lovelace when the scalar amount is missing or zero.
      */
-    private Map<String, BigInteger> fetchUnspentAmountSums(Condition addressCondition) {
+    private Map<String, BigInteger> fetchUnspentAmountSums(Select<?> unspentOutputs) {
         if (BlockfrostDialectUtil.isPostgres(dsl)) {
-            return fetchUnspentAmountSumsPostgres(addressCondition);
+            return fetchUnspentAmountSumsPostgres(unspentOutputs);
         }
-        return fetchUnspentAmountSumsNonPostgres(addressCondition);
+        return fetchUnspentAmountSumsNonPostgres(unspentOutputs);
     }
 
-    private Map<String, BigInteger> fetchUnspentAmountSumsPostgres(Condition addressCondition) {
-        var unspentCte = DSL.name("unspent").as(
-                dsl.select(
-                                ADDRESS_UTXO.TX_HASH.as("tx_hash"),
-                                ADDRESS_UTXO.OUTPUT_INDEX.as("output_index"),
-                                ADDRESS_UTXO.AMOUNTS.as("amounts"),
-                                ADDRESS_UTXO.LOVELACE_AMOUNT.as("lovelace_amount")
-                        )
-                        .from(ADDRESS_UTXO)
-                        .where(addressCondition)
-                        .and(DSL.notExists(
-                                dsl.selectOne()
-                                        .from(TX_INPUT)
-                                        .where(TX_INPUT.TX_HASH.eq(ADDRESS_UTXO.TX_HASH))
-                                        .and(TX_INPUT.OUTPUT_INDEX.eq(ADDRESS_UTXO.OUTPUT_INDEX))
-                        ))
-        );
+    private Map<String, BigInteger> fetchUnspentAmountSumsPostgres(Select<?> unspentOutputs) {
+        var unspentCte = DSL.name("unspent").as(unspentOutputs);
 
         Table<?> unspentTable = DSL.table(DSL.name("unspent"));
         Field<?> amountsField = DSL.field(DSL.name("unspent", "amounts"));
@@ -403,19 +501,13 @@ public class BFAddressStorageReaderImpl implements BFAddressStorageReader {
                 .collect(HashMap::new, (map, entry) -> map.put(entry.getKey(), entry.getValue().toBigInteger()), HashMap::putAll);
     }
 
-    private Map<String, BigInteger> fetchUnspentAmountSumsNonPostgres(Condition addressCondition) {
-        Field<String> amountsField = ADDRESS_UTXO.AMOUNTS.cast(String.class).as("amounts");
-        Field<BigDecimal> lovelaceAmountField = ADDRESS_UTXO.LOVELACE_AMOUNT.cast(BigDecimal.class).as("lovelace_amount");
+    private Map<String, BigInteger> fetchUnspentAmountSumsNonPostgres(Select<?> unspentOutputs) {
+        Table<?> unspent = unspentOutputs.asTable("unspent");
+        Field<String> amountsField = unspent.field("amounts").cast(String.class).as("amounts");
+        Field<BigDecimal> lovelaceAmountField = unspent.field("lovelace_amount").cast(BigDecimal.class).as("lovelace_amount");
 
         var query = dsl.select(amountsField, lovelaceAmountField)
-                .from(ADDRESS_UTXO)
-                .where(addressCondition)
-                .and(DSL.notExists(
-                        dsl.selectOne()
-                                .from(TX_INPUT)
-                                .where(TX_INPUT.TX_HASH.eq(ADDRESS_UTXO.TX_HASH))
-                                .and(TX_INPUT.OUTPUT_INDEX.eq(ADDRESS_UTXO.OUTPUT_INDEX))
-                ));
+                .from(unspent);
 
         return aggregateAmountRows(query.fetch(), amountsField, lovelaceAmountField);
     }
