@@ -1,12 +1,16 @@
 snapshot-table:
   id: stake-address-balance-current
-  spec-version: 1
+  spec-version: 2
   module: account
   kind: DERIVED_DATA
   restore: NOT_RESTORED
+  # Written only when the source turns it on (all the settings joined with &); listed only then (ADR 0006).
+  enabled-by: ["store.account.current-balance-enabled"]
   reason: >-
-    the account module analytics export is a daily downsample (latest balance per address per
-    day), so restoring it would produce incorrect historical balances
+    optional account table, not carried by snapshots: a restored store has only the stake addresses
+    whose balance changes after the snapshot point. For every stake address, sync from genesis with
+    store.account.current-balance-enabled=true. stake_address_balance, which is restored, has every
+    stake address's balance history.
 
   import:
     target-table: stake_address_balance_current

@@ -254,7 +254,7 @@ T the newest point is T-2. That is the right choice for production. For a manual
 run, use `--target-epoch <E>` to select a point several completed epochs behind the source tip,
 so the restored instance replays several epoch transitions that can be compared with the source.
 `--allow-incomplete` acknowledges declared losses; it never bypasses failed coverage or integrity
-checks.
+checks. A source on the `snapshot` profile, with every column exported, does not need it.
 
 Inspect and export need little memory, whatever the network size. Planning reads Parquet only to
 count the rows the importer must reproduce, one partition at a time; packaging copies files
@@ -273,7 +273,7 @@ while extracting, so it is optional.
 | `--min-confirmations` | `2160` | Blocks the point must sit behind the newest exported block |
 | `--target-epoch` | `0` | Select an older completed epoch; `0` chooses the newest supported one |
 | `--memory-limit` | `1GB` | DuckDB memory limit for planning (also accepted by `snapshot inspect`) |
-| `--allow-incomplete` | `false` | Package even though the snapshot declares limitations |
+| `--allow-incomplete` | `false` | Package even though a restore would not match the source in the tables or columns listed |
 | `--signing-key` | `store.snapshot.signing-key` | Ed25519 private key (PEM) to sign the snapshot with |
 | `--unsigned` | `false` | Produce an unsigned snapshot (required when no signing key is set) |
 | `--verify` | `false` | Re-read and checksum every written part before publishing the manifest |
@@ -1127,8 +1127,40 @@ specifications can never claim the same target table.
 
 ## Known limitations
 
-A snapshot's manifest lists every declared limitation, and `snapshot validate` repeats them. For a
-snapshot produced from the current analytics export:
+### Tables a snapshot does not import
+
+Some tables are never in a snapshot. Each one is left empty on import, for the reason below.
+
+| Table | Why it is not imported | What a restored store has | If you need it |
+|---|---|---|---|
+| `address_balance` | Optional (`store.account.balance-aggregation-enabled` and `store.account.address-balance-enabled`). Each balance builds on the address's previous one, so it cannot start at a snapshot point. | Nothing. With the setting on, it would compute wrong balances from the snapshot point on. | Keep `store.account.address-balance-enabled=false` on the target, or sync from genesis with it on. Balances at any slot can be computed from `address_utxo` and `tx_input`, in PostgreSQL or in the analytics Parquet. |
+| `address_balance_current` | Optional (`store.account.current-balance-enabled`, with `address_balance`). It follows `address_balance`. | Nothing. | Keep `store.account.current-balance-enabled=false` on the target, or sync from genesis with it on. |
+| `stake_address_balance_current` | Optional (`store.account.current-balance-enabled`). | Only the stake addresses whose balance changes after the snapshot point. `stake_address_balance`, which is restored, has every stake address's history. | Sync from genesis with it on. |
+| `address_tx_amount` | Optional (`store.account.save-address-tx-amount`). | Only the transactions after the snapshot point. | Sync from genesis with it on. Per-transaction amounts can be computed from `address_utxo` and `tx_input`. |
+| `ptr_address` | Not needed. Pointer addresses are recorded only before Conway, and read only once, at the Babbage to Conway transition, which takes their balances out of stake balances. Every preprod, preview and mainnet snapshot point is past it. | Nothing, and nothing reads it. | Nothing to do. For a snapshot point before Conway (an old devnet), it is listed as a limitation instead. |
+| `epoch_nonce` | The epoch nonce aggregate has no analytics export. | Nothing before the snapshot point. | Sync from genesis. |
+| `address_utxo_unspent` | Rebuilt by the node, not imported. | It is built in the background once the restored node reaches the tip (about 15 minutes on preprod); until then queries use `address_utxo` and `tx_input`. | Nothing to do. |
+
+The optional account tables are off in the `snapshot` profile, and the analytics store does not
+export them. A snapshot lists an optional table only when the source turns it on, and an import
+lists it only when the target does.
+
+### What the CLI reports
+
+`snapshot inspect`, `export`, `import --dry-run`, `import` and `validate` group what is not restored:
+
+- **Not restored, so the restored database differs from the source.** Real gaps: a column that
+  older exported files lack, a table with no export. `snapshot export` refuses these unless
+  `--allow-incomplete` is given.
+- **Optional tables that snapshots do not carry.** An optional table above that the source (on
+  export) or the target (on import) turns on, with what to do about it. These do not need
+  `--allow-incomplete`.
+- **Not restored, and not needed after the snapshot point.** Today only `ptr_address`.
+
+A snapshot of the `snapshot` profile, from a catalog that has exported every column, has nothing in
+the first group.
+
+### Other limitations
 
 - **Columns an exporter gained in a later release.** When a release exports one more column (for
   example `address_utxo.owner_addr_full`, the full address of an output longer than 500 characters),
@@ -1136,15 +1168,22 @@ snapshot produced from the current analytics export:
   before the upgrade have no such column and restore it as NULL. The export inspection lists each
   such column with the number of files that predate it, and the manifest records it; re-export
   those days to fill it.
-- **Address balance history is not restored.** `address_balance` and `address_tx_amount`
-  remain lossy analytics projections and are left empty, along with the `*_current` caches.
-  `stake_address_balance` is restored from the separate lossless
-  `stake_address_balance_snapshot` export, and `account_config` is seeded at the snapshot point.
+- **Stake balances are restored from their own export.** `stake_address_balance` is restored from
+  the lossless `stake_address_balance_snapshot` export, and `account_config` is seeded at the
+  snapshot point.
 - **`block_cbor`, `transaction_cbor` and `address`** are carried only when the source saves them
   (`store.blocks.save-cbor`, `store.transaction.save-cbor` or `save-full-tx-cbor`,
   `store.utxo.save-address`).
-- **`epoch_nonce`** and **`ptr_address`** have no analytics export.
-- **`address.stake_credential`** is not exported and is not derivable from what is.
+- **`address.stake_credential`** is exported from this release on. A catalog exported earlier has
+  no such column until its next daily `address` export adds it, and `snapshot export` refuses until
+  then; days exported before that restore it as NULL and are listed as a limitation. See
+  [Widening an exporter](#widening-an-exporter) to re-export them. For a pointer address, the
+  column holds the pointer, not a key hash, so it cannot be derived from `stake_address`.
+- **`invalid_token`** is exported from this release on, for the rows found on chain (CIP-68,
+  CIP-113). A catalog created earlier has no `invalid_token` relation, and `snapshot export` refuses
+  until the analytics store has exported it for every past day, which it does on its own; wait for
+  its missing exports to reach 0. CIP-26 rows come from the off-chain registry, which a restored
+  store fetches again.
 
 <Callout type="warning">
 **Snapshots produced before the margin fix cannot run the ledger-state profile.** The exporter now
@@ -1200,8 +1239,9 @@ Re-export the older epochs the same way to fill them (AdaPot is one row per epoc
 they are restore `total_epoch_stake` as NULL, and the Blockfrost epoch endpoints sum the restored
 `epoch_stake` for them instead.
 
-A snapshot with a non-empty limitations list is a development snapshot. `snapshot export` refuses to
-package one unless `--allow-incomplete` is given.
+A snapshot that does not restore a table or column the source has (the first group in
+[What the CLI reports](#what-the-cli-reports)) is a development snapshot. `snapshot export` refuses to
+package one unless `--allow-incomplete` is given. Optional tables no snapshot carries do not count.
 
 ## Safety notes
 

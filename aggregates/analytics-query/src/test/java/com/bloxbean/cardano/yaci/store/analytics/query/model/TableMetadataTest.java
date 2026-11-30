@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TableMetadataTest {
@@ -20,15 +21,12 @@ class TableMetadataTest {
     @Test
     void metadataCoversPreviouslyMissingExporters() {
         assertOptionalPartition("address", "DAILY", "date");
-        assertOptionalPartition("address_balance", "DAILY", "date");
-        assertOptionalPartition("address_tx_amount", "DAILY", "date");
         assertOptionalPartition("epoch", "EPOCH", "epoch");
         assertOptionalPartition("transaction_witness", "DAILY", "date");
 
-        TableMetadata addressBalance = TableMetadata.forTable("address_balance");
-        assertTrue(addressBalance.queryHints().stream()
-                .anyMatch(hint -> hint.contains("GET /addresses/{address}/amounts")
-                        && hint.contains("when MCP is enabled")));
+        // Not exported: address balances and per-transaction amounts come from address_utxo and tx_input
+        assertNull(TableMetadata.forTable("address_balance"));
+        assertNull(TableMetadata.forTable("address_tx_amount"));
     }
 
     @Test

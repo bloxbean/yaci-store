@@ -110,7 +110,7 @@ class PruningSafetyCheckTest {
 
         assertThat(check.check()).extracting(PruningSafetyCheck.Violation::table).containsExactlyInAnyOrder(
                 "transaction", "transaction_witness", "transaction_cbor", "block_cbor",
-                "address_balance", "stake_address_balance", "stake_address_balance_snapshot");
+                "stake_address_balance", "stake_address_balance_snapshot");
         assertThat(check.check()).allSatisfy(v -> assertThat(v.minimumWindow()).isEqualTo(176_400)); // 49 h of slots
     }
 

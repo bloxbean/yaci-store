@@ -262,6 +262,19 @@ public class SnapshotSpecRegistry {
                 .findFirst().map(s -> isSelected(s.id())).orElse(true)).toList();
     }
 
+    /**
+     * Whether {@code limitation} (as recorded in a manifest) is a whole optional table that no snapshot carries
+     * ({@code enabled-by} and {@link RestoreMode#NOT_RESTORED}): a store sync from genesis has it, not a restore.
+     */
+    public boolean isOptionalNotCarried(String limitation) {
+        int colon = limitation.indexOf(':');
+        if (colon < 0) {
+            return false;
+        }
+        return byTarget(limitation.substring(0, colon).trim())
+                .filter(s -> s.optional() && s.restore() == RestoreMode.NOT_RESTORED).isPresent();
+    }
+
     public String scopeDigest() {
         String ids = all().stream().map(s -> s.id() + "=" + s.digest())
                 .collect(java.util.stream.Collectors.joining("\n"));

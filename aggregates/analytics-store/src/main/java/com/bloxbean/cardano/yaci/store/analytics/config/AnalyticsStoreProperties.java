@@ -32,7 +32,7 @@ public class AnalyticsStoreProperties {
      * If specified, only listed tables will be exported.
      *
      * Example:
-     * enabled-tables=transactions,transaction_outputs,spent_outputs,address_balance
+     * enabled-tables=transactions,transaction_outputs,spent_outputs,stake_address_balance
      */
     private Set<String> enabledTables = new HashSet<>();
 

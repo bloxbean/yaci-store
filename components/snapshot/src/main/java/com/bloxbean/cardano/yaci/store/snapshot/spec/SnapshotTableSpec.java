@@ -53,7 +53,12 @@ public record SnapshotTableSpec(
          * nodes {@code cip113_registry_node} holds. Checked for an optional table only when the
          * snapshot carries rows of it; for any other table always, an empty one included.
          */
-        List<String> mustMatch
+        List<String> mustMatch,
+        /**
+         * For {@link RestoreMode#NOT_NEEDED}: the era value (Conway is 7) from which a restored store no longer needs
+         * the table. Null otherwise.
+         */
+        Integer notNeededFromEra
 ) {
 
     public SnapshotTableSpec(String id, int specVersion, String module, TableKind kind, RestoreMode restore,
@@ -62,6 +67,14 @@ public record SnapshotTableSpec(
                              String origin) {
         this(id, specVersion, module, kind, restore, reason, source, consistency, importSpec, validation, lossy,
                 lossyNote, digest, origin, List.of(), List.of());
+    }
+
+    public SnapshotTableSpec(String id, int specVersion, String module, TableKind kind, RestoreMode restore,
+                             String reason, Source source, Consistency consistency, Import importSpec,
+                             Validation validation, Map<String, String> lossy, String lossyNote, String digest,
+                             String origin, List<String> enabledBy, List<String> mustMatch) {
+        this(id, specVersion, module, kind, restore, reason, source, consistency, importSpec, validation, lossy,
+                lossyNote, digest, origin, enabledBy, mustMatch, null);
     }
 
     public SnapshotTableSpec {
@@ -74,9 +87,25 @@ public record SnapshotTableSpec(
         return !enabledBy.isEmpty();
     }
 
-    /** Whether {@code settings} (true/false by property name) turn this table on. Always true for a non-optional one. */
+    /**
+     * Whether {@code settings} (true/false by property name) turn this table on. Always true for a non-optional one.
+     * An {@link #enabledBy} entry of settings joined with {@code &} turns it on only when all of them are set.
+     */
     public boolean enabledIn(java.util.function.Function<String, Boolean> settings) {
-        return !optional() || enabledBy.stream().anyMatch(p -> Boolean.TRUE.equals(settings.apply(p)));
+        return !optional() || enabledBy.stream().anyMatch(entry -> java.util.Arrays.stream(entry.split("&"))
+                .map(String::trim).allMatch(p -> Boolean.TRUE.equals(settings.apply(p))));
+    }
+
+    /** {@link #enabledBy} for a message: {@code a=true or b=true and c=true}. */
+    public String enabledByText() {
+        return enabledBy.stream().map(entry -> java.util.Arrays.stream(entry.split("&")).map(String::trim)
+                        .map(p -> p + "=true").collect(java.util.stream.Collectors.joining(" and ")))
+                .collect(java.util.stream.Collectors.joining(" or "));
+    }
+
+    /** For {@link RestoreMode#NOT_NEEDED}: whether a point in {@code era} still needs the table, so it is a limitation. */
+    public boolean neededAt(int era) {
+        return restore == RestoreMode.NOT_NEEDED && notNeededFromEra != null && era < notNeededFromEra;
     }
 
     /** Stable registry key. */
@@ -145,6 +174,9 @@ public record SnapshotTableSpec(
         }
         if (!mustMatch.isEmpty()) {
             line(sb, "must-match", String.join(",", mustMatch));
+        }
+        if (notNeededFromEra != null) {
+            line(sb, "not-needed-from-era", notNeededFromEra);
         }
         return com.bloxbean.cardano.yaci.store.snapshot.util.Digests.sha256Hex(sb.toString());
     }

@@ -101,7 +101,8 @@ public class SnapshotValidator {
 
         // Tables the specification says must stay empty really are empty.
         for (SnapshotTableSpec spec : registry.all()) {
-            if (spec.restore() != RestoreMode.EMPTY_EXPECTED && spec.restore() != RestoreMode.NOT_RESTORED) {
+            if (spec.restore() != RestoreMode.EMPTY_EXPECTED && spec.restore() != RestoreMode.NOT_RESTORED
+                    && spec.restore() != RestoreMode.NOT_NEEDED) {
                 continue;
             }
             if (!pgs.tableExists(spec.targetTable())) {

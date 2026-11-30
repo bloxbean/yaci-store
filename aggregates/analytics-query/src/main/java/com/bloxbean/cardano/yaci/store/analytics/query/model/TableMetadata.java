@@ -36,21 +36,6 @@ public record TableMetadata(
                     List.of("OPTIONAL: absence means unavailable; a row count of zero means currently empty, not necessarily disabled",
                             "Filter on 'date' or 'slot' for partition pruning",
                             "Fallback: use address_utxo to find addresses that own outputs; it is not a complete list of every address ever seen")),
-            entry("address_balance",
-                    "Optional address balance update history by asset unit; source data is populated when " +
-                            "store.account.balance-aggregation-enabled=true and store.account.address-balance-enabled=true",
-                    "DAILY", "date",
-                    List.of("OPTIONAL: absence means unavailable; a row count of zero means currently empty, not necessarily disabled",
-                            "Each daily partition contains the latest update within that day, not a complete end-of-day snapshot of every address",
-                            "Fallback for current balances: use GET /addresses/{address}/amounts or, when MCP is enabled, 'analytics-address-balance'",
-                            "Amounts are raw asset quantities; lovelace is 1 ADA = 1,000,000 lovelace")),
-            entry("address_tx_amount",
-                    "Optional per-transaction asset amount changes grouped by address; source data is populated " +
-                            "when store.account.save-address-tx-amount=true",
-                    "DAILY", "date",
-                    List.of("OPTIONAL: absence means unavailable; a row count of zero means currently empty, not necessarily disabled",
-                            "Filter on 'date' or 'slot' for partition pruning",
-                            "Fallback: derive UTXO flows from address_utxo, tx_input, and transaction; this is not a one-to-one replacement")),
             entry("address_utxo",
                     "Flattened UTXO outputs — one row per asset per output (NO JSONB). " +
                             "1 UTXO with 3 assets = 3 rows with direct asset_unit, policy_id, asset_name, quantity columns",

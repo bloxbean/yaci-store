@@ -35,7 +35,7 @@ public class SnapshotSpecLoader {
     private static final Set<String> ROOT_KEYS =
             Set.of("id", "spec-version", "module", "kind", "restore", "reason",
                     "source", "consistency", "import", "validation", "lossy", "lossy-note",
-                    "enabled-by", "must-match");
+                    "enabled-by", "must-match", "not-needed-from-era");
     private static final Set<String> SOURCE_KEYS = Set.of("exporter-id", "ducklake-relation", "partition");
     private static final Set<String> PARTITION_KEYS = Set.of("strategy", "column", "include-byron-epochs");
     private static final Set<String> CONSISTENCY_KEYS = Set.of("completed-epoch", "cutoff", "coverage");
@@ -113,8 +113,13 @@ public class SnapshotSpecLoader {
         }
         List<String> enabledBy = stringList(n, "enabled-by", origin);
         List<String> mustMatch = stringList(n, "must-match", origin);
+        Integer notNeededFromEra = n.hasNonNull("not-needed-from-era") ? n.get("not-needed-from-era").asInt() : null;
+        if ((restore == RestoreMode.NOT_NEEDED) != (notNeededFromEra != null)) {
+            throw new SpecException(origin + ": restore: NOT_NEEDED requires not-needed-from-era, and only it takes one");
+        }
         SnapshotTableSpec spec = new SnapshotTableSpec(id, specVersion, module, kind, restore, reason,
-                source, consistency, importSpec, validation, lossy, lossyNote, digest, origin, enabledBy, mustMatch);
+                source, consistency, importSpec, validation, lossy, lossyNote, digest, origin, enabledBy, mustMatch,
+                notNeededFromEra);
         validateSemantics(spec, origin);
         return spec;
     }
@@ -390,7 +395,7 @@ public class SnapshotSpecLoader {
                     throw new SpecException(origin + ": restore: HANDLER must not declare a 'source' section");
                 }
             }
-            case EMPTY_EXPECTED, RUNTIME_REBUILT, NOT_RESTORED -> {
+            case EMPTY_EXPECTED, RUNTIME_REBUILT, NOT_RESTORED, NOT_NEEDED -> {
                 if (imp.handler() != null) {
                     throw new SpecException(origin + ": import.handler is only valid when restore: HANDLER");
                 }

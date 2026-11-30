@@ -47,7 +47,7 @@ import java.util.List;
  *   <li>Transaction CBOR pruning ({@code store.transaction.cbor-pruning-safe-slots}): {@code transaction_cbor}</li>
  *   <li>Block CBOR pruning ({@code store.blocks.cbor-pruning-safe-slots}): {@code block_cbor}</li>
  *   <li>Account balance history cleanup and balance pruning ({@code store.account.balance-cleanup-slot-count}):
- *       {@code address_balance}, {@code stake_address_balance}, {@code stake_address_balance_snapshot}</li>
+ *       {@code stake_address_balance}, {@code stake_address_balance_snapshot}</li>
  * </ul>
  *
  * <p>Reward and epoch-stake pruning are not checked: both are anchored on completed AdaPot jobs,
@@ -263,8 +263,7 @@ public class PruningSafetyCheck implements SmartInitializingSingleton {
 
         AccountStoreProperties account = accountProperties.getIfAvailable();
         if (account != null && storeEnabled("account", false)) {
-            List<String> balanceTables = List.of("address_balance", "stake_address_balance",
-                    "stake_address_balance_snapshot");
+            List<String> balanceTables = List.of("stake_address_balance", "stake_address_balance_snapshot");
             if (account.isHistoryCleanupEnabled()) {
                 prunings.add(new Pruning("account balance history cleanup", "store.account.history-cleanup-enabled",
                         "store.account.balance-cleanup-slot-count", account.getBalanceCleanupSlotCount(), Unit.SLOTS,

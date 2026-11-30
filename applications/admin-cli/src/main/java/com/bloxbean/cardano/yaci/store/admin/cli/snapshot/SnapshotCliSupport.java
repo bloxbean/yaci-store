@@ -227,9 +227,16 @@ public class SnapshotCliSupport {
         return sb.toString();
     }
 
-    /** A boolean store setting, false when unset. */
+    /**
+     * Store settings an optional table depends on that are on when unset, as in the store's own properties
+     * ({@code AccountStoreProperties.addressBalanceEnabled}).
+     */
+    private static final Map<String, Boolean> SETTINGS_ON_BY_DEFAULT = Map.of(
+            "store.account.address-balance-enabled", true);
+
+    /** A boolean store setting, false when unset unless the store turns it on by default. */
     private Boolean setting(String property) {
-        return environment.getProperty(property, Boolean.class, false);
+        return environment.getProperty(property, Boolean.class, SETTINGS_ON_BY_DEFAULT.getOrDefault(property, false));
     }
 
     public Map<String, String> pruningSettings() {

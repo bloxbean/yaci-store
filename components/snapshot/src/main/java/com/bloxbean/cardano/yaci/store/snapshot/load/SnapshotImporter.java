@@ -239,9 +239,11 @@ public class SnapshotImporter {
         } else {
             blockers.addAll(remoteParts(options.partSource(), selection));
         }
-        if (!registry.selectedLimitations(manifest.declaredLossy()).isEmpty()) {
-            warnings.add("This snapshot has " + registry.selectedLimitations(manifest.declaredLossy()).size()
-                    + " declared limitation(s); the restored database is not an exact copy.");
+        long gaps = registry.selectedLimitations(manifest.declaredLossy()).stream()
+                .filter(l -> !registry.isOptionalNotCarried(l)).count();
+        if (gaps > 0) {
+            warnings.add("The restored database will differ from the source in " + gaps
+                    + " table(s) or column(s) this snapshot does not restore.");
         }
 
         long freeGb = freeDiskGb(options.workDir());

@@ -1,12 +1,16 @@
 snapshot-table:
   id: address-tx-amount
-  spec-version: 1
+  spec-version: 2
   module: account
   kind: DERIVED_DATA
   restore: NOT_RESTORED
+  # Written only when the source turns it on (all the settings joined with &); listed only then (ADR 0006).
+  enabled-by: ["store.account.save-address-tx-amount"]
   reason: >-
-    the account module analytics export is a daily downsample (latest balance per address per
-    day), so restoring it would produce incorrect historical balances
+    optional account table, not carried by snapshots: a restored store has only the transactions
+    after the snapshot point. For the full history, sync from genesis with store.account.save-
+    address-tx-amount=true. Per-transaction amounts can also be computed from address_utxo and
+    tx_input.
 
   import:
     target-table: address_tx_amount
