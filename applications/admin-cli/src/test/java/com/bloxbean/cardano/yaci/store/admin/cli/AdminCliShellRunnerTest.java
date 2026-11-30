@@ -45,4 +45,37 @@ class AdminCliShellRunnerTest {
         verify(interactive).run(new String[0]);
         verifyNoInteractions(command);
     }
+
+    @Test
+    void opensTheShellWithOnlySpringBootProperties() throws Exception {
+        runner.run(new DefaultApplicationArguments("--spring.config.additional-location=file:/my dir/source.properties",
+                "--spring.profiles.active=postgres"));
+
+        verify(interactive).run(new String[0]);
+        verifyNoInteractions(command);
+    }
+
+    @Test
+    void leavesSpringBootPropertiesOutOfTheCommand() throws Exception {
+        runner.run(new DefaultApplicationArguments("--spring.config.additional-location=file:/tmp/source.properties",
+                "snapshot", "inspect", "--manifest=/tmp/m.json", "--store.cardano.protocol-magic=1"));
+
+        verify(command).run(new String[]{"snapshot", "inspect", "--manifest=/tmp/m.json"});
+        verifyNoInteractions(interactive);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"--help", "-h"})
+    void routesTopLevelHelpThroughTheBuiltInHelpCommand(String helpOption) throws Exception {
+        runner.run(new DefaultApplicationArguments(helpOption));
+
+        verify(command).run(new String[]{"help"});
+    }
+
+    @Test
+    void keepsAnEmptyOptionValue() throws Exception {
+        runner.run(new DefaultApplicationArguments("snapshot", "export", "--spec-file", ""));
+
+        verify(command).run(new String[]{"snapshot", "export", "--spec-file", "\"\""});
+    }
 }
