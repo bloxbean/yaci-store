@@ -76,6 +76,8 @@ SPRING_PROFILES_ACTIVE=ledger-state,blockfrost
 ```
 </Callout>
 
+`/addresses/{address}` reads the balance from `address_balance_current` only when the account aggregate maintains that table, that is when `store.account.enabled`, `store.account.balance-aggregation-enabled`, `store.account.address-balance-enabled`, `store.account.current-balance-enabled` and `store.account.content-aware-rollback` are all `true`. Otherwise it sums the address's unspent UTxOs, and logs a warning at startup if `current-balance-enabled` is set without the others.
+
 ## Query timeout
 
 Every Blockfrost request gets a database time budget, `store.extensions.blockfrost.query-timeout` (default `30s`). Right before each SQL statement of the request runs, it is given the time left in that budget as its JDBC query timeout, so a request that issues several queries is bounded as a whole. A smaller timeout set by the code that runs the query is kept. Once the budget is used up, including time spent waiting for a pooled connection, no further statement is sent to the database. A statement still running when the budget runs out is cancelled by the database.
@@ -90,7 +92,13 @@ In both cases the request answers:
 `504` is specific to yaci-store. The Blockfrost OpenAPI does not declare it, so clients built from that specification may treat it as an unexpected status.
 </Callout>
 
-Other database failures still answer `500`. A request whose query timed out never answers `200`, even if the code that ran the query fell back to an empty result.
+Other database failures (lock exhaustion, a lost connection, ...) answer `500` with Blockfrost's error body:
+
+```json
+{"error":"Internal Server Error","message":"An unexpected response was received from the backend.","status_code":500}
+```
+
+A request whose query failed or timed out never answers `200` with an empty or zero result in place of the data. While `query-timeout` is above `0`, this also holds when the code that ran the query caught the error. With `query-timeout=0` that safety net is off, and only errors the endpoint propagates are reported.
 
 ```properties
 # Default 30s. A number without a unit is in seconds (30 = 30s). Use a smaller value to fail fast, or 0 to disable the bound.
