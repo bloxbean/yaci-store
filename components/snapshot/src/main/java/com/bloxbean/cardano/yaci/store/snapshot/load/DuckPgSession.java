@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * A worker's DuckDB connection with the target PostgreSQL database attached.
@@ -25,6 +26,9 @@ import java.util.Map;
 public class DuckPgSession implements AutoCloseable {
 
     public static final String PG_ALIAS = "pgtarget";
+    private static final String UNIX_SOCKET_FACTORY = "org.newsclub.net.unix.AFUNIXSocketFactory$FactoryArg";
+    private static final Pattern PG_SOCKET_FILE =
+            Pattern.compile("(/[^,\\x00]*)?/\\.s\\.PGSQL\\.([1-9][0-9]{0,4})");
 
     private final Connection duck;
     private final String schema;
@@ -92,11 +96,6 @@ public class DuckPgSession implements AutoCloseable {
                 Map.entry("sslcert", "sslcert"), Map.entry("sslkey", "sslkey"),
                 Map.entry("sslpassword", "sslpassword"), Map.entry("connectTimeout", "connect_timeout"),
                 Map.entry("ApplicationName", "application_name"), Map.entry("options", "options"));
-        for (String name : properties.stringPropertyNames()) {
-            if (!keys.containsKey(name) && !name.equals("currentSchema") && !name.equals("ssl")) {
-                throw new IllegalArgumentException("Unsupported PostgreSQL JDBC setting for snapshot import: " + name);
-            }
-        }
         String host = properties.getProperty("PGHOST");
         if (host.contains(",")) {
             throw new IllegalArgumentException("Snapshot import requires a single PostgreSQL host");
@@ -111,6 +110,14 @@ public class DuckPgSession implements AutoCloseable {
                 properties.setProperty("sslmode", "verify-full");
             }
         }
+        if (properties.containsKey("socketFactory") || properties.containsKey("socketFactoryArg")) {
+            useUnixSocket(properties);
+        }
+        for (String name : properties.stringPropertyNames()) {
+            if (!keys.containsKey(name) && !name.equals("currentSchema") && !name.equals("ssl")) {
+                throw new IllegalArgumentException("Unsupported PostgreSQL JDBC setting for snapshot import: " + name);
+            }
+        }
         StringBuilder result = new StringBuilder();
         new TreeMap<>(keys).forEach((jdbc, pq) -> {
             String value = properties.getProperty(jdbc);
@@ -121,6 +128,27 @@ public class DuckPgSession implements AutoCloseable {
             }
         });
         return result.toString().trim();
+    }
+
+    /** junixsocket takes the complete socket filename, while libpq takes its directory and port. */
+    private static void useUnixSocket(Properties properties) {
+        if (!UNIX_SOCKET_FACTORY.equals(properties.getProperty("socketFactory"))) {
+            throw new IllegalArgumentException("Unsupported PostgreSQL socketFactory for snapshot import");
+        }
+        String filename = properties.getProperty("socketFactoryArg", "");
+        var socket = PG_SOCKET_FILE.matcher(filename);
+        if (!socket.matches() || Integer.parseInt(socket.group(2)) > 65535) {
+            throw new IllegalArgumentException("socketFactoryArg must name an absolute PostgreSQL socket file");
+        }
+        // libpq ignores sslmode on Unix sockets. Reject configurations that require TLS.
+        switch (properties.getProperty("sslmode", "prefer")) {
+            case "disable", "allow", "prefer" -> { }
+            default -> throw new IllegalArgumentException("Unix socket snapshot import does not support this sslmode");
+        }
+        properties.setProperty("PGHOST", socket.group(1) == null ? "/" : socket.group(1));
+        properties.setProperty("PGPORT", socket.group(2));
+        properties.remove("socketFactory");
+        properties.remove("socketFactoryArg");
     }
 
     /** Never let a connection string carrying a password reach a log or an exception message. */
