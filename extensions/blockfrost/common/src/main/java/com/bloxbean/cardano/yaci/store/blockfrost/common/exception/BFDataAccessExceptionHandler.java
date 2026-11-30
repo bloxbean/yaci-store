@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 @ControllerAdvice(basePackages = "com.bloxbean.cardano.yaci.store.blockfrost")
 public class BFDataAccessExceptionHandler {
 
-    static final String MESSAGE = "An unexpected response was received from the backend.";
+    public static final String MESSAGE = "An unexpected response was received from the backend.";
 
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<BFErrorResponse> handleDataAccessException(DataAccessException ex,
@@ -33,9 +33,15 @@ public class BFDataAccessExceptionHandler {
 
         log.error("Database error while serving Blockfrost request: {}", ex.getMessage(), ex);
 
-        HttpStatus httpStatus = HttpStatus.INTERNAL_SERVER_ERROR;
-        BFErrorResponse errorResponse = new BFErrorResponse(httpStatus.getReasonPhrase(), MESSAGE, httpStatus.value());
-        return new ResponseEntity<>(errorResponse, httpStatus);
+        return new ResponseEntity<>(databaseErrorResponse(), HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    /**
+     * Body of a database failure, the same as Blockfrost's 500.
+     */
+    public static BFErrorResponse databaseErrorResponse() {
+        HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
+        return new BFErrorResponse(status.getReasonPhrase(), MESSAGE, status.value());
     }
 
     private static String rootCauseMessage(Throwable t) {

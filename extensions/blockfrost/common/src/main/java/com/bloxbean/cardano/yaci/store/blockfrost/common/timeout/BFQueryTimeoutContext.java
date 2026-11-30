@@ -61,9 +61,25 @@ public final class BFQueryTimeoutContext {
         return state != null && state.timedOut;
     }
 
+    public static void markFailed() {
+        State state = CURRENT.get();
+        if (state != null)
+            state.failed = true;
+    }
+
+    /**
+     * True when a statement of the current request failed for a reason other than a timeout, even if the caller
+     * caught the exception.
+     */
+    public static boolean isFailed() {
+        State state = CURRENT.get();
+        return state != null && state.failed;
+    }
+
     private static final class State {
         private final long deadlineNanos;
         private boolean timedOut;
+        private boolean failed;
 
         private State(long deadlineNanos) {
             this.deadlineNanos = deadlineNanos;
