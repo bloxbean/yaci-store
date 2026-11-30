@@ -3,6 +3,8 @@ package com.bloxbean.cardano.yaci.store.common.util;
 import com.bloxbean.cardano.yaci.store.common.domain.AddressUtxo;
 import com.bloxbean.cardano.yaci.store.common.domain.UtxoKey;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
@@ -32,5 +34,22 @@ class Jackson2RestTemplateTest {
         assertThat(utxos[0].getTxHash()).isEqualTo("abc");
         assertThat(utxos[0].getOutputIndex()).isEqualTo(1);
         assertThat(utxos[0].getOwnerAddr()).isEqualTo("addr1");
+    }
+
+    @Test
+    void sendsAndReceivesRawJsonStringsUnchanged() {
+        RestTemplate restTemplate = Jackson2RestTemplate.useJackson2(new RestTemplate());
+        MockRestServiceServer server = MockRestServiceServer.bindTo(restTemplate).build();
+        String body = "{\"jsonrpc\":\"2.0\",\"method\":\"evaluateTransaction\"}";
+        server.expect(requestTo("/ogmios"))
+                .andExpect(content().string(body))
+                .andRespond(withSuccess("{\"result\":[]}", MediaType.APPLICATION_JSON));
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        String response = restTemplate.postForObject("/ogmios", new HttpEntity<>(body, headers), String.class);
+
+        server.verify();
+        assertThat(response).isEqualTo("{\"result\":[]}");
     }
 }
