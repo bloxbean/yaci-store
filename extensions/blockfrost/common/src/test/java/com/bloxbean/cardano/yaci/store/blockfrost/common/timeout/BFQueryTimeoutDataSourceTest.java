@@ -185,6 +185,30 @@ class BFQueryTimeoutDataSourceTest {
     }
 
     @Test
+    void failedStatement_marksTheRequestFailedEvenWhenCaught() {
+        BFQueryTimeoutContext.begin(Duration.ofSeconds(30));
+
+        try {
+            new JdbcTemplate(dataSource).queryForObject("select count(*) from bf_ds_missing", Long.class);
+        } catch (RuntimeException ignored) {
+            // A reader that falls back instead of propagating
+        }
+
+        assertThat(BFQueryTimeoutContext.isFailed()).isTrue();
+        assertThat(BFQueryTimeoutContext.isTimedOut()).isFalse();
+    }
+
+    @Test
+    void successfulStatement_marksNothing() {
+        BFQueryTimeoutContext.begin(Duration.ofSeconds(30));
+
+        new JdbcTemplate(dataSource).queryForObject("select 1", Integer.class);
+
+        assertThat(BFQueryTimeoutContext.isFailed()).isFalse();
+        assertThat(BFQueryTimeoutContext.isTimedOut()).isFalse();
+    }
+
+    @Test
     void sameStatementAfterBudgetEnds_getsCallerTimeoutAgain() throws Exception {
         BFQueryTimeoutContext.begin(Duration.ofSeconds(30));
 

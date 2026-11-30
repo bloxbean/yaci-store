@@ -5,6 +5,7 @@ import com.bloxbean.cardano.yaci.store.blockfrost.common.exception.BFGlobalExcep
 import com.example.outside.OutsideController;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -58,6 +59,39 @@ class BFQueryTimeoutWebTest {
         String swallowedNotFound() {
             BFQueryTimeoutContext.markTimedOut();
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The requested component has not been found.");
+        }
+
+        // A reader that caught a database failure (not a timeout) and fell back to an empty result
+        @GetMapping("/bf/failed")
+        Map<String, Object> failed() {
+            BFQueryTimeoutContext.markFailed();
+            return Map.of("received_sum", List.of(), "tx_count", 0);
+        }
+
+        @GetMapping("/bf/failed-text")
+        String failedText() {
+            BFQueryTimeoutContext.markFailed();
+            return "";
+        }
+
+        @GetMapping("/bf/failed-404")
+        String failedNotFound() {
+            BFQueryTimeoutContext.markFailed();
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The requested component has not been found.");
+        }
+
+        // The failure was propagated to the exception handler
+        @GetMapping("/bf/failed-propagated")
+        String failedPropagated() {
+            BFQueryTimeoutContext.markFailed();
+            throw new CannotAcquireLockException("canceling statement due to lock timeout");
+        }
+
+        @GetMapping("/bf/failed-and-timed-out")
+        Map<String, Object> failedAndTimedOut() {
+            BFQueryTimeoutContext.markFailed();
+            BFQueryTimeoutContext.markTimedOut();
+            return Map.of("amount", List.of());
         }
     }
 
@@ -122,6 +156,44 @@ class BFQueryTimeoutWebTest {
     @Test
     void swallowedTimeout_turnedInto404_isAnswered504() throws Exception {
         mvc(Duration.ofSeconds(30)).perform(get("/bf/swallowed-404"))
+                .andExpect(status().isGatewayTimeout())
+                .andExpect(jsonPath("$.status_code").value(504));
+    }
+
+    @Test
+    void swallowedFailure_isAnswered500InsteadOfEmpty200() throws Exception {
+        mvc(Duration.ofSeconds(30)).perform(get("/bf/failed"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error").value("Internal Server Error"))
+                .andExpect(jsonPath("$.message").value("An unexpected response was received from the backend."))
+                .andExpect(jsonPath("$.status_code").value(500))
+                .andExpect(jsonPath("$.tx_count").doesNotExist());
+    }
+
+    @Test
+    void swallowedFailure_onTextResponse_isAnswered500() throws Exception {
+        mvc(Duration.ofSeconds(30)).perform(get("/bf/failed-text"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().string(BFDataAccessExceptionHandler.MESSAGE));
+    }
+
+    @Test
+    void swallowedFailure_turnedInto404_isAnswered500() throws Exception {
+        mvc(Duration.ofSeconds(30)).perform(get("/bf/failed-404"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status_code").value(500));
+    }
+
+    @Test
+    void propagatedFailure_keepsTheHandlerResponse() throws Exception {
+        mvc(Duration.ofSeconds(30)).perform(get("/bf/failed-propagated"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status_code").value(500));
+    }
+
+    @Test
+    void timeoutTakesPrecedenceOverFailure() throws Exception {
+        mvc(Duration.ofSeconds(30)).perform(get("/bf/failed-and-timed-out"))
                 .andExpect(status().isGatewayTimeout())
                 .andExpect(jsonPath("$.status_code").value(504));
     }
