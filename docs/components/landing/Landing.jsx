@@ -439,7 +439,7 @@ const RUN_OPTIONS = [
     file: "terminal",
     code: [
       ["c", "# Java 25+ (for example, via SDKMAN)"],
-      ["p", "sdk install java 25.0.4.1+1-tem"],
+      ["p", "sdk install java 25.0.5.1+2-tem"],
       ["", ""],
       ["c", "# Unzip the release, edit config/application.properties, then:"],
       ["p", "./bin/start.sh"],
