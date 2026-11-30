@@ -1,10 +1,12 @@
 package com.bloxbean.cardano.yaci.store.admin.cli.common;
 
+import org.springframework.boot.ExitCodeGenerator;
+
 /**
  * Thrown by a command after it has already printed why it failed, so the process exits non-zero
  * without a second message. Scripts and automation depend on the exit code.
  */
-public class CommandFailedException extends RuntimeException {
+public class CommandFailedException extends RuntimeException implements ExitCodeGenerator {
 
     public static final int EXIT_CODE = 1;
 
@@ -12,12 +14,8 @@ public class CommandFailedException extends RuntimeException {
         super(message, cause);
     }
 
-    /** Spring Shell 4 wraps the exception a command throws, so look through the causes. */
-    public static boolean isCause(Throwable failure) {
-        for (Throwable t = failure; t != null; t = t.getCause()) {
-            if (t instanceof CommandFailedException)
-                return true;
-        }
-        return false;
+    @Override
+    public int getExitCode() {
+        return EXIT_CODE;
     }
 }

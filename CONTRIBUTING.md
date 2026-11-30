@@ -66,7 +66,7 @@ We welcome feature suggestions! Please:
 ### Prerequisites
 
 - Java 25 or higher
-- Gradle 8.x
+- Gradle 9.8.2 (via the Gradle wrapper)
 - Git
 - Your preferred IDE (IntelliJ IDEA recommended)
 

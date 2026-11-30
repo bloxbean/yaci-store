@@ -6,9 +6,8 @@ plugins {
 }
 
 dependencies {
-    //Not the classic starter: the dependency-management plugin applies its modules' wildcard exclusions to the
-    //whole classpath, which drops spring-jdbc, spring-orm and Hibernate that dbutils and snapshot need
-    implementation 'org.springframework.boot:spring-boot-starter'
+    implementation 'org.springframework.boot:spring-boot-starter-classic'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
     implementation 'org.springframework.shell:spring-shell-starter'
     implementation 'org.springframework.shell:spring-shell-jline'
 

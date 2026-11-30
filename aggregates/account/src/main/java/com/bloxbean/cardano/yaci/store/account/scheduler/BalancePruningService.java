@@ -7,6 +7,7 @@ import com.bloxbean.cardano.yaci.store.core.service.EraService;
 import com.bloxbean.cardano.yaci.store.events.EpochChangeEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
+import org.jooq.SQLDialect;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -125,23 +126,19 @@ public class BalancePruningService {
         int repeatCount = 0;
         do {
             count = transactionTemplate.execute(status -> {
-                String query = """
-                                delete
-                                FROM address_balance
-                                WHERE (address, unit, slot) IN (SELECT address, unit, slot
-                                                                FROM (SELECT address, unit, slot
-                                                                      FROM address_balance a1
-                                                                      WHERE a1.slot < ?
-                                                                        AND EXISTS (SELECT 1
-                                                                                    FROM address_balance a2
-                                                                                    WHERE a1.address = a2.address
-                                                                                      AND a1.unit = a2.unit
-                                                                                      AND a1.slot < a2.slot
-                                                                                      AND a2.slot <= ?)
-                                                                      LIMIT ?) rows_to_delete)
-                            """;
-
-                return dslContext.execute(query, fromSlot, fromSlot, limit);
+                String rowsToDelete = """
+                        SELECT address, unit, slot
+                        FROM address_balance a1
+                        WHERE a1.slot < ?
+                          AND EXISTS (SELECT 1
+                                      FROM address_balance a2
+                                      WHERE a1.address = a2.address
+                                        AND a1.unit = a2.unit
+                                        AND a1.slot < a2.slot
+                                        AND a2.slot <= ?)
+                        LIMIT ?
+                        """;
+                return deletePruningBatch("address_balance", "address, unit, slot", rowsToDelete, fromSlot, limit);
             });
 
             totalCount += count;
@@ -166,22 +163,18 @@ public class BalancePruningService {
         int repeatCount = 0;
         do {
             count = transactionTemplate.execute(status -> {
-                String query = """
-                                delete
-                                FROM stake_address_balance
-                                WHERE (address, slot) IN (SELECT address, slot
-                                                          FROM (SELECT address, slot
-                                                                FROM stake_address_balance a1
-                                                                WHERE a1.slot < ?
-                                                                  AND EXISTS (SELECT 1
-                                                                              FROM stake_address_balance a2
-                                                                              WHERE a1.address = a2.address
-                                                                                AND a1.slot < a2.slot
-                                                                                AND a2.slot <= ?)
-                                                                LIMIT ?) rows_to_delete)
-                            """;
-
-                return dslContext.execute(query, fromSlot, fromSlot, limit);
+                String rowsToDelete = """
+                        SELECT address, slot
+                        FROM stake_address_balance a1
+                        WHERE a1.slot < ?
+                          AND EXISTS (SELECT 1
+                                      FROM stake_address_balance a2
+                                      WHERE a1.address = a2.address
+                                        AND a1.slot < a2.slot
+                                        AND a2.slot <= ?)
+                        LIMIT ?
+                        """;
+                return deletePruningBatch("stake_address_balance", "address, slot", rowsToDelete, fromSlot, limit);
             });
 
             totalCount += count;
@@ -196,5 +189,14 @@ public class BalancePruningService {
         } while (count > 0);
 
         return totalCount;
+    }
+
+    private int deletePruningBatch(String table, String columns, String rowsToDelete, long fromSlot, int limit) {
+        // H2 2.4 rejects a top-level WITH before DELETE.
+        String query = dslContext.dialect().family() == SQLDialect.H2
+                ? "DELETE FROM %s WHERE (%s) IN (%s)".formatted(table, columns, rowsToDelete)
+                : "WITH rows_to_delete AS (%s) DELETE FROM %s WHERE (%s) IN (SELECT %s FROM rows_to_delete)"
+                        .formatted(rowsToDelete, table, columns, columns);
+        return dslContext.execute(query, fromSlot, fromSlot, limit);
     }
 }

@@ -4,9 +4,8 @@ import org.springframework.boot.SpringBootExceptionReporter;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * A failed command has already printed its failure, so report Spring Shell's exception for it as handled
- * and keep Spring Boot from logging it as "Application run failed" with a stack trace. Every other
- * startup failure is still logged.
+ * Spring Shell wraps command exceptions. Snapshot commands have already reported
+ * CommandFailedException, and Spring Boot finds its exit code in the cause chain.
  */
 public class ExitCodeExceptionReporter implements SpringBootExceptionReporter {
 
@@ -15,6 +14,11 @@ public class ExitCodeExceptionReporter implements SpringBootExceptionReporter {
 
     @Override
     public boolean reportException(Throwable failure) {
-        return CommandFailedException.isCause(failure);
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof CommandFailedException) {
+                return true;
+            }
+        }
+        return false;
     }
 }

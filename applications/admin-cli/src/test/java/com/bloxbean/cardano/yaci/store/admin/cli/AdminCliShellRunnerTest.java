@@ -1,6 +1,8 @@
 package com.bloxbean.cardano.yaci.store.admin.cli;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.shell.core.ShellRunner;
 
@@ -26,6 +28,14 @@ class AdminCliShellRunnerTest {
         runner.run(new DefaultApplicationArguments("rollback-data", "--rollback-files", "file:/my dir/r.yml"));
 
         verify(command).run(new String[]{"rollback-data", "--rollback-files", "\"file:/my dir/r.yml\""});
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"--help", "-h"})
+    void routesSubcommandHelpThroughTheBuiltInHelpCommand(String helpOption) throws Exception {
+        runner.run(new DefaultApplicationArguments("snapshot", "sign", helpOption));
+
+        verify(command).run(new String[]{"help", "snapshot", "sign"});
     }
 
     @Test

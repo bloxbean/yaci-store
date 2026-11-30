@@ -158,7 +158,8 @@ class DuckDbFileCatalogAttachTest {
     /** Another process that opens the catalog file read-only, like {@code duckdb -readonly}. */
     private static Process holdFile(Path file, int seconds) throws Exception {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        Process process = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
+        Process process = new ProcessBuilder(java, "--enable-native-access=ALL-UNNAMED",
+                "-cp", System.getProperty("java.class.path"),
                 CatalogFileHolder.class.getName(), file.toString(), Integer.toString(seconds))
                 .redirectErrorStream(true)
                 .start();

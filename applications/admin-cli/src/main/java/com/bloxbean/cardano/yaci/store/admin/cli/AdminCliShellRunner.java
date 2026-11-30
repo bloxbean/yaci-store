@@ -24,10 +24,20 @@ public class AdminCliShellRunner implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) throws Exception {
         String[] sourceArgs = args.getSourceArgs();
-        if (sourceArgs.length > 0)
-            commandRunner.run(Arrays.stream(sourceArgs).map(AdminCliShellRunner::quote).toArray(String[]::new));
-        else
+        if (sourceArgs.length == 0) {
             interactiveRunner.run(sourceArgs);
+            return;
+        }
+
+        String[] commandArgs = Arrays.stream(sourceArgs).map(AdminCliShellRunner::quote).toArray(String[]::new);
+        int last = commandArgs.length - 1;
+        // Use the built-in help command to render options from Shell 4's command metadata.
+        if (last > 0 && ("--help".equals(commandArgs[last]) || "-h".equals(commandArgs[last]))
+                && Arrays.stream(commandArgs, 0, last).noneMatch(arg -> arg.startsWith("-"))) {
+            System.arraycopy(commandArgs, 0, commandArgs, 1, last);
+            commandArgs[0] = "help";
+        }
+        commandRunner.run(commandArgs);
     }
 
     /**
