@@ -164,16 +164,16 @@ public class StartService {
 
         log.debug("Block diff configuration to start sync >>> " + storeProperties.getBlockDiffToStartSyncProtocol());
         long diff = tip.getPoint().getSlot() - from.getSlot();
-        //BlockFetch requests the range from the from block inclusive, so the from block is processed again.
-        //ChainSync starts after the intersection, so it is not. Chain sync starts after its start point, so a start
+        //BlockFetch requests the range from the from block inclusive; the from block is skipped when it is
+        //delivered again. ChainSync starts after the intersection. Chain sync starts after its start point, so a start
         //point that is not processed yet (a fresh start) is always fetched with a range fetch first, however close to
         //the tip it is.
         boolean fetchRange = !storeProperties.isPrimaryInstance()
                 || diff > storeProperties.getBlockDiffToStartSyncProtocol()
                 || processedBlockNumber == null;
 
-        //Send a rollback event to rollback data after this slot, and at this slot for stores
-        //that cannot overwrite the from block's rows when it is processed again (For BlockFetch).
+        //Send a rollback event to rollback data after this slot. The from block's rows stay: it is the last stored
+        //block, and a range fetch that delivers it again skips it (BlockFetchService.acceptBlock).
         if (from.getSlot() > 0) {
             //Publish pre-rollback event to clean data
             PreRollbackEvent preRollbackEvent = PreRollbackEvent.builder()
@@ -189,7 +189,6 @@ public class StartService {
                     .rollbackTo(new Point(from.getSlot(), from.getHash()))
                     .currentBlock(tip.getBlock())
                     .currentPoint(new Point(tip.getPoint().getSlot(), tip.getPoint().getHash()))
-                    .rollbackPointReprocessed(fetchRange)
                     .build();
             log.info("Publishing rollback event to clean data after restart >>> " + rollbackEvent);
             publisher.publishEvent(rollbackEvent);

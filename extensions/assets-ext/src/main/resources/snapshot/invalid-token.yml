@@ -3,10 +3,34 @@ snapshot-table:
   spec-version: 1
   module: assets-ext
   kind: EXTENSION_DATA
-  restore: NOT_RESTORED
-  reason: >-
-    the assets extension's records of dropped or unusable CIP-26, CIP-68 and CIP-113 items have no analytics
-    export; a restored store records only the ones it meets after the restore
+  restore: IMPORT
+
+  # Only the rows found on chain (CIP-68, CIP-113) have a slot and are exported. CIP-26 rows come from the
+  # off-chain registry: cip26_sync_state is not restored, so a restored store fetches the registry again.
+  source:
+    exporter-id: invalid_token
+    ducklake-relation: invalid_token
+    partition:
+      strategy: DAILY
+      column: block_date
+
+  consistency:
+    cutoff:
+      type: SLOT_LTE
+      column: slot
 
   import:
     target-table: invalid_token
+    mode: MAPPED
+    columns:
+      details:
+        source: details
+        converter: "varchar-to-jsonb"
+    ignore-source-columns: [block_date, date]
+    batch-boundary: FILE_SET
+    batch-size: 64
+
+  validation:
+    key: [id]
+    bounds: [slot]
+    required-columns: [id, standard, reason_code, reason]

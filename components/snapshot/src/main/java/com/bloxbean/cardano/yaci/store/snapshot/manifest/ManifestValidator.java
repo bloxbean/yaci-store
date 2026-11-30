@@ -1,6 +1,7 @@
 package com.bloxbean.cardano.yaci.store.snapshot.manifest;
 
 import com.bloxbean.cardano.yaci.store.snapshot.spec.SnapshotSpecRegistry;
+import com.bloxbean.cardano.yaci.store.snapshot.spec.RestoreMode;
 import com.bloxbean.cardano.yaci.store.snapshot.spec.SnapshotTableSpec;
 
 import java.util.ArrayList;
@@ -81,9 +82,14 @@ public final class ManifestValidator {
             }
         }
         for (SnapshotTableSpec spec : registry.all()) {
+            boolean carriesData = spec.restore() == RestoreMode.IMPORT || spec.restore() == RestoreMode.HANDLER;
+            if (!seen.contains(spec.id()) && spec.optional() && !carriesData) {
+                // No snapshot carries it; the import report says what the target gets instead.
+                continue;
+            }
             if (!seen.contains(spec.id()) && spec.optional()) {
                 problems.add("The snapshot does not carry " + spec.targetTable() + ", which this target turns on with "
-                        + String.join(" or ", spec.enabledBy()) + ". Turn it off, or import a snapshot exported"
+                        + spec.enabledByText() + ". Turn it off, or import a snapshot exported"
                         + " from a source that saves it.");
             } else if (!seen.contains(spec.id())) {
                 problems.add("Missing manifest specification '" + spec.id() + "'; a complete snapshot is required");

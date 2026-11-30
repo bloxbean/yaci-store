@@ -42,6 +42,19 @@ class ManifestValidatorTest {
     }
 
     @Test
+    void anOptionalTableNoSnapshotCarriesDoesNotRefuseATargetThatTurnsItOn() {
+        // address_balance is optional and never in a snapshot: its absence is no manifest problem (a target that
+        // turns it on is refused by ImportSettingsCheck, since each balance builds on the previous one)
+        assertThat(validator.validate(manifest(1, tables().stream()
+                .filter(t -> !t.specId().equals("address-balance")).toList()))).isEmpty();
+        // address is optional and carried when the source saves it: a target that wants it needs it in the snapshot
+        assertThat(validator.validate(manifest(1, tables().stream()
+                .filter(t -> !t.specId().equals("address")).toList())))
+                .singleElement().asString().contains("does not carry address")
+                .contains("store.utxo.save-address=true");
+    }
+
+    @Test
     void aNewManifestPinsOnlyTheExportContract() {
         var mir = registry.byId("mir").orElseThrow();
         var fixedTransform = manifest(1, replacing(table("mir", mir.specVersion(), "0".repeat(64), mir.contractDigest())));

@@ -228,4 +228,38 @@ class SnapshotSpecRegistryTest {
         assertThat(saving.isSelected("address")).isTrue();
         assertThat(saving.isSelected("transaction-cbor")).isFalse();
     }
+
+    @Test
+    void anEnabledByEntryJoinedWithAmpersandNeedsAllItsSettings() {
+        var addressBalance = SnapshotSpecRegistry.builtIn().byId("address-balance").orElseThrow();
+        java.util.Map<String, Boolean> on = new java.util.HashMap<>();
+        on.put("store.account.address-balance-enabled", true);
+        assertThat(addressBalance.enabledIn(p -> on.getOrDefault(p, false))).isFalse();
+        on.put("store.account.balance-aggregation-enabled", true);
+        assertThat(addressBalance.enabledIn(p -> on.getOrDefault(p, false))).isTrue();
+        assertThat(addressBalance.enabledByText())
+                .isEqualTo("store.account.balance-aggregation-enabled=true and store.account.address-balance-enabled=true");
+    }
+
+    @Test
+    void optionalTablesNoSnapshotCarriesAreNotGaps() {
+        var registry = SnapshotSpecRegistry.builtIn();
+        assertThat(registry.isOptionalNotCarried("address_tx_amount: optional account table")).isTrue();
+        assertThat(registry.isOptionalNotCarried("epoch_nonce: the epoch nonce aggregate has no analytics export")).isFalse();
+        assertThat(registry.isOptionalNotCarried("address: 3 of its exported files predate the export column")).isFalse();
+    }
+
+    @Test
+    void ptrAddressIsNeededOnlyBeforeConway() {
+        var ptr = SnapshotSpecRegistry.builtIn().byId("ptr-address").orElseThrow();
+        assertThat(ptr.restore()).isEqualTo(RestoreMode.NOT_NEEDED);
+        assertThat(ptr.neededAt(6)).isTrue();   // Babbage: the Conway transition still reads it
+        assertThat(ptr.neededAt(7)).isFalse();  // Conway
+    }
+
+    @Test
+    void onlyAddressBalanceNeedsItsHistory() {
+        assertThat(SnapshotSpecRegistry.builtIn().all().stream().filter(SnapshotTableSpec::needsHistory)
+                .map(SnapshotTableSpec::id)).containsExactly("address-balance");
+    }
 }

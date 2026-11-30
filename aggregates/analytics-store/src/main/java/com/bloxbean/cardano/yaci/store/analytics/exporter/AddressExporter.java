@@ -65,6 +65,7 @@ public class AddressExporter extends AbstractTableExporter {
                     a.addr_full,
                     a.payment_credential,
                     a.stake_address,
+                    a.stake_credential,
                     a.slot,
                     to_timestamp(COALESCE(b.block_time, 0)) as block_time
                 FROM %s.address a

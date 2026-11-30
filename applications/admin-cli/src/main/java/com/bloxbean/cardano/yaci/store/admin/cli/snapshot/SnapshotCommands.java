@@ -112,7 +112,7 @@ public class SnapshotCommands {
                     description = "Restore to this completed epoch instead of the newest supported one")
             int targetEpoch,
             @Option(longName = "allow-incomplete", defaultValue = "false",
-                    description = "Package even though the snapshot has declared limitations")
+                    description = "Package even though a restore would not match the source in the tables or columns listed")
             boolean allowIncomplete,
             @Option(longName = "unsigned", defaultValue = "false",
                     description = "Acknowledge that no signature will be produced")
@@ -191,10 +191,8 @@ public class SnapshotCommands {
             } else {
                 writeLn(warn("  Signed        : no (--unsigned)"));
             }
-            if (!registry.selectedLimitations(m.declaredLossy()).isEmpty()) {
-                writeLn(warn("Declared limitations (%d):", registry.selectedLimitations(m.declaredLossy()).size()));
-                registry.selectedLimitations(m.declaredLossy()).forEach(l -> writeLn("    - %s", l));
-            }
+            NotRestored.of(registry.selectedLimitations(m.declaredLossy()), registry.all(),
+                    m.point() == null ? null : m.point().era(), List.of()).print();
             if (publish) {
                 try (var store = support.remoteStore(remote)) {
                     SnapshotRemoteCommands.publish(store, result.manifestPath(), 4, live);
@@ -380,7 +378,7 @@ public class SnapshotCommands {
 
             ProgressPrinter printer = new ProgressPrinter(SnapshotImporter.PHASES + (validate ? 1 : 0));
             ImportReport report = importer.importSnapshot(options, printer);
-            printImportReport(report);
+            printImportReport(report, registry);
             if (!validate) {
                 writeLn(info("Next: run 'snapshot validate --manifest %s', then 'apply-indexes'.", manifest));
                 return;
@@ -519,11 +517,8 @@ public class SnapshotCommands {
 
             if (allPassed) {
                 writeLn(success("All offline validation levels passed."));
-                if (!registry.selectedLimitations(m.declaredLossy()).isEmpty()) {
-                    writeLn(warn("The snapshot declares %d limitation(s); this database is not an "
-                            + "exact copy of the source:", registry.selectedLimitations(m.declaredLossy()).size()));
-                    registry.selectedLimitations(m.declaredLossy()).forEach(l -> writeLn("    - %s", l));
-                }
+                NotRestored.of(registry.selectedLimitations(m.declaredLossy()), registry.all(),
+                        m.point() == null ? null : m.point().era(), registry.all()).print();
                 writeLn(info("Remaining application-acceptance steps:"));
                 SnapshotValidator.applicationAcceptanceChecklist()
                         .forEach(step -> writeLn("    - %s", step));
@@ -571,10 +566,8 @@ public class SnapshotCommands {
                     writeLn("  %-30s %-16s %s", s.targetTable(), s.restore(), s.reason()));
         }
 
-        if (!r.declaredLossy().isEmpty()) {
-            writeLn(warn("Declared limitations (%d):", r.declaredLossy().size()));
-            r.declaredLossy().forEach(l -> writeLn("    - %s", l));
-        }
+        NotRestored.of(r.declaredLossy(), r.nonImportedTables(), r.point() == null ? null : r.point().era(),
+                List.of()).print();
         r.warnings().forEach(w -> writeLn(warn(w)));
         if (r.canExport()) {
             writeLn(success("No blockers. This directory can be exported."));
@@ -636,11 +629,8 @@ public class SnapshotCommands {
         writeLn("  Target schema : %s at %s", options.schema(), redactedUrl(options.jdbcUrl()));
         describeImport(m, registry).forEach(l -> writeLn("  %s", l));
 
-        List<String> limitations = registry.selectedLimitations(m.declaredLossy());
-        if (!limitations.isEmpty()) {
-            writeLn(warn("Declared limitations (%d):", limitations.size()));
-            limitations.forEach(l -> writeLn("    - %s", l));
-        }
+        NotRestored.of(registry.selectedLimitations(m.declaredLossy()), registry.all(),
+                m.point() == null ? null : m.point().era(), registry.all()).print();
 
         Map<String, Long> sizes = new java.util.HashMap<>();
         m.tables().forEach(t -> t.files().forEach(f -> sizes.put(f.path(), f.size())));
@@ -714,7 +704,7 @@ public class SnapshotCommands {
         return (q < 0 ? url : url.substring(0, q)).replaceFirst("//[^/@]*@", "//");
     }
 
-    private void printImportReport(ImportReport r) {
+    private void printImportReport(ImportReport r, SnapshotSpecRegistry registry) {
         writeLn(success("Import %s finished with status %s", r.snapshotId(), r.status()));
         writeLn("  Batches      : %d planned, %d skipped (already committed), %d loaded",
                 r.batchesPlanned(), r.batchesSkipped(), r.batchesLoaded());
@@ -732,11 +722,7 @@ public class SnapshotCommands {
             writeLn("  Sequences    : %s", r.sequencesReset());
         }
         r.warnings().forEach(w -> writeLn(warn(w)));
-        if (!r.declaredLimitations().isEmpty()) {
-            writeLn(warn("Declared limitations carried by this snapshot (%d):",
-                    r.declaredLimitations().size()));
-            r.declaredLimitations().forEach(l -> writeLn("    - %s", l));
-        }
+        NotRestored.of(r.declaredLimitations(), registry.all(), null, registry.all()).print();
         writeLn(info("Keys and required indexes were rebuilt. Optional indexes: run 'apply-indexes' after validation."));
     }
 }

@@ -155,8 +155,8 @@ public class MIRProcessor {
     @EventListener
     @Transactional
     public void handleRollbackEvent(RollbackEvent rollbackEvent) {
-        //Rows have random ids, so a block processed again must not find its rows still there
-        int count = mirStorage.rollbackMIRs(rollbackEvent.generatedKeyRollbackSlot());
+        //Keep the rows at the rollback point: on a restart the cursor block is not processed again, so nothing would write them back
+        int count = mirStorage.rollbackMIRs(rollbackEvent.getRollbackTo().getSlot());
         log.info("Rollback -- {} MIR records", count);
     }
 }

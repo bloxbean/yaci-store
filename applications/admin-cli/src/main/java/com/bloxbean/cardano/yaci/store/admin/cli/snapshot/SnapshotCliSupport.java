@@ -227,9 +227,16 @@ public class SnapshotCliSupport {
         return sb.toString();
     }
 
-    /** A boolean store setting, false when unset. */
+    /**
+     * Store settings an optional table depends on that are on when unset, as in the store's own properties
+     * ({@code AccountStoreProperties.addressBalanceEnabled}).
+     */
+    private static final Map<String, Boolean> SETTINGS_ON_BY_DEFAULT = Map.of(
+            "store.account.address-balance-enabled", true);
+
+    /** A boolean store setting, false when unset unless the store turns it on by default. */
     private Boolean setting(String property) {
-        return environment.getProperty(property, Boolean.class, false);
+        return environment.getProperty(property, Boolean.class, SETTINGS_ON_BY_DEFAULT.getOrDefault(property, false));
     }
 
     public Map<String, String> pruningSettings() {
@@ -349,6 +356,13 @@ public class SnapshotCliSupport {
         Map<String, String> out = new LinkedHashMap<>(pruningSettings());
         out.put("store.utxo.pruning-safe-blocks", environment.getProperty("store.utxo.pruning-safe-blocks", "2160"));
         out.put("store.adapot.epoch-stake-safe-epochs", environment.getProperty("store.adapot.epoch-stake-safe-epochs", "8"));
+        // What turns on a table no snapshot can restore, such as address_balance: an import refuses such a target.
+        for (var spec : registry(null, false).all()) {
+            if (spec.needsHistory()) {
+                spec.enabledBy().stream().flatMap(entry -> java.util.Arrays.stream(entry.split("&")))
+                        .map(String::trim).forEach(p -> out.put(p, String.valueOf(setting(p))));
+            }
+        }
         return out;
     }
 
