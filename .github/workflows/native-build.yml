@@ -83,7 +83,8 @@ jobs:
               platform="windows-$arch"
               ;;
           esac
-          echo "PLATFORM=$platform" >> "$GITHUB_ENV"
+          # Not PLATFORM: Windows runners already set Platform, and env names ignore case there.
+          echo "NATIVE_PLATFORM=$platform" >> "$GITHUB_ENV"
 
       - name: Build with Gradle
         shell: bash
@@ -99,10 +100,10 @@ jobs:
             echo "::error::Expected one native zip; found: ${built[*]}" >&2
             exit 1
           fi
-          name="yaci-store-$VERSION-$PLATFORM-$PROFILE.zip"
+          name="yaci-store-$VERSION-$NATIVE_PLATFORM-$PROFILE.zip"
           mv "${built[0]}" "applications/all/build/output/$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "artifact=$ARTIFACT_PREFIX-$PLATFORM-$PROFILE" >> "$GITHUB_OUTPUT"
+          echo "artifact=$ARTIFACT_PREFIX-$NATIVE_PLATFORM-$PROFILE" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
