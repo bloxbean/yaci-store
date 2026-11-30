@@ -41,16 +41,18 @@ class AssetRollbackProcessorIT {
     @SqlGroup({
             @Sql(value = "classpath:scripts/assets_data.sql", executionPhase = BEFORE_TEST_METHOD)
     })
-    void givenRollbackEvent_rollbackPointReprocessed_shouldAlsoDeleteAssetsAtRollbackPoint() throws Exception {
+    void givenRestartRollbackToTheCursorBlock_shouldKeepTheCursorBlocksAssets() throws Exception {
+        //A restart rolls back to the cursor block, then skips that block when the range fetch delivers it again.
+        //Its rows must stay: nothing writes them back.
         RollbackEvent rollbackEvent = RollbackEvent.builder()
                 .rollbackTo(new Point(10702061, "5068285d5eccc63bbfe0caa446fde9c28d77e45b6f34d37c29bbae8d47c30b9b"))
                 .currentPoint(new Point(10707861, "5ca2e98fe743c4dc92b323a6cd244825e663aa1e35fd3123487c8c0a170196e2"))
-                .rollbackPointReprocessed(true)
                 .build();
 
         assetRollbackProcessor.handleRollbackEvent(rollbackEvent);
 
-        assertThat(txAssetRepository.findAll()).hasSize(3)
-                .allSatisfy(asset -> assertThat(asset.getSlot()).isLessThan(10702061));
+        assertThat(txAssetRepository.findAll()).hasSize(4)
+                .allSatisfy(asset -> assertThat(asset.getSlot()).isLessThanOrEqualTo(10702061))
+                .anySatisfy(asset -> assertThat(asset.getSlot()).isEqualTo(10702061));
     }
 }

@@ -57,38 +57,37 @@ class StartServiceTest {
     }
 
     @Test
-    void start_farFromTip_rangeFetchReprocessesCursorBlock() {
+    void start_farFromTip_rangeFetchKeepsCursorBlock() {
         tipAt(CURSOR_SLOT + storeProperties.getBlockDiffToStartSyncProtocol() + 1);
 
         startService.start();
 
-        assertThat(rollbackEvent().isRollbackPointReprocessed()).isTrue();
-        assertThat(rollbackEvent().generatedKeyRollbackSlot()).isEqualTo(CURSOR_SLOT - 1);
+        //The range fetch skips the cursor block when it delivers it again, so the rollback must keep its rows
+        assertThat(rollbackEvent().getRollbackTo()).isEqualTo(new Point(CURSOR_SLOT, "cursor_hash"));
         verify(blockFetchService).startFetchWithTimeout(eq(new Point(CURSOR_SLOT, "cursor_hash")), any(), eq(10_000_000L), anyLong());
         verify(blockFetchService, never()).startSyncWithTimeout(any(), any(), anyLong());
     }
 
     @Test
-    void start_nearTip_chainSyncDoesNotReprocessCursorBlock() {
+    void start_nearTip_chainSyncKeepsCursorBlock() {
         tipAt(CURSOR_SLOT + 10);
 
         startService.start();
 
-        assertThat(rollbackEvent().isRollbackPointReprocessed()).isFalse();
-        assertThat(rollbackEvent().generatedKeyRollbackSlot()).isEqualTo(CURSOR_SLOT);
+        assertThat(rollbackEvent().getRollbackTo()).isEqualTo(new Point(CURSOR_SLOT, "cursor_hash"));
         verify(blockFetchService).startSyncWithTimeout(eq(new Point(CURSOR_SLOT, "cursor_hash")), eq(10_000_000L), anyLong());
         verify(blockFetchService, never()).startFetchWithTimeout(any(), any(), any(), anyLong());
     }
 
     @Test
-    void start_withStopSlot_rangeFetchReprocessesCursorBlock() {
+    void start_withStopSlot_rangeFetchKeepsCursorBlock() {
         storeProperties.setSyncStopSlot(CURSOR_SLOT + 10);
         storeProperties.setSyncStopBlockhash("stop_hash");
         tipAt(CURSOR_SLOT + 10);
 
         startService.start();
 
-        assertThat(rollbackEvent().isRollbackPointReprocessed()).isTrue();
+        assertThat(rollbackEvent().getRollbackTo()).isEqualTo(new Point(CURSOR_SLOT, "cursor_hash"));
         verify(blockFetchService).startFetchWithTimeout(eq(new Point(CURSOR_SLOT, "cursor_hash")), eq(new Point(CURSOR_SLOT + 10, "stop_hash")), eq(10_000_000L), anyLong());
     }
 
