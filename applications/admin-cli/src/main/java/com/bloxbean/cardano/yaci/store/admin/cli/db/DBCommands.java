@@ -11,6 +11,7 @@ import com.bloxbean.cardano.yaci.store.dbutils.index.service.RollbackService;
 import com.bloxbean.cardano.yaci.store.dbutils.index.util.DatabaseUtils;
 import com.bloxbean.cardano.yaci.store.dbutils.index.util.IndexLoader;
 import com.bloxbean.cardano.yaci.store.dbutils.index.util.RollbackLoader;
+import com.bloxbean.cardano.yaci.store.dbutils.utxo.UnspentUtxoBackfillService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,6 +22,7 @@ import org.springframework.shell.command.annotation.Option;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.bloxbean.cardano.yaci.store.admin.cli.common.ConsoleWriter.*;
@@ -36,6 +38,7 @@ public class DBCommands {
     private final IndexService indexService;
     private final RollbackService rollbackService;
     private final DatabaseUtils databaseUtils;
+    private final UnspentUtxoBackfillService unspentUtxoBackfillService;
 
     @Value("${store.admin-cli.db.rollback.rollback-files:rollback.yml}")
     private String rollbackFiles;
@@ -67,21 +70,31 @@ public class DBCommands {
     @Value("${store.account.pruning-enabled:false}")
     private boolean accountPruningEnabled;
 
+    private static final String PARALLEL_HELP = "Indexes built at the same time, one database connection each"
+            + " (largest tables first). Each build uses up to maintenance_work_mem.";
+
     @Command(description = "Apply the default indexes required for read operations.")
-    public void applyIndexes(@Option(longNames = "skip-extra-indexes", defaultValue = "false", description = "Skip additional optional indexes.") boolean skipExtraIndexes) {
+    public void applyIndexes(@Option(longNames = "skip-extra-indexes", defaultValue = "false", description = "Skip additional optional indexes.") boolean skipExtraIndexes,
+                             @Option(longNames = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
+        if (parallel > 1 && !skipExtraIndexes) {
+            // One queue for both files, so the connections stay busy across them.
+            writeLn(info("Start to apply index and extra index on %d connections ...", parallel));
+            applyIndexesFromFiles(parallel, INDEX_FILE, EXTRA_INDEX_FILE);
+            return;
+        }
         writeLn(info("Start to apply index ..."));
-        applyIndexesFromFiles(INDEX_FILE);
+        applyIndexesFromFiles(parallel, INDEX_FILE);
 
         if (!skipExtraIndexes) {
             writeLn(info("Start to apply extra index ..."));
-            applyIndexesFromFiles(EXTRA_INDEX_FILE);
+            applyIndexesFromFiles(parallel, EXTRA_INDEX_FILE);
         }
     }
 
     @Command(description = "Apply only additional optional read indexes")
-    public void applyExtraIndexes() {
+    public void applyExtraIndexes(@Option(longNames = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
         writeLn(info("Start to apply extra index ..."));
-        applyIndexesFromFiles(EXTRA_INDEX_FILE);
+        applyIndexesFromFiles(parallel, EXTRA_INDEX_FILE);
     }
 
     @Command(description = "Apply one or more optional index definitions")
@@ -91,9 +104,10 @@ public class DBCommands {
             String indexes,
             @Option(longNames = "index-files", label = "index-files",
                     description = "Comma-separated index definition file paths (e.g., 'file:///path/to/index.yml')")
-            String indexFiles) {
+            String indexFiles,
+            @Option(longNames = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
         writeLn(info("Start to apply optional indexes ..."));
-        applyIndexesFromFiles(getIndexFiles(indexes, indexFiles));
+        applyIndexesFromFiles(parallel, getIndexFiles(indexes, indexFiles));
     }
 
     @Command(description = "Rollback data to a previous epoch")
@@ -142,7 +156,7 @@ public class DBCommands {
         }
     }
 
-    private void applyIndexesFromFiles(String... indexFiles) {
+    private void applyIndexesFromFiles(int parallel, String... indexFiles) {
         IndexLoader indexLoader = new IndexLoader();
         List<IndexDefinition> indexDefinitionList = indexLoader.loadIndexesFromMultipleFiles(indexFiles);
         if (indexDefinitionList == null || indexDefinitionList.isEmpty()) {
@@ -151,11 +165,48 @@ public class DBCommands {
             return;
         }
 
-        var result = indexService.applyIndexes(indexDefinitionList);
+        var result = indexService.applyIndexes(indexDefinitionList, parallel);
 
         if (!result.getSecond().isEmpty()) {
             log.warn(">> Failed to apply these indexes : " + result.getSecond());
         }
+    }
+
+    @Command(description = "Build address_utxo_unspent for a store synced before store.utxo.unspent-table-enabled was turned on. Stop the store first.")
+    public void backfillUnspentUtxos(
+            @Option(longNames = "from-output-index", defaultValue = "0", description = "0 rebuilds the table from scratch; to resume an interrupted run, pass the output_index it last reported") int fromOutputIndex,
+            @Option(longNames = "event-publisher-id", defaultValue = "1", description = "Event Publisher ID of the store whose cursor the table is built at") long eventPublisherId) {
+        if (!databaseUtils.tableExists("address_utxo_unspent") || !databaseUtils.tableExists("store_state")
+                || !databaseUtils.tableExists("cursor_")) {
+            writeLn(error("Table address_utxo_unspent, store_state or cursor_ not found. Start the store once with this version so its migrations run."));
+            return;
+        }
+
+        if (unspentUtxoBackfillService.maxOutputIndex() < 0) {
+            writeLn(warn("address_utxo is empty, nothing to build"));
+            return;
+        }
+
+        Long cursorBefore = unspentUtxoBackfillService.cursorSlot(eventPublisherId);
+        writeLn(info("Building address_utxo_unspent at cursor slot %s from output_index %d. The store must stay stopped until this finishes.",
+                cursorBefore, fromOutputIndex));
+        long copied = unspentUtxoBackfillService.rebuild(fromOutputIndex);
+
+        Long cursorAfter = unspentUtxoBackfillService.cursorSlot(eventPublisherId);
+        if (!Objects.equals(cursorBefore, cursorAfter)) {
+            writeLn(error("The store's cursor moved from slot %s to %s while the table was built, so the store was running and the table may be wrong. "
+                    + "Stop the store and run this command again.", cursorBefore, cursorAfter));
+            return;
+        }
+
+        if (!unspentUtxoBackfillService.markCurrentAtCursor(eventPublisherId)) {
+            writeLn(warn("Copied %d unspent outputs, but the store has no cursor for event publisher %d, so the table is not "
+                    + "recorded as current: the store builds it again when its sync reaches the tip.", copied, eventPublisherId));
+            return;
+        }
+        writeLn(success("Copied %d unspent outputs.", copied));
+        writeLn(info("Now start the store with store.utxo.unspent-table-enabled=true (it keeps the table current from slot %s) "
+                + "and store.utxo.unspent-table-read-enabled=true.", cursorAfter));
     }
 
     @Command(description = "List missing read indexes")
