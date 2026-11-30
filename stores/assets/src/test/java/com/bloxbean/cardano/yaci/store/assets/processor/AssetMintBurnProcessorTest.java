@@ -141,12 +141,10 @@ class AssetMintBurnProcessorTest {
                 .txMintBurns(List.of(
                         TxMintBurn.builder()
                                 .txHash("6749a57f25d85fe52f84d8cc83a7bc381c1d26614f967af9588c0cdf00ab5c36")
-                                .txIndex(0)
                                 .amounts(List.of(zero, burn))
                                 .build(),
                         TxMintBurn.builder()
                                 .txHash("14c430c046280178c274a02dd611a157f1bfc6512644285e9eb803c013695104")
-                                .txIndex(1)
                                 .amounts(List.of(zero))
                                 .build()))
                 .build();
