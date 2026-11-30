@@ -56,6 +56,18 @@ class RemoteCompatibilityTest {
                 .anyMatch(p -> p.contains("Missing manifest specification 'cip68-metadata'"));
     }
 
+    /** address_balance builds on each address's previous balance, so no restored store can turn it on. */
+    @Test
+    void refusesATargetThatAggregatesAddressBalances() {
+        var aggregating = new MockEnvironment().withProperty("store.account.enabled", "true")
+                .withProperty("store.account.balance-aggregation-enabled", "true");
+        // store.account.address-balance-enabled is on unless turned off
+        assertThat(problems(aggregating, withoutAssetsExt(Map.of())))
+                .singleElement().asString().contains("turns on address_balance");
+        assertThat(problems(aggregating.withProperty("store.account.address-balance-enabled", "false"),
+                withoutAssetsExt(Map.of()))).isEmpty();
+    }
+
     /** So that {@code latest} skips a snapshot the import would refuse, and takes an older one that fits. */
     @Test
     void refusesASnapshotWhoseSettingsTheImportWouldRefuse() {

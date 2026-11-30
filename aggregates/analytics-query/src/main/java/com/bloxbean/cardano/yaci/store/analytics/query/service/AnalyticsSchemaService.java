@@ -91,7 +91,7 @@ public class AnalyticsSchemaService {
         queryHints.put("partition_pruning",
                 "Always include WHERE date = '...' or epoch BETWEEN ... for performance. DuckDB prunes Hive partitions automatically.");
         queryHints.put("optional_tables",
-                "address, address_balance, address_tx_amount, epoch, and transaction_witness depend on optional source features. " +
+                "address, epoch, and transaction_witness depend on optional source features. " +
                 "If absent, the table is unavailable. If listed with rowCount=0, it is currently empty; that alone does not prove " +
                 "the feature is disabled. Use GET /api/v1/analytics/query/schema/{tableName} or, when MCP is enabled, " +
                 "analytics-describe-table for table-specific fallback guidance.");

@@ -116,7 +116,7 @@ A day is exported once its oldest rows are `buffer-days × 24 h` + the finality 
 | `store.transaction.pruning-enabled` | `store.transaction.pruning-safe-slots` | `transaction`, `transaction_witness`, `transaction_cbor` |
 | `store.transaction.cbor-pruning-enabled` | `store.transaction.cbor-pruning-safe-slots` | `transaction_cbor` |
 | `store.blocks.cbor-pruning-enabled` | `store.blocks.cbor-pruning-safe-slots` | `block_cbor` |
-| `store.account.history-cleanup-enabled` or `store.account.pruning-enabled` | `store.account.balance-cleanup-slot-count` | `address_balance`, `stake_address_balance`, `stake_address_balance_snapshot` |
+| `store.account.history-cleanup-enabled` or `store.account.pruning-enabled` | `store.account.balance-cleanup-slot-count` | `stake_address_balance`, `stake_address_balance_snapshot` |
 
 - **The window is raised.** At startup, a window shorter than the export delay plus `pruning-check.margin-hours` (default 12) is raised to that value: 49 h on mainnet, which is 176,400 slots, or 8,820 blocks for UTxO pruning. The change is logged at WARN with the value to configure to silence it.
 - **Pruning is held while the export is behind.** While the indexer is still syncing with `continuous-sync.export-after-sync=true` (nothing is exported yet), or while a day that is ready to export has not been exported (for example a failed export waiting for its retry), these pruning features delete nothing. They resume, with their window, once the export has caught up. So an initial sync with pruning on keeps all rows until they are exported, and PostgreSQL holds the whole history until then.

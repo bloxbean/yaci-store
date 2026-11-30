@@ -4,9 +4,15 @@ snapshot-table:
   module: account
   kind: DERIVED_DATA
   restore: NOT_RESTORED
+  # Written only when the source turns it on (all the settings joined with &); listed only then (ADR 0006).
+  enabled-by: ["store.account.balance-aggregation-enabled&store.account.address-balance-enabled"]
+  # Each balance builds on the previous one: an import refuses a target that turns it on.
+  needs-history: true
   reason: >-
-    the account module analytics export is a daily downsample (latest balance per address per
-    day), so restoring it would produce incorrect historical balances
+    optional account table, not carried by snapshots. Each balance builds on the address's previous
+    one, so a store restored with it on computes wrong balances from the snapshot point on: keep
+    store.account.address-balance-enabled=false on the target, or sync from genesis with it on.
+    Balances at any slot can be computed from address_utxo and tx_input.
 
   import:
     target-table: address_balance

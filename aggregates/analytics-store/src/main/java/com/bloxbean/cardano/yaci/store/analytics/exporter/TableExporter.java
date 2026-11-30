@@ -3,7 +3,7 @@ package com.bloxbean.cardano.yaci.store.analytics.exporter;
 /**
  * Interface for table exporters that export blockchain data to Parquet files.
  *
- * Implementations export specific tables (e.g., transactions, address_balance, rewards)
+ * Implementations export specific tables (e.g., transactions, stake_address_balance, rewards)
  * using a defined partition strategy (daily, epoch-based, etc.).
  *
  * The framework uses Spring auto-discovery to find all {@code @Service} implementations
@@ -43,7 +43,7 @@ public interface TableExporter {
      * - Output directory path (e.g., {export-path}/{table-name}/date=2024-01-15/)
      * - Configuration (enabling/disabling specific tables)
      *
-     * @return Unique table identifier (e.g., "transactions", "address_balance")
+     * @return Unique table identifier (e.g., "transactions", "stake_address_balance")
      */
     String getTableName();
 
@@ -69,7 +69,7 @@ public interface TableExporter {
      * Examples:
      * - transactions → "block_time"
      * - transaction_outputs → "block_time"
-     * - address_balance → "block_time"
+     * - stake_address_balance → "block_time"
      * - spent_outputs → "spent_block_time"
      *
      * @return Column name for partitioning (e.g., "block_time", "spent_block_time")

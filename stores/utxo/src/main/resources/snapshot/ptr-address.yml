@@ -3,9 +3,13 @@ snapshot-table:
   spec-version: 1
   module: utxo
   kind: CHAIN_DATA
-  restore: NOT_RESTORED
+  restore: NOT_NEEDED
+  # Pointer addresses are recorded only before Conway, and read only at the Babbage to Conway transition, which
+  # takes their balances out of stake balances. A store restored at a Conway point never reads or writes the table.
+  not-needed-from-era: 7
   reason: >-
-    pointer addresses have no analytics export
+    pointer addresses are recorded before Conway and read only at the Babbage to Conway transition, which
+    the snapshot point is past; a restored store never uses the table
 
   import:
     target-table: ptr_address

@@ -131,7 +131,8 @@ a column the export cannot carry:
 | `import.handler` | `HANDLER` mode: the name of the Java `SnapshotHandler` that rebuilds the table. |
 | `validation.key`, `bounds`, `required-columns` | Offline validation after import: unique key, columns that must not pass the point, columns that must not be NULL. `source-key` only when a transform changes the row count. |
 | `lossy`, `lossy-note` | Declared limitations. They appear in `snapshot inspect`, in the manifest and in the import report. |
-| `enabled-by`, `must-match` | Optional tables written only when a setting is on (`block_cbor` with `store.blocks.save-cbor`), and settings that must be equal on source and target (`store.transaction.save-full-tx-cbor` for `transaction_cbor`, the CIP-113 settings for `cip113_registry_node`). The settings are recorded in the manifest by `SnapshotCliSupport.pruningSettings()`. |
+| `enabled-by`, `must-match` | Optional tables written only when a setting is on (`block_cbor` with `store.blocks.save-cbor`; settings joined with `&` must all be on), and settings that must be equal on source and target (`store.transaction.save-full-tx-cbor` for `transaction_cbor`, the CIP-113 settings for `cip113_registry_node`). The settings are recorded in the manifest by `SnapshotCliSupport.pruningSettings()`. |
+| `needs-history` | For an optional `NOT_RESTORED` table whose rows build on its earlier rows (`address_balance`): an import refuses a target that turns it on, since it would compute wrong values from the snapshot point on. The target's `enabled-by` settings reach the check through `SnapshotCliSupport.targetSettings()`. Not part of the export contract. |
 
 The full key list and the checks are in `SnapshotSpecLoader`; it rejects unknown keys, so a typo
 fails the build's tests rather than an import hours later.
@@ -144,7 +145,8 @@ fails the build's tests rather than an import hours later.
 | `HANDLER` | The table is control state that is not a projection of exported rows; a small Java handler rebuilds it at the snapshot point. | `cursor_`, `era`, `account_config`, `adapot_jobs` |
 | `EMPTY_EXPECTED` | The table is always empty for a supported source, is filled from outside the chain after start-up, or records what one node went through. | `cip26_metadata`, `error`, `analytics_export_state`, `rollback` |
 | `RUNTIME_REBUILT` | The application refills it by itself after the restore (local state, caches). | `local_drep_dist`, `local_epoch_param`, the other `local_*` governance tables |
-| `NOT_RESTORED` | There is no source for it. This is a declared limitation, shown to operators. | `invalid_token`, `epoch_nonce`, `ptr_address`, `address_balance` |
+| `NOT_RESTORED` | There is no source for it. This is a declared limitation, shown to operators. With `enabled-by`, it is an optional table no snapshot carries, listed only when the source or target turns it on, and not a gap of the snapshot. | `epoch_nonce`; optional: `address_balance`, `address_tx_amount` |
+| `NOT_NEEDED` | A store restored from `not-needed-from-era` on never reads or writes it. Requires `not-needed-from-era` (an era value, Conway is 7); for an earlier point it is a declared limitation. | `ptr_address` |
 
 Prefer `IMPORT`. Use `NOT_RESTORED` only when the data genuinely cannot be exported, and never for
 data the ledger-state calculations read: a restored node would compute wrong rewards.

@@ -15,7 +15,7 @@ public enum PartitionStrategy {
      *
      * Examples:
      * - transaction_outputs/date=2024-01-15/
-     * - address_balance/date=2024-01-15/
+     * - transaction/date=2024-01-15/
      */
     DAILY,
 

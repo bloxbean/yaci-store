@@ -105,7 +105,11 @@ public class SnapshotExporter {
         for (SnapshotTableSpec spec : imported) {
             if (!availableRelations.contains(spec.relation())) {
                 blockers.add("Spec '" + spec.id() + "' requires DuckLake relation '" + spec.relation()
-                        + "' which is not present");
+                        + "' which is not present. The analytics store writes it with the '"
+                        + spec.source().exporterId() + "' exporter: if yaci.store.analytics.enabled-tables lists"
+                        + " tables, add " + spec.source().exporterId() + " to it, check that yaci.store.analytics"
+                        + ".exporter." + spec.source().exporterId() + ".enabled is not false, and let the analytics"
+                        + " store export every past partition");
             }
         }
 
@@ -172,10 +176,17 @@ public class SnapshotExporter {
 
         // Declared limitations, gathered from the specifications themselves so they can never drift
         // from what the importer actually does, and from this export's files.
+        // A table of a store module the source does not run has nothing to lose, so it is not a limitation.
         List<String> lossy = new ArrayList<>(predatingColumns);
+        List<String> modules = options.modules() == null ? List.of() : options.modules();
         for (SnapshotTableSpec spec : registry.all()) {
-            if (spec.restore() == RestoreMode.NOT_RESTORED) {
+            boolean moduleRuns = modules.isEmpty() || modules.contains(spec.module());
+            if (spec.restore() == RestoreMode.NOT_RESTORED && moduleRuns) {
                 lossy.add(spec.targetTable() + ": " + spec.reason());
+            }
+            if (moduleRuns && selection.point() != null && spec.neededAt(selection.point().era())) {
+                lossy.add(spec.targetTable() + ": not restored, and the snapshot point (era " + selection.point().era()
+                        + ") is before the era from which a restored store no longer needs it");
             }
             spec.lossy().forEach((column, reason) ->
                     lossy.add(spec.targetTable() + "." + column + ": " + reason));
@@ -219,9 +230,11 @@ public class SnapshotExporter {
             if (!report.canExport()) {
                 throw new BlockedException(report);
             }
-            if (!report.declaredLossy().isEmpty() && !options.allowIncomplete()) {
-                throw new IllegalStateException("This snapshot has declared limitations and is not "
-                        + "production-ready:\n  - " + String.join("\n  - ", report.declaredLossy())
+            // Optional tables no snapshot carries are not a gap of this one: a target turns them off or syncs them.
+            List<String> gaps = report.declaredLossy().stream().filter(l -> !registry.isOptionalNotCarried(l)).toList();
+            if (!gaps.isEmpty() && !options.allowIncomplete()) {
+                throw new IllegalStateException("A restore from this snapshot would not match the source:\n  - "
+                        + String.join("\n  - ", gaps)
                         + "\nRe-run with --allow-incomplete to package it anyway.");
             }
 
