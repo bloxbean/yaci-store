@@ -1,6 +1,6 @@
 snapshot-table:
   id: address
-  spec-version: 2
+  spec-version: 1
   module: utxo
   kind: CHAIN_DATA
   restore: IMPORT
