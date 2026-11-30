@@ -21,7 +21,6 @@ import org.jooq.SortField;
 import org.jooq.Table;
 import org.jooq.conf.StatementType;
 import org.jooq.impl.DSL;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -453,32 +452,27 @@ public class BFAccountStorageReaderImpl implements BFAccountStorageReader {
     @Override
     public List<AccountMir> findMIRs(String stakeAddress, int page, int count, Order order) {
         int offset = Math.max(page, 0) * count;
-        try {
-            Table<?> mirTable = DSL.table(DSL.name("mir"));
-            Field<String> mirAddress = DSL.field(DSL.name("mir", "address"), String.class);
-            Field<String> mirTxHash = DSL.field(DSL.name("mir", "tx_hash"), String.class);
-            Field<Long> mirSlot = DSL.field(DSL.name("mir", "slot"), Long.class);
-            Field<BigDecimal> mirAmount = DSL.field(DSL.name("mir", "amount"), BigDecimal.class);
+        Table<?> mirTable = DSL.table(DSL.name("mir"));
+        Field<String> mirAddress = DSL.field(DSL.name("mir", "address"), String.class);
+        Field<String> mirTxHash = DSL.field(DSL.name("mir", "tx_hash"), String.class);
+        Field<Long> mirSlot = DSL.field(DSL.name("mir", "slot"), Long.class);
+        Field<BigDecimal> mirAmount = DSL.field(DSL.name("mir", "amount"), BigDecimal.class);
 
-            SortField<?> orderBy = order == Order.desc ? mirSlot.desc() : mirSlot.asc();
+        SortField<?> orderBy = order == Order.desc ? mirSlot.desc() : mirSlot.asc();
 
-            return dsl.select(mirTxHash, DSL.sum(mirAmount).cast(BigDecimal.class).as("total_amount"))
-                    .from(mirTable)
-                    .where(mirAddress.eq(stakeAddress))
-                    .groupBy(mirTxHash, mirSlot)
-                    .orderBy(orderBy)
-                    .limit(count)
-                    .offset(offset)
-                    .fetch(rec -> {
-                        BigDecimal total = rec.get("total_amount", BigDecimal.class);
-                        return new AccountMir(
-                                rec.get(mirTxHash),
-                                total != null ? total.toBigInteger() : BigInteger.ZERO);
-                    });
-        } catch (DataAccessException e) {
-            log.warn("Could not fetch MIRs for {} (mir store may be disabled): {}", stakeAddress, e.getMessage());
-            return Collections.emptyList();
-        }
+        return dsl.select(mirTxHash, DSL.sum(mirAmount).cast(BigDecimal.class).as("total_amount"))
+                .from(mirTable)
+                .where(mirAddress.eq(stakeAddress))
+                .groupBy(mirTxHash, mirSlot)
+                .orderBy(orderBy)
+                .limit(count)
+                .offset(offset)
+                .fetch(rec -> {
+                    BigDecimal total = rec.get("total_amount", BigDecimal.class);
+                    return new AccountMir(
+                            rec.get(mirTxHash),
+                            total != null ? total.toBigInteger() : BigInteger.ZERO);
+                });
     }
 
     @Override
@@ -571,72 +565,67 @@ public class BFAccountStorageReaderImpl implements BFAccountStorageReader {
     }
 
     @Override
-    public Optional<AccountAddressesTotal> getAddressesTotal(String stakeAddress) {
-        try {
-            var receivedHashesQuery = dsl.select(ADDRESS_UTXO.TX_HASH.as("tx_hash"))
-                    .from(ADDRESS_UTXO)
-                    .where(ADDRESS_UTXO.OWNER_STAKE_ADDR.eq(stakeAddress));
+    public AccountAddressesTotal getAddressesTotal(String stakeAddress) {
+        var receivedHashesQuery = dsl.select(ADDRESS_UTXO.TX_HASH.as("tx_hash"))
+                .from(ADDRESS_UTXO)
+                .where(ADDRESS_UTXO.OWNER_STAKE_ADDR.eq(stakeAddress));
 
-            var spentHashesQuery = dsl.select(TX_INPUT.SPENT_TX_HASH.as("tx_hash"))
-                    .from(ADDRESS_UTXO)
-                    .join(TX_INPUT)
-                    .on(TX_INPUT.TX_HASH.eq(ADDRESS_UTXO.TX_HASH)
-                            .and(TX_INPUT.OUTPUT_INDEX.eq(ADDRESS_UTXO.OUTPUT_INDEX)))
-                    .where(ADDRESS_UTXO.OWNER_STAKE_ADDR.eq(stakeAddress));
+        var spentHashesQuery = dsl.select(TX_INPUT.SPENT_TX_HASH.as("tx_hash"))
+                .from(ADDRESS_UTXO)
+                .join(TX_INPUT)
+                .on(TX_INPUT.TX_HASH.eq(ADDRESS_UTXO.TX_HASH)
+                        .and(TX_INPUT.OUTPUT_INDEX.eq(ADDRESS_UTXO.OUTPUT_INDEX)))
+                .where(ADDRESS_UTXO.OWNER_STAKE_ADDR.eq(stakeAddress));
 
-            long txCount = dsl.fetchCount(receivedHashesQuery.union(spentHashesQuery));
+        long txCount = dsl.fetchCount(receivedHashesQuery.union(spentHashesQuery));
 
-            Map<String, BigInteger> receivedMap = new LinkedHashMap<>();
-            Map<String, BigInteger> sentMap = new LinkedHashMap<>();
+        Map<String, BigInteger> receivedMap = new LinkedHashMap<>();
+        Map<String, BigInteger> sentMap = new LinkedHashMap<>();
 
-            try (Cursor<?> outputCursor = dsl.select(
-                            ADDRESS_UTXO.LOVELACE_AMOUNT,
-                            ADDRESS_UTXO.AMOUNTS.cast(String.class).as("amounts"))
-                    .from(ADDRESS_UTXO)
-                    .where(ADDRESS_UTXO.OWNER_STAKE_ADDR.eq(stakeAddress))
-                    .fetchLazy()) {
-                for (Record rec : outputCursor) {
-                    Long lovelace = rec.get(ADDRESS_UTXO.LOVELACE_AMOUNT);
-                    if (lovelace != null && lovelace > 0) {
-                        receivedMap.merge(Constants.LOVELACE, BigInteger.valueOf(lovelace), BigInteger::add);
-                    }
-                    Map<String, BigInteger> assets = AmountsJsonUtil.toQuantityByUnit(rec.get("amounts", String.class));
-                    for (Map.Entry<String, BigInteger> e : assets.entrySet()) {
-                        if (!Constants.LOVELACE.equals(e.getKey()) && e.getValue() != null && e.getValue().compareTo(BigInteger.ZERO) > 0) {
-                            receivedMap.merge(e.getKey(), e.getValue(), BigInteger::add);
-                        }
+        try (Cursor<?> outputCursor = dsl.select(
+                        ADDRESS_UTXO.LOVELACE_AMOUNT,
+                        ADDRESS_UTXO.AMOUNTS.cast(String.class).as("amounts"))
+                .from(ADDRESS_UTXO)
+                .where(ADDRESS_UTXO.OWNER_STAKE_ADDR.eq(stakeAddress))
+                .fetchLazy()) {
+            for (Record rec : outputCursor) {
+                Long lovelace = rec.get(ADDRESS_UTXO.LOVELACE_AMOUNT);
+                if (lovelace != null && lovelace > 0) {
+                    receivedMap.merge(Constants.LOVELACE, BigInteger.valueOf(lovelace), BigInteger::add);
+                }
+                Map<String, BigInteger> assets = AmountsJsonUtil.toQuantityByUnit(rec.get("amounts", String.class));
+                for (Map.Entry<String, BigInteger> e : assets.entrySet()) {
+                    if (!Constants.LOVELACE.equals(e.getKey()) && e.getValue() != null && e.getValue().compareTo(BigInteger.ZERO) > 0) {
+                        receivedMap.merge(e.getKey(), e.getValue(), BigInteger::add);
                     }
                 }
             }
-
-            try (Cursor<?> inputCursor = dsl.select(
-                            ADDRESS_UTXO.LOVELACE_AMOUNT,
-                            ADDRESS_UTXO.AMOUNTS.cast(String.class).as("amounts"))
-                    .from(ADDRESS_UTXO)
-                    .join(TX_INPUT)
-                    .on(TX_INPUT.TX_HASH.eq(ADDRESS_UTXO.TX_HASH)
-                            .and(TX_INPUT.OUTPUT_INDEX.eq(ADDRESS_UTXO.OUTPUT_INDEX)))
-                    .where(ADDRESS_UTXO.OWNER_STAKE_ADDR.eq(stakeAddress))
-                    .fetchLazy()) {
-                for (Record rec : inputCursor) {
-                    Long lovelace = rec.get(ADDRESS_UTXO.LOVELACE_AMOUNT);
-                    if (lovelace != null && lovelace > 0) {
-                        sentMap.merge(Constants.LOVELACE, BigInteger.valueOf(lovelace), BigInteger::add);
-                    }
-                    Map<String, BigInteger> assets = AmountsJsonUtil.toQuantityByUnit(rec.get("amounts", String.class));
-                    for (Map.Entry<String, BigInteger> e : assets.entrySet()) {
-                        if (!Constants.LOVELACE.equals(e.getKey()) && e.getValue() != null && e.getValue().compareTo(BigInteger.ZERO) > 0) {
-                            sentMap.merge(e.getKey(), e.getValue(), BigInteger::add);
-                        }
-                    }
-                }
-            }
-
-            return Optional.of(new AccountAddressesTotal(stakeAddress, receivedMap, sentMap, txCount));
-        } catch (DataAccessException e) {
-            log.warn("Could not fetch addresses total for {}: {}", stakeAddress, e.getMessage());
-            return Optional.empty();
         }
+
+        try (Cursor<?> inputCursor = dsl.select(
+                        ADDRESS_UTXO.LOVELACE_AMOUNT,
+                        ADDRESS_UTXO.AMOUNTS.cast(String.class).as("amounts"))
+                .from(ADDRESS_UTXO)
+                .join(TX_INPUT)
+                .on(TX_INPUT.TX_HASH.eq(ADDRESS_UTXO.TX_HASH)
+                        .and(TX_INPUT.OUTPUT_INDEX.eq(ADDRESS_UTXO.OUTPUT_INDEX)))
+                .where(ADDRESS_UTXO.OWNER_STAKE_ADDR.eq(stakeAddress))
+                .fetchLazy()) {
+            for (Record rec : inputCursor) {
+                Long lovelace = rec.get(ADDRESS_UTXO.LOVELACE_AMOUNT);
+                if (lovelace != null && lovelace > 0) {
+                    sentMap.merge(Constants.LOVELACE, BigInteger.valueOf(lovelace), BigInteger::add);
+                }
+                Map<String, BigInteger> assets = AmountsJsonUtil.toQuantityByUnit(rec.get("amounts", String.class));
+                for (Map.Entry<String, BigInteger> e : assets.entrySet()) {
+                    if (!Constants.LOVELACE.equals(e.getKey()) && e.getValue() != null && e.getValue().compareTo(BigInteger.ZERO) > 0) {
+                        sentMap.merge(e.getKey(), e.getValue(), BigInteger::add);
+                    }
+                }
+            }
+        }
+
+        return new AccountAddressesTotal(stakeAddress, receivedMap, sentMap, txCount);
     }
 
     @Override

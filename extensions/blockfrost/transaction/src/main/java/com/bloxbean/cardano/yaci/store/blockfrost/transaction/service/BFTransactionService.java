@@ -13,7 +13,6 @@ import com.bloxbean.cardano.yaci.store.mir.storage.MIRStorageReader;
 import com.bloxbean.cardano.yaci.store.transaction.domain.Txn;
 import com.bloxbean.cardano.yaci.store.transaction.storage.TransactionStorageReader;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,7 +27,6 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class BFTransactionService {
 
     private final BFTransactionStorageReader storageReader;
@@ -48,11 +46,7 @@ public class BFTransactionService {
         int mirCertCount = 0;
         MIRStorageReader mirReader = mirStorageProvider.getIfAvailable();
         if (mirReader != null) {
-            try {
-                mirCertCount = mirReader.findMIRsByTxHash(txHash).size();
-            } catch (Exception e) {
-                log.debug("Could not fetch MIR count for tx {}: {}", txHash, e.getMessage());
-            }
+            mirCertCount = mirReader.findMIRsByTxHash(txHash).size();
         }
 
         String deposit = calculateDeposit(raw);
@@ -185,35 +179,27 @@ public class BFTransactionService {
         BigInteger deposit = BigInteger.ZERO;
 
         // DRep deposit does not depend on epoch params — compute it independently.
-        try {
-            BigInteger drepDeposit = storageReader.sumDrepDeposit(raw.getTxHash());
-            if (drepDeposit != null && drepDeposit.compareTo(BigInteger.ZERO) != 0) {
-                deposit = deposit.add(drepDeposit);
-            }
-        } catch (Exception e) {
-            log.warn("Could not calculate drep deposit for tx {}: {}", raw.getTxHash(), e.getMessage());
+        BigInteger drepDeposit = storageReader.sumDrepDeposit(raw.getTxHash());
+        if (drepDeposit != null && drepDeposit.compareTo(BigInteger.ZERO) != 0) {
+            deposit = deposit.add(drepDeposit);
         }
 
         // Stake registration/deregistration and pool registration require epoch params.
         EpochParamStorage epochParamStorage = epochParamStorageProvider.getIfAvailable();
         if (epochParamStorage != null && raw.getEpoch() != null) {
-            try {
-                EpochParam epochParam = epochParamStorage.getProtocolParams(raw.getEpoch()).orElse(null);
-                if (epochParam != null && epochParam.getParams() != null) {
-                    BigInteger keyDeposit = epochParam.getParams().getKeyDeposit();
-                    BigInteger poolDeposit = epochParam.getParams().getPoolDeposit();
+            EpochParam epochParam = epochParamStorage.getProtocolParams(raw.getEpoch()).orElse(null);
+            if (epochParam != null && epochParam.getParams() != null) {
+                BigInteger keyDeposit = epochParam.getParams().getKeyDeposit();
+                BigInteger poolDeposit = epochParam.getParams().getPoolDeposit();
 
-                    int netStakeCount = raw.getStakeRegCount() - raw.getStakeDeregCount();
+                int netStakeCount = raw.getStakeRegCount() - raw.getStakeDeregCount();
 
-                    if (keyDeposit != null && netStakeCount != 0) {
-                        deposit = deposit.add(keyDeposit.multiply(BigInteger.valueOf(netStakeCount)));
-                    }
-                    if (poolDeposit != null && raw.getPoolUpdateCount() > 0) {
-                        deposit = deposit.add(poolDeposit.multiply(BigInteger.valueOf(raw.getPoolUpdateCount())));
-                    }
+                if (keyDeposit != null && netStakeCount != 0) {
+                    deposit = deposit.add(keyDeposit.multiply(BigInteger.valueOf(netStakeCount)));
                 }
-            } catch (Exception e) {
-                log.warn("Could not calculate stake/pool deposit for tx {}: {}", raw.getTxHash(), e.getMessage());
+                if (poolDeposit != null && raw.getPoolUpdateCount() > 0) {
+                    deposit = deposit.add(poolDeposit.multiply(BigInteger.valueOf(raw.getPoolUpdateCount())));
+                }
             }
         }
 

@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigInteger;
-import java.util.Collections;
 import java.util.List;
 
 @Service
@@ -102,14 +101,7 @@ public class BFAccountService {
     }
 
     public BFAccountAddressesTotalDto getAddressesTotal(String stakeAddress) {
-        return storageReader.getAddressesTotal(stakeAddress)
-                .map(mapper::toAddressesTotalDto)
-                .orElseGet(() -> BFAccountAddressesTotalDto.builder()
-                        .stakeAddress(stakeAddress)
-                        .receivedSum(Collections.emptyList())
-                        .sentSum(Collections.emptyList())
-                        .txCount(0L)
-                        .build());
+        return mapper.toAddressesTotalDto(storageReader.getAddressesTotal(stakeAddress));
     }
 
     public List<BFAccountUtxoDto> findUtxos(String stakeAddress, int page, int count, Order order) {

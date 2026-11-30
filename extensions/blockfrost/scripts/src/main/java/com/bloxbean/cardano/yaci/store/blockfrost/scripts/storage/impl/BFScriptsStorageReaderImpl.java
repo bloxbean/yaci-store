@@ -6,13 +6,17 @@ import com.bloxbean.cardano.yaci.store.blockfrost.scripts.storage.impl.model.BFS
 import com.bloxbean.cardano.yaci.store.blockfrost.scripts.storage.impl.model.BFScriptListItem;
 import com.bloxbean.cardano.yaci.store.blockfrost.scripts.storage.impl.model.BFScriptRedeemer;
 import com.bloxbean.cardano.yaci.store.common.model.Order;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.JSON;
 import org.jooq.SortField;
 import org.jooq.impl.DSL;
+import org.jooq.impl.SQLDataType;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -137,38 +141,29 @@ public class BFScriptsStorageReaderImpl implements BFScriptsStorageReader {
      * Fetches execution unit prices from the latest epoch_param row.
      * price_mem and price_step are stored as JSON objects:
      * {@code {"numerator": 577, "denominator": 10000}}.
-     * Returns default preprod/mainnet prices if the query fails or returns null.
+     * The JSON is parsed here rather than with a JSON operator so the query runs on every supported database.
      */
     private ExecUnitPrices fetchExecUnitPrices() {
-        try {
-            // epoch_param.params is JSONB; use ->> to extract text value
-            org.jooq.Table<?> epochParam = DSL.table(DSL.name("epoch_param"));
+        Field<JSON> paramsField = DSL.field(DSL.name("epoch_param", "params"), SQLDataType.JSON);
+        JSON params = dsl.select(paramsField)
+                .from(DSL.table(DSL.name("epoch_param")))
+                .orderBy(DSL.field(DSL.name("epoch_param", "epoch"), Integer.class).desc())
+                .limit(1)
+                .fetchOne(paramsField);
 
-            String priceMemJson = dsl.select(
-                            DSL.field("params->>'price_mem'", String.class))
-                    .from(epochParam)
-                    .orderBy(DSL.field("epoch", Integer.class).desc())
-                    .limit(1)
-                    .fetchOneInto(String.class);
-
-            String priceStepJson = dsl.select(
-                            DSL.field("params->>'price_step'", String.class))
-                    .from(epochParam)
-                    .orderBy(DSL.field("epoch", Integer.class).desc())
-                    .limit(1)
-                    .fetchOneInto(String.class);
-
-            BigDecimal priceMem  = parseRationalJson(priceMemJson);
-            BigDecimal priceStep = parseRationalJson(priceStepJson);
-            return new ExecUnitPrices(priceMem, priceStep);
-        } catch (Exception e) {
-            log.warn("Could not fetch execution unit prices from epoch_param, using defaults: {}", e.getMessage());
-            // Cardano standard prices for preprod/mainnet (0.0577 lovelace/mem, 0.0000721 lovelace/step)
-            return new ExecUnitPrices(
-                    new BigDecimal("577").divide(new BigDecimal("10000"), 20, RoundingMode.HALF_UP),
-                    new BigDecimal("721").divide(new BigDecimal("10000000"), 20, RoundingMode.HALF_UP)
-            );
+        String priceMemJson = null;
+        String priceStepJson = null;
+        if (params != null) {
+            try {
+                JsonNode node = objectMapper.readTree(params.data());
+                priceMemJson = node.hasNonNull("price_mem") ? node.get("price_mem").toString() : null;
+                priceStepJson = node.hasNonNull("price_step") ? node.get("price_step").toString() : null;
+            } catch (JsonProcessingException e) {
+                log.warn("Failed to parse epoch_param params: {}", e.getMessage());
+            }
         }
+
+        return new ExecUnitPrices(parseRationalJson(priceMemJson), parseRationalJson(priceStepJson));
     }
 
     /**
