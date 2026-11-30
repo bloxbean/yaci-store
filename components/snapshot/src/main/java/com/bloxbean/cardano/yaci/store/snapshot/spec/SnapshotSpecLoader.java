@@ -35,7 +35,7 @@ public class SnapshotSpecLoader {
     private static final Set<String> ROOT_KEYS =
             Set.of("id", "spec-version", "module", "kind", "restore", "reason",
                     "source", "consistency", "import", "validation", "lossy", "lossy-note",
-                    "enabled-by", "must-match", "not-needed-from-era");
+                    "enabled-by", "must-match", "not-needed-from-era", "needs-history");
     private static final Set<String> SOURCE_KEYS = Set.of("exporter-id", "ducklake-relation", "partition");
     private static final Set<String> PARTITION_KEYS = Set.of("strategy", "column", "include-byron-epochs");
     private static final Set<String> CONSISTENCY_KEYS = Set.of("completed-epoch", "cutoff", "coverage");
@@ -117,9 +117,14 @@ public class SnapshotSpecLoader {
         if ((restore == RestoreMode.NOT_NEEDED) != (notNeededFromEra != null)) {
             throw new SpecException(origin + ": restore: NOT_NEEDED requires not-needed-from-era, and only it takes one");
         }
+        boolean needsHistory = n.hasNonNull("needs-history") && n.get("needs-history").asBoolean();
+        if (needsHistory && (enabledBy.isEmpty() || restore != RestoreMode.NOT_RESTORED)) {
+            throw new SpecException(origin + ": needs-history applies only to an optional table (enabled-by) that is"
+                    + " NOT_RESTORED");
+        }
         SnapshotTableSpec spec = new SnapshotTableSpec(id, specVersion, module, kind, restore, reason,
                 source, consistency, importSpec, validation, lossy, lossyNote, digest, origin, enabledBy, mustMatch,
-                notNeededFromEra);
+                notNeededFromEra, needsHistory);
         validateSemantics(spec, origin);
         return spec;
     }

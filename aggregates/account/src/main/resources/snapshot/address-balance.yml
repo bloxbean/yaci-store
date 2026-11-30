@@ -6,6 +6,8 @@ snapshot-table:
   restore: NOT_RESTORED
   # Written only when the source turns it on (all the settings joined with &); listed only then (ADR 0006).
   enabled-by: ["store.account.balance-aggregation-enabled&store.account.address-balance-enabled"]
+  # Each balance builds on the previous one: an import refuses a target that turns it on.
+  needs-history: true
   reason: >-
     optional account table, not carried by snapshots. Each balance builds on the address's previous
     one, so a store restored with it on computes wrong balances from the snapshot point on: keep

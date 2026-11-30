@@ -15,6 +15,9 @@ class ImportSettingsCheckTest {
     private static final String FULL_TX_CBOR = "store.transaction.save-full-tx-cbor";
     private static final String CIP113_REGISTRIES = "store.assets.ext.cip113.registry-nft-policy-ids";
 
+    private static final String AGGREGATION = "store.account.balance-aggregation-enabled";
+    private static final String ADDRESS_BALANCE = "store.account.address-balance-enabled";
+
     private final SnapshotSpecRegistry registry = SnapshotSpecRegistry.builtIn();
 
     /** Every built-in table; {@code withRows} have one row, the others none. */
@@ -31,6 +34,25 @@ class ImportSettingsCheckTest {
                 new ConsistencyPoint("preprod", 1, 2, 20, 2, "hash", "prev", 7, 100, 1),
                 null, List.of(), sourceSettings, "schema", "flyway", tables, List.of(), List.of(), Map.of(),
                 null, retention);
+    }
+
+    @Test
+    void refusesATargetThatTurnsOnAddressBalance() {
+        var m = manifest(Map.of(), Map.of());
+        var on = Map.of(AGGREGATION, "true", ADDRESS_BALANCE, "true");
+
+        assertThat(ImportSettingsCheck.blockers(m, registry, on)).singleElement().asString()
+                .contains("turns on address_balance").contains(ADDRESS_BALANCE + "=true")
+                .contains("sync from genesis");
+        assertThat(ImportSettingsCheck.candidateBlockers(m, registry, on, Map.of())).singleElement()
+                .asString().contains("turns on address_balance");
+        // Both settings turn it on; either one off is fine.
+        assertThat(ImportSettingsCheck.blockers(m, registry, Map.of(AGGREGATION, "true", ADDRESS_BALANCE, "false")))
+                .isEmpty();
+        assertThat(ImportSettingsCheck.blockers(m, registry, Map.of(ADDRESS_BALANCE, "true"))).isEmpty();
+        // A target without the account store does not select the table at all.
+        assertThat(ImportSettingsCheck.blockers(m, registry.selectModules(java.util.Set.of("core", "blocks")), on))
+                .isEmpty();
     }
 
     @Test

@@ -982,6 +982,7 @@ cost models all identical.
 | No completed export record | Backfill the reported partition, including an empty partition, using the correct source database. |
 | Catalog row count differs from export journal | Check that the data directory and source datasource belong together. Investigate failed/repeated exports; repair and re-export affected data before packaging. |
 | Missing `stake_address_balance_snapshot` relation | Restart with the updated analytics build, ensure the lossless exporter is not disabled or excluded by an allowlist, and backfill retained history. |
+| `requires DuckLake relation '…' which is not present` | The analytics store has not exported that table. If `yaci.store.analytics.enabled-tables` lists tables, add the named exporter to it (for example `invalid_token` when `assets-ext` is on); check that `yaci.store.analytics.exporter.<name>.enabled` is not `false`; then wait for its missing exports to reach 0. |
 | Catalog cannot open read-only | Shut down the analytics process cleanly. If it crashed, recover and close it normally before trying again. |
 | Schema or spec mismatch | Use the matching build and complete schema. Regenerate old snapshots that used the downsampled stake-balance spec. |
 | Resume manifest digest mismatch | Restore the original manifest and archive. Do not edit the journal to force a match. |
@@ -1133,7 +1134,7 @@ Some tables are never in a snapshot. Each one is left empty on import, for the r
 
 | Table | Why it is not imported | What a restored store has | If you need it |
 |---|---|---|---|
-| `address_balance` | Optional (`store.account.balance-aggregation-enabled` and `store.account.address-balance-enabled`). Each balance builds on the address's previous one, so it cannot start at a snapshot point. | Nothing. With the setting on, it would compute wrong balances from the snapshot point on. | Keep `store.account.address-balance-enabled=false` on the target, or sync from genesis with it on. Balances at any slot can be computed from `address_utxo` and `tx_input`, in PostgreSQL or in the analytics Parquet. |
+| `address_balance` | Optional (`store.account.balance-aggregation-enabled` and `store.account.address-balance-enabled`). Each balance builds on the address's previous one, so it cannot start at a snapshot point. | Nothing. With the setting on, it would compute wrong balances from the snapshot point on, so `snapshot import` refuses a target that turns it on. | Keep `store.account.address-balance-enabled=false` on the target (it is on by default; aggregation is off by default), or sync from genesis with it on. Balances at any slot can be computed from `address_utxo` and `tx_input`, in PostgreSQL or in the analytics Parquet. |
 | `address_balance_current` | Optional (`store.account.current-balance-enabled`, with `address_balance`). It follows `address_balance`. | Nothing. | Keep `store.account.current-balance-enabled=false` on the target, or sync from genesis with it on. |
 | `stake_address_balance_current` | Optional (`store.account.current-balance-enabled`). | Only the stake addresses whose balance changes after the snapshot point. `stake_address_balance`, which is restored, has every stake address's history. | Sync from genesis with it on. |
 | `address_tx_amount` | Optional (`store.account.save-address-tx-amount`). | Only the transactions after the snapshot point. | Sync from genesis with it on. Per-transaction amounts can be computed from `address_utxo` and `tx_input`. |
@@ -1154,7 +1155,9 @@ lists it only when the target does.
   `--allow-incomplete` is given.
 - **Optional tables that snapshots do not carry.** An optional table above that the source (on
   export) or the target (on import) turns on, with what to do about it. These do not need
-  `--allow-incomplete`.
+  `--allow-incomplete`. The exception is `address_balance`: `snapshot import` (and `snapshot list
+  --check`, and `--snapshot latest`) refuses a target that turns it on, since its balances would be
+  wrong.
 - **Not restored, and not needed after the snapshot point.** Today only `ptr_address`.
 
 A snapshot of the `snapshot` profile, from a catalog that has exported every column, has nothing in
@@ -1182,7 +1185,8 @@ the first group.
 - **`invalid_token`** is exported from this release on, for the rows found on chain (CIP-68,
   CIP-113). A catalog created earlier has no `invalid_token` relation, and `snapshot export` refuses
   until the analytics store has exported it for every past day, which it does on its own; wait for
-  its missing exports to reach 0. CIP-26 rows come from the off-chain registry, which a restored
+  its missing exports to reach 0. If `yaci.store.analytics.enabled-tables` lists tables, add
+  `invalid_token` to it first: the analytics store exports only the tables listed there. CIP-26 rows come from the off-chain registry, which a restored
   store fetches again.
 
 <Callout type="warning">

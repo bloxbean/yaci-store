@@ -132,6 +132,7 @@ a column the export cannot carry:
 | `validation.key`, `bounds`, `required-columns` | Offline validation after import: unique key, columns that must not pass the point, columns that must not be NULL. `source-key` only when a transform changes the row count. |
 | `lossy`, `lossy-note` | Declared limitations. They appear in `snapshot inspect`, in the manifest and in the import report. |
 | `enabled-by`, `must-match` | Optional tables written only when a setting is on (`block_cbor` with `store.blocks.save-cbor`; settings joined with `&` must all be on), and settings that must be equal on source and target (`store.transaction.save-full-tx-cbor` for `transaction_cbor`, the CIP-113 settings for `cip113_registry_node`). The settings are recorded in the manifest by `SnapshotCliSupport.pruningSettings()`. |
+| `needs-history` | For an optional `NOT_RESTORED` table whose rows build on its earlier rows (`address_balance`): an import refuses a target that turns it on, since it would compute wrong values from the snapshot point on. The target's `enabled-by` settings reach the check through `SnapshotCliSupport.targetSettings()`. Not part of the export contract. |
 
 The full key list and the checks are in `SnapshotSpecLoader`; it rejects unknown keys, so a typo
 fails the build's tests rather than an import hours later.

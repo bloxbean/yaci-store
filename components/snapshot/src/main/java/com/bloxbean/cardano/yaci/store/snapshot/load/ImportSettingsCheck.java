@@ -57,17 +57,38 @@ public final class ImportSettingsCheck {
      * @param manifest       the snapshot, with the retention the import applies (see {@link #candidateBlockers})
      * @param registry       the specifications selected for the target
      * @param targetSettings the target's store settings, as {@code SnapshotCliSupport.targetSettings()} builds them:
-     *                       every must-match and pruning setting, with its default filled in, since a
-     *                       missing one reads as {@code false}
+     *                       every must-match and pruning setting, and the settings that turn on a table
+     *                       that needs its history, with its default filled in, since a missing one reads
+     *                       as {@code false}
      * @return the problems, empty when the settings allow the import
      */
     public static List<String> blockers(SnapshotManifest manifest, SnapshotSpecRegistry registry,
                                         Map<String, String> targetSettings) {
         List<String> problems = new ArrayList<>(retentionBlockers(manifest, registry, targetSettings));
         problems.addAll(matchingSettingBlockers(manifest, registry, targetSettings));
+        problems.addAll(historyBlockers(registry, targetSettings));
         List<String> sourcePruning = SourcePruning.enabled(manifest.pruningSettings());
         if (!sourcePruning.isEmpty()) {
             problems.add(SourcePruning.importBlocker(sourcePruning));
+        }
+        return problems;
+    }
+
+    /**
+     * An optional table whose rows build on its earlier rows ({@link SnapshotTableSpec#needsHistory()}) cannot
+     * start at the snapshot point: no snapshot carries it, so a target that turns it on would compute wrong
+     * values from the first block it syncs. Checked for the tables the registry selects, against the target's
+     * settings, which must hold the table's {@link SnapshotTableSpec#enabledBy} settings.
+     */
+    static List<String> historyBlockers(SnapshotSpecRegistry registry, Map<String, String> targetSettings) {
+        List<String> problems = new ArrayList<>();
+        for (SnapshotTableSpec spec : registry.all()) {
+            if (spec.needsHistory() && spec.enabledIn(p -> "true".equalsIgnoreCase(targetSettings.get(p)))) {
+                problems.add(String.format("The target turns on %s (%s), which no snapshot carries. Each row builds"
+                        + " on the earlier ones, so a restored store would write wrong values from the snapshot point"
+                        + " on. Turn it off on the target, or sync from genesis.", spec.targetTable(),
+                        spec.enabledByText()));
+            }
         }
         return problems;
     }

@@ -256,4 +256,10 @@ class SnapshotSpecRegistryTest {
         assertThat(ptr.neededAt(6)).isTrue();   // Babbage: the Conway transition still reads it
         assertThat(ptr.neededAt(7)).isFalse();  // Conway
     }
+
+    @Test
+    void onlyAddressBalanceNeedsItsHistory() {
+        assertThat(SnapshotSpecRegistry.builtIn().all().stream().filter(SnapshotTableSpec::needsHistory)
+                .map(SnapshotTableSpec::id)).containsExactly("address-balance");
+    }
 }

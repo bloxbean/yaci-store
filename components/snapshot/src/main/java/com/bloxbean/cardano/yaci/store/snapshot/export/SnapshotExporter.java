@@ -105,7 +105,11 @@ public class SnapshotExporter {
         for (SnapshotTableSpec spec : imported) {
             if (!availableRelations.contains(spec.relation())) {
                 blockers.add("Spec '" + spec.id() + "' requires DuckLake relation '" + spec.relation()
-                        + "' which is not present");
+                        + "' which is not present. The analytics store writes it with the '"
+                        + spec.source().exporterId() + "' exporter: if yaci.store.analytics.enabled-tables lists"
+                        + " tables, add " + spec.source().exporterId() + " to it, check that yaci.store.analytics"
+                        + ".exporter." + spec.source().exporterId() + ".enabled is not false, and let the analytics"
+                        + " store export every past partition");
             }
         }
 

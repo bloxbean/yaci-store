@@ -58,7 +58,13 @@ public record SnapshotTableSpec(
          * For {@link RestoreMode#NOT_NEEDED}: the era value (Conway is 7) from which a restored store no longer needs
          * the table. Null otherwise.
          */
-        Integer notNeededFromEra
+        Integer notNeededFromEra,
+        /**
+         * For an optional table that is not restored: each row builds on the table's earlier rows, as an
+         * address's balance builds on its previous one. A store restored with it turned on would start from
+         * nothing and write wrong values, so an import refuses a target that turns it on.
+         */
+        boolean needsHistory
 ) {
 
     public SnapshotTableSpec(String id, int specVersion, String module, TableKind kind, RestoreMode restore,
@@ -75,6 +81,15 @@ public record SnapshotTableSpec(
                              String origin, List<String> enabledBy, List<String> mustMatch) {
         this(id, specVersion, module, kind, restore, reason, source, consistency, importSpec, validation, lossy,
                 lossyNote, digest, origin, enabledBy, mustMatch, null);
+    }
+
+    public SnapshotTableSpec(String id, int specVersion, String module, TableKind kind, RestoreMode restore,
+                             String reason, Source source, Consistency consistency, Import importSpec,
+                             Validation validation, Map<String, String> lossy, String lossyNote, String digest,
+                             String origin, List<String> enabledBy, List<String> mustMatch,
+                             Integer notNeededFromEra) {
+        this(id, specVersion, module, kind, restore, reason, source, consistency, importSpec, validation, lossy,
+                lossyNote, digest, origin, enabledBy, mustMatch, notNeededFromEra, false);
     }
 
     public SnapshotTableSpec {
