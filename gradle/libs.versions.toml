@@ -13,7 +13,7 @@ rocks-types="com.bloxbean:rocks-types:0.0.1-preview6"
 cbor = "co.nstant.in:cbor:0.9"
 datasource-proxy = "net.ttddyy:datasource-proxy:1.11.1"
 #Keep at the jOOQ version of the Spring Boot BOM (jooq.version)
-jooq-jpa-extensions = "org.jooq:jooq-jpa-extensions:3.21.7"
+jooq-jpa-extensions = "org.jooq:jooq-jpa-extensions:3.21.9"
 hibernate-types = "io.hypersistence:hypersistence-utils-hibernate-71:3.16.0"
 codehaus-janino = "org.codehaus.janino:janino:3.1.11"
 guava = "com.google.guava:guava:33.0.0-jre"
