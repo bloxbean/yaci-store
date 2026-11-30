@@ -67,6 +67,9 @@ jobs:
           arch=$(tr '[:upper:]' '[:lower:]' <<< "$RUNNER_ARCH")
           case "$RUNNER_OS" in
             Linux)
+              # Pin the builder heap: sized from free memory at start, it sometimes lands at ~7.5GB on these
+              # runners and the image build fails (read by applications/all/build.gradle).
+              echo "NATIVE_BUILDER_MAX_HEAP=11g" >> "$GITHUB_ENV"
               if [[ "$MUSL" == true ]]; then
                 cp "$props/native-image.properties.musl" "$props/native-image.properties"
                 platform="linux-musl-$arch"
