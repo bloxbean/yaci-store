@@ -13,7 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,6 +25,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -153,6 +155,8 @@ public class BFQueryTimeoutJpaTest {
     private MockMvc mvc(Duration budget) {
         return MockMvcBuilders.standaloneSetup(new BfController(repository))
                 .addInterceptors(new BFQueryTimeoutInterceptor(budget))
+                //The applications write JSON with Jackson 2 (Jackson2WebMvc); Spring Framework 7 defaults to Jackson 3
+                .setMessageConverters(new StringHttpMessageConverter(), new MappingJackson2HttpMessageConverter())
                 .setControllerAdvice(new BFTimeoutResponseAdvice(), new BFDataAccessExceptionHandler(),
                         new BFGlobalExceptionHandler())
                 .build();

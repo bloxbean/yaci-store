@@ -1,21 +1,15 @@
 package com.bloxbean.cardano.yaci.store.app.utxo;
 
+import com.bloxbean.cardano.yaci.store.common.config.Jackson2WebMvcConfigurer;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
 @EnableWebMvc
-public class WebConfig implements WebMvcConfigurer {
+public class WebConfig extends Jackson2WebMvcConfigurer {
 
-    @Override
-    public void addCorsMappings(CorsRegistry registry) {
-
-        registry.addMapping("/api/**")
-                .allowedOriginPatterns("*")
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "PATCH")
-                .allowCredentials(true).maxAge(3600);
+    public WebConfig(ApplicationContext applicationContext) {
+        super(applicationContext);
     }
-
 }

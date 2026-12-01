@@ -1,7 +1,6 @@
 package com.bloxbean.cardano.yaci.store.admin.api;
 
 import com.bloxbean.cardano.yaci.store.account.service.AddressBalanceSnapshotService;
-import com.bloxbean.cardano.yaci.store.account.service.BalanceSnapshotService;
 import com.bloxbean.cardano.yaci.store.core.annotation.ReadOnly;
 import com.bloxbean.cardano.yaci.store.core.service.StartService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,14 +23,11 @@ import java.util.concurrent.TimeUnit;
 @Tag(name = "Admin API", description = "Admin API for managing the store")
 public class AdminController {
     private final StartService startService;
-    private final BalanceSnapshotService balanceSnapshotService;
     private final AddressBalanceSnapshotService addressBalanceSnapshotService;
 
     public AdminController(@Autowired(required = true) StartService startService,
-                           @Autowired(required = false) BalanceSnapshotService balanceSnapshotService,
                            @Autowired(required = false) AddressBalanceSnapshotService addressBalanceSnapshotService) {
         this.startService = startService;
-        this.balanceSnapshotService = balanceSnapshotService;
         this.addressBalanceSnapshotService = addressBalanceSnapshotService;
     }
 
@@ -51,25 +47,6 @@ public class AdminController {
             return "Address balance snapshot service is not enabled. Skipped";
         else
             return addressBalanceSnapshotService.scheduleBalanceCalculationForAddresses(stakeAddresses, true)? "Stake Address balance calculation scheduled" : "Skipped";
-    }
-
-    @PostMapping("/admin/balance-snapshot")
-    @Operation(description = "Take Balance snapshot")
-    public String takeBalanceSnapshot() {
-        if (balanceSnapshotService == null)
-            return "Balance snapshot service is not enabled. Skipped";
-        else
-            return balanceSnapshotService.scheduleBalanceSnapshot()? "Balance snapshot scheduled" : "Skipped";
-
-    }
-
-    @PostMapping("/admin/balance-snapshot/block/{block}/slot/{slot}/hash/{blockHash}")
-    @Operation(description = "Take Balance snapshot")
-    public String takeBalanceSnapshotAtBlock(@PathVariable long block, @PathVariable long slot, @PathVariable String blockHash) {
-        if (balanceSnapshotService  == null) {
-            return "Balance snapshot service is not enabled. Skipped";
-        } else
-            return balanceSnapshotService.scheduleBalanceSnapshot(block, slot, blockHash)? "Balance snapshot scheduled" : "Skipped";
     }
 
     @PostMapping("/admin/restart-sync")

@@ -1,14 +1,11 @@
 package com.bloxbean.cardano.yaci.store.admin.cli.common;
 
-import org.springframework.boot.ExitCodeGenerator;
 import org.springframework.boot.SpringBootExceptionReporter;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * Spring Shell ends a non-interactive run with a non-zero exit code by throwing an exception that
- * carries it. The command has already printed its failure, so report that exception as handled and
- * keep Spring Boot from logging it as "Application run failed" with a stack trace. Every other
- * startup failure is still logged.
+ * Spring Shell wraps command exceptions. Snapshot commands have already reported
+ * CommandFailedException, and Spring Boot finds its exit code in the cause chain.
  */
 public class ExitCodeExceptionReporter implements SpringBootExceptionReporter {
 
@@ -17,7 +14,11 @@ public class ExitCodeExceptionReporter implements SpringBootExceptionReporter {
 
     @Override
     public boolean reportException(Throwable failure) {
-        return failure instanceof ExitCodeGenerator
-                && failure.getClass().getName().startsWith("org.springframework.shell.");
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof CommandFailedException) {
+                return true;
+            }
+        }
+        return false;
     }
 }

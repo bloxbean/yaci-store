@@ -1,11 +1,11 @@
 plugins {
     id 'maven-publish'
     id 'signing'
-    id 'org.flywaydb.flyway' version '10.17.3'
-    id 'nu.studer.jooq' version '8.2.3'
+    id 'org.flywaydb.flyway' version '12.4.0'
+    id 'nu.studer.jooq' version '10.2.1'
     id 'io.spring.dependency-management' version "${springDependencyManagementVersion}"
 
-    id 'org.ajoberstar.grgit' version '5.2.0'
+    id 'org.ajoberstar.grgit' version '5.3.3'
     // The root publishes nothing itself: it only aggregates the subprojects' publications into one Central
     // Portal deployment. Published subprojects apply com.gradleup.nmcp below.
     id 'com.gradleup.nmcp' version '1.6.2' apply false
@@ -77,10 +77,9 @@ subprojects {
         }
     }
 
-    if (project.name == "all") {
-        archivesBaseName = 'yaci-store';
-    } else
-        archivesBaseName = 'yaci-store-' + project.name
+    base {
+        archivesName = project.name == "all" ? 'yaci-store' : 'yaci-store-' + project.name
+    }
 
     def commit_id=getCheckedOutGitCommitHash()
     if (project.version.endsWith("-SNAPSHOT")) {
@@ -88,6 +87,9 @@ subprojects {
     }
 
     plugins.withId('com.gorylenko.gradle-git-properties') {
+        //gradle-git-properties 4 adds its output to the main resources, which sourceJar packages
+        tasks.named('sourceJar') { dependsOn 'generateGitProperties' }
+
         gitProperties {
             failOnNoGitDirectory = false
             // In git worktrees, .git is a file pointing to the real git dir.
@@ -99,6 +101,12 @@ subprojects {
                 dotGitDirectory = mainGitDir
             }
         }
+    }
+
+    //spring-boot-starter-test-classic brings spring-boot-security-test, whose MockMvc auto-configuration needs
+    //spring-boot-security; Yaci Store does not use Spring Security
+    configurations.matching { it.name.startsWith('test') }.configureEach {
+        exclude group: 'org.springframework.boot', module: 'spring-boot-security-test'
     }
 
     dependencyManagement {
@@ -113,13 +121,17 @@ subprojects {
         implementation(libs.mapstruct)
         annotationProcessor 'org.projectlombok:lombok'
         annotationProcessor(libs.mapstruct.processor)
-        testImplementation 'org.springframework.boot:spring-boot-starter-test'
+        //Yaci Store, Yaci and CCL use Jackson 2; Spring Boot 4 defaults to Jackson 3
+        implementation 'org.springframework.boot:spring-boot-jackson2'
+        testImplementation 'org.springframework.boot:spring-boot-starter-test-classic'
         testImplementation 'io.projectreactor:reactor-test'
+        //Gradle 9 no longer provides the JUnit Platform launcher
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     }
 
     compileJava {
-        sourceCompatibility = '21'
-        targetCompatibility = '21'
+        sourceCompatibility = '25'
+        targetCompatibility = '25'
 
         options.compilerArgs += ["-Aproject=${project.group}/${project.name}", "-parameters"]
     }
@@ -156,6 +168,18 @@ subprojects {
 
     test {
         useJUnitPlatform()
+        //Gradle 9 fails a test task that finds no tests; several modules only have test helpers
+        failOnNoDiscoveredTests = false
+    }
+
+    // JDK 24+ warns when code in the unnamed module calls restricted methods (JLine's FFM terminal,
+    // DuckDB / RocksDB JNI loading). The JVM reads this attribute from the main jar on `java -jar`.
+    plugins.withId('org.springframework.boot') {
+        tasks.named('bootJar') {
+            manifest {
+                attributes 'Enable-Native-Access': 'ALL-UNNAMED'
+            }
+        }
     }
 }
 
@@ -288,7 +312,8 @@ task distZip(type: Zip) {
         into zipDirName + '/' + binDir
         eachFile { file ->
             if (file.name.endsWith(".sh")) {
-                file.mode = 0b111101101  // 755 in octal
+                //Gradle 9 removed FileCopyDetails.setMode()
+                file.permissions { unix('rwxr-xr-x') }
             }
         }
     }
