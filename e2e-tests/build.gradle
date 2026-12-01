@@ -18,7 +18,6 @@ dependencies {
     implementation project(':starters:governance-aggr-spring-boot-starter')
 
     implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation 'org.springframework.boot:spring-boot-starter-batch'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
     implementation libs.spring.boot.admin.client
@@ -26,7 +25,7 @@ dependencies {
     compileOnly 'org.projectlombok:lombok'
 
     runtimeOnly 'com.mysql:mysql-connector-j:8.3.0'
-    runtimeOnly 'org.postgresql:postgresql:42.7.1'
+    runtimeOnly "org.postgresql:postgresql:${postgresDriverVersion}"
 
     testCompileOnly 'org.projectlombok:lombok'
 

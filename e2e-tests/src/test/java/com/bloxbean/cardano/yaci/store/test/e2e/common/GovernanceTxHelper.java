@@ -56,6 +56,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -194,7 +195,9 @@ public class GovernanceTxHelper extends TransactionHelper {
     public static UpdateCommittee updateCommitteeAction(Map<Credential, Integer> newMembersAndTerms,
                                                         UnitInterval quorumThreshold) {
         var updateCommittee = updateCommitteeAction(quorumThreshold);
-        updateCommittee.setNewMembersAndTerms(newMembersAndTerms);
+        Map<Credential, Long> terms = new LinkedHashMap<>();
+        newMembersAndTerms.forEach((credential, term) -> terms.put(credential, term.longValue()));
+        updateCommittee.setNewMembersAndTerms(terms);
         return updateCommittee;
     }
 

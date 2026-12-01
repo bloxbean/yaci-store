@@ -17,6 +17,7 @@ import com.bloxbean.cardano.yaci.store.common.domain.Amt;
 import com.bloxbean.cardano.yaci.store.events.EventMetadata;
 import com.bloxbean.cardano.yaci.store.extensions.assetstore.cip68.metrics.Cip68Metrics;
 import com.bloxbean.cardano.yaci.store.extensions.assetstore.cip68.model.Cip68Constants;
+import com.bloxbean.cardano.yaci.store.extensions.assetstore.cip68.model.ParseOutcome;
 import com.bloxbean.cardano.yaci.store.extensions.assetstore.cip68.parser.Cip68DatumParser;
 import com.bloxbean.cardano.yaci.store.extensions.assetstore.cip68.service.Cip68TokenService;
 import com.bloxbean.cardano.yaci.store.extensions.assetstore.cip68.storage.impl.repository.Cip68MetadataRepository;
@@ -112,14 +113,15 @@ class Cip68AttackLoggingTest {
     }
 
     @Test
-    void aDatumNestedTooDeeplyToDecodeIsLoggedWithTheTokenAndAShortenedDatum() {
-        // 20,000 levels of one-element lists: deeper than the decoder's stack allows
+    void aDeeplyNestedListInTheMetadataFieldIsIgnoredWithoutAWarning() {
+        // 20,000 levels of one-element lists: CCL 0.8.0-pre8 decodes it, and CIP-68 needs a map in the first field
         String hex = "d8799f" + "9f".repeat(20_000) + "01" + "ff".repeat(20_000) + "01ff";
 
+        assertThat(new Cip68DatumParser(Cip68Metrics.noop()).parseDetailed(hex, null))
+                .isInstanceOf(ParseOutcome.NotCip68.class);
         processor.processTransaction(event(hex, "01"));
 
-        assertThat(warnings()).singleElement().satisfies(w -> assertThat(w)
-                .contains(POLICY).contains("000643b001").contains("looks like an attack").contains("..."));
+        assertThat(warnings()).isEmpty();
     }
 
     // ---------- helpers ----------

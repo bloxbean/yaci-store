@@ -35,16 +35,6 @@ public class AccountStoreProperties {
     private boolean addressTxAmountIncludeZeroAmount = false;
     @Builder.Default
     private boolean addressTxAmountExcludeTokenZeroAmount = true;
-    private long initialBalanceSnapshotBlock;
-
-    @Builder.Default
-    private int balanceCalcJobBatchSize = 1000;
-
-    @Builder.Default
-    private int balanceCalcJobPartitionSize = 10;
-
-    @Builder.Default
-    private String balanceCalcBatchMode = "tx-amount";
 
     @Builder.Default
     private boolean pruningEnabled = false;

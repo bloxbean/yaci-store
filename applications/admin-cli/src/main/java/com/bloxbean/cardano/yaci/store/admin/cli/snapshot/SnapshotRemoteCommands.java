@@ -10,8 +10,10 @@ import com.bloxbean.cardano.yaci.store.snapshot.remote.SnapshotRepository;
 import com.bloxbean.cardano.yaci.store.snapshot.remote.SnapshotStore;
 import com.bloxbean.cardano.yaci.store.snapshot.spec.SnapshotSpecRegistry;
 import lombok.RequiredArgsConstructor;
-import org.springframework.shell.command.annotation.Command;
-import org.springframework.shell.command.annotation.Option;
+import org.springframework.shell.core.command.annotation.Command;
+import org.springframework.shell.core.command.annotation.CommandGroup;
+import org.springframework.shell.core.command.annotation.Option;
+import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -28,7 +30,8 @@ import static com.bloxbean.cardano.yaci.store.admin.cli.common.ConsoleWriter.wri
  * HTTPS location or a directory (ADR 0005). The location is {@code --remote} or
  * {@code store.snapshot.remote.url}; credentials only ever come from configuration.
  */
-@Command(group = Groups.SNAPSHOT_CMD_GROUP)
+@Component //Spring Shell 4 finds commands on beans; @CommandScan is gone
+@CommandGroup(name = Groups.SNAPSHOT_CMD_GROUP)
 @RequiredArgsConstructor
 public class SnapshotRemoteCommands {
 
@@ -37,14 +40,14 @@ public class SnapshotRemoteCommands {
 
     private final SnapshotCliSupport support;
 
-    @Command(command = "snapshot publish",
+    @Command(name = "snapshot publish",
             description = "Upload an exported snapshot. It is staged (importable by id, not listed) unless --live.")
     public void publish(
-            @Option(longNames = "manifest", required = true, description = "Manifest of the exported snapshot")
+            @Option(longName = "manifest", required = true, description = "Manifest of the exported snapshot")
             String manifest,
-            @Option(longNames = "remote", description = REMOTE_HELP) String remote,
-            @Option(longNames = "threads", defaultValue = "4", description = "Parts uploaded at once") int threads,
-            @Option(longNames = "live", defaultValue = "false",
+            @Option(longName = "remote", description = REMOTE_HELP) String remote,
+            @Option(longName = "threads", defaultValue = "4", description = "Parts uploaded at once") int threads,
+            @Option(longName = "live", defaultValue = "false",
                     description = "Add it to index.json at once, so list and latest see it (default: staged)")
             boolean live) {
         try (SnapshotStore store = support.remoteStore(remote)) {
@@ -72,11 +75,11 @@ public class SnapshotRemoteCommands {
         }
     }
 
-    @Command(command = "snapshot promote", description = "Make a staged snapshot live: add it to its network's index.json.")
+    @Command(name = "snapshot promote", description = "Make a staged snapshot live: add it to its network's index.json.")
     public void promote(
-            @Option(longNames = "snapshot", required = true, description = "Full id of the staged snapshot") String snapshot,
-            @Option(longNames = "remote", description = REMOTE_HELP) String remote,
-            @Option(longNames = "network", description = "Network (default: the configured protocol magic's)")
+            @Option(longName = "snapshot", required = true, description = "Full id of the staged snapshot") String snapshot,
+            @Option(longName = "remote", description = REMOTE_HELP) String remote,
+            @Option(longName = "network", description = "Network (default: the configured protocol magic's)")
             String network) {
         String net = network != null && !network.isBlank() ? network : support.network();
         try (SnapshotStore store = support.remoteStore(remote)) {
@@ -90,12 +93,12 @@ public class SnapshotRemoteCommands {
         }
     }
 
-    @Command(command = "snapshot unlist",
+    @Command(name = "snapshot unlist",
             description = "Take a live snapshot out of index.json. Its files stay, and it can still be imported by id.")
     public void unlist(
-            @Option(longNames = "snapshot", required = true, description = "Full id of the snapshot") String snapshot,
-            @Option(longNames = "remote", description = REMOTE_HELP) String remote,
-            @Option(longNames = "network", description = "Network (default: the configured protocol magic's)")
+            @Option(longName = "snapshot", required = true, description = "Full id of the snapshot") String snapshot,
+            @Option(longName = "remote", description = REMOTE_HELP) String remote,
+            @Option(longName = "network", description = "Network (default: the configured protocol magic's)")
             String network) {
         String net = network != null && !network.isBlank() ? network : support.network();
         try (SnapshotStore store = support.remoteStore(remote)) {
@@ -108,15 +111,15 @@ public class SnapshotRemoteCommands {
         }
     }
 
-    @Command(command = "snapshot list", description = "List the live snapshots published for the configured network.")
+    @Command(name = "snapshot list", description = "List the live snapshots published for the configured network.")
     public void list(
-            @Option(longNames = "remote", description = REMOTE_HELP) String remote,
-            @Option(longNames = "network", description = "Network to list (default: the configured protocol magic's)")
+            @Option(longName = "remote", description = REMOTE_HELP) String remote,
+            @Option(longName = "network", description = "Network to list (default: the configured protocol magic's)")
             String network,
-            @Option(longNames = "all", defaultValue = "false",
+            @Option(longName = "all", defaultValue = "false",
                     description = "Also list staged snapshots, from the store itself (needs an s3:// or local location)")
             boolean all,
-            @Option(longNames = "check", defaultValue = "false",
+            @Option(longName = "check", defaultValue = "false",
                     description = "Fetch each manifest and report whether this release can import it with the configured stores and settings")
             boolean check) {
         String net = network != null && !network.isBlank() ? network : support.network();
@@ -174,17 +177,17 @@ public class SnapshotRemoteCommands {
         writeLn("  Signed      : %s", e.keyId() == null ? "no" : "key " + e.keyId());
     }
 
-    @Command(command = "snapshot download",
+    @Command(name = "snapshot download",
             description = "Download a published snapshot into a directory, for an offline import or a mirror.")
     public void download(
-            @Option(longNames = "snapshot", defaultValue = "latest", description = "Snapshot id (or a unique prefix), or latest")
+            @Option(longName = "snapshot", defaultValue = "latest", description = "Snapshot id (or a unique prefix), or latest")
             String snapshot,
-            @Option(longNames = "output", required = true, description = "Directory to write the snapshot into")
+            @Option(longName = "output", required = true, description = "Directory to write the snapshot into")
             String output,
-            @Option(longNames = "remote", description = REMOTE_HELP) String remote,
-            @Option(longNames = "network", description = "Network (default: the configured protocol magic's)")
+            @Option(longName = "remote", description = REMOTE_HELP) String remote,
+            @Option(longName = "network", description = "Network (default: the configured protocol magic's)")
             String network,
-            @Option(longNames = "threads", defaultValue = "4", description = "Parts downloaded at once") int threads) {
+            @Option(longName = "threads", defaultValue = "4", description = "Parts downloaded at once") int threads) {
         String net = network != null && !network.isBlank() ? network : support.network();
         try (SnapshotStore store = support.remoteStore(remote)) {
             SnapshotRepository repo = new SnapshotRepository(store);
@@ -210,13 +213,13 @@ public class SnapshotRemoteCommands {
         }
     }
 
-    @Command(command = "snapshot index",
+    @Command(name = "snapshot index",
             description = "Rebuild a network's index.json from the live snapshots in the store.")
     public void index(
-            @Option(longNames = "rebuild", defaultValue = "false", description = "Required: regenerate the index")
+            @Option(longName = "rebuild", defaultValue = "false", description = "Required: regenerate the index")
             boolean rebuild,
-            @Option(longNames = "remote", description = REMOTE_HELP) String remote,
-            @Option(longNames = "network", description = "Network (default: the configured protocol magic's)")
+            @Option(longName = "remote", description = REMOTE_HELP) String remote,
+            @Option(longName = "network", description = "Network (default: the configured protocol magic's)")
             String network) {
         if (!rebuild) {
             throw new CommandFailedException("snapshot index: pass --rebuild", null);

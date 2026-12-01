@@ -4,8 +4,10 @@ import com.bloxbean.cardano.yaci.store.admin.cli.Groups;
 import com.bloxbean.cardano.yaci.store.admin.cli.common.CommandFailedException;
 import com.bloxbean.cardano.yaci.store.snapshot.manifest.SnapshotSignature;
 import lombok.RequiredArgsConstructor;
-import org.springframework.shell.command.annotation.Command;
-import org.springframework.shell.command.annotation.Option;
+import org.springframework.shell.core.command.annotation.Command;
+import org.springframework.shell.core.command.annotation.CommandGroup;
+import org.springframework.shell.core.command.annotation.Option;
+import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
 
@@ -14,17 +16,18 @@ import static com.bloxbean.cardano.yaci.store.admin.cli.common.ConsoleWriter.suc
 import static com.bloxbean.cardano.yaci.store.admin.cli.common.ConsoleWriter.writeLn;
 
 /** Ed25519 keys and signatures for snapshots (ADR 0005, D9). */
-@Command(group = Groups.SNAPSHOT_CMD_GROUP)
+@Component //Spring Shell 4 finds commands on beans; @CommandScan is gone
+@CommandGroup(name = Groups.SNAPSHOT_CMD_GROUP)
 @RequiredArgsConstructor
 public class SnapshotSigningCommands {
 
     private final SnapshotCliSupport support;
 
-    @Command(command = "snapshot keygen", description = "Create an Ed25519 key pair for signing snapshots.")
+    @Command(name = "snapshot keygen", description = "Create an Ed25519 key pair for signing snapshots.")
     public void keygen(
-            @Option(longNames = "output", required = true, description = "Directory to write the key pair into")
+            @Option(longName = "output", required = true, description = "Directory to write the key pair into")
             String output,
-            @Option(longNames = "name", defaultValue = "snapshot-signing", description = "File name, without extension")
+            @Option(longName = "name", defaultValue = "snapshot-signing", description = "File name, without extension")
             String name) {
         try {
             var keys = SnapshotSignature.generate(Path.of(output).toAbsolutePath().normalize(), name);
@@ -36,11 +39,11 @@ public class SnapshotSigningCommands {
         }
     }
 
-    @Command(command = "snapshot sign", description = "Sign an exported snapshot's SHA256SUMS.")
+    @Command(name = "snapshot sign", description = "Sign an exported snapshot's SHA256SUMS.")
     public void sign(
-            @Option(longNames = "manifest", required = true, description = "Manifest of the exported snapshot")
+            @Option(longName = "manifest", required = true, description = "Manifest of the exported snapshot")
             String manifest,
-            @Option(longNames = "signing-key",
+            @Option(longName = "signing-key",
                     description = "Ed25519 private key (PKCS#8 PEM) (default: store.snapshot.signing-key)")
             String signingKey) {
         try {

@@ -32,7 +32,7 @@ dependencies {
 
     testImplementation 'org.springframework.boot:spring-boot-starter-web'
 
-    testRuntimeOnly 'org.postgresql:postgresql:42.7.1'
+    testRuntimeOnly "org.postgresql:postgresql:${postgresDriverVersion}"
 }
 
 publishing {

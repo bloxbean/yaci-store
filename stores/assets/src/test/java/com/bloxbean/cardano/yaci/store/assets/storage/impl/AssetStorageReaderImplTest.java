@@ -7,7 +7,7 @@ import com.bloxbean.cardano.yaci.store.assets.storage.impl.repository.TxAssetRep
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 
 import java.math.BigInteger;
 import java.util.ArrayList;

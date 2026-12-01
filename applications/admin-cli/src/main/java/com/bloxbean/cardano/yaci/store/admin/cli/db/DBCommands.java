@@ -16,8 +16,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.util.Pair;
-import org.springframework.shell.command.annotation.Command;
-import org.springframework.shell.command.annotation.Option;
+import org.springframework.shell.core.command.annotation.Command;
+import org.springframework.shell.core.command.annotation.CommandGroup;
+import org.springframework.shell.core.command.annotation.Option;
+import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,7 +29,8 @@ import java.util.stream.Collectors;
 
 import static com.bloxbean.cardano.yaci.store.admin.cli.common.ConsoleWriter.*;
 
-@Command(group = Groups.DB_CMD_GROUP)
+@Component //Spring Shell 4 finds commands on beans; @CommandScan is gone
+@CommandGroup(name = Groups.DB_CMD_GROUP)
 @RequiredArgsConstructor
 @Slf4j
 public class DBCommands {
@@ -74,8 +77,8 @@ public class DBCommands {
             + " (largest tables first). Each build uses up to maintenance_work_mem.";
 
     @Command(description = "Apply the default indexes required for read operations.")
-    public void applyIndexes(@Option(longNames = "skip-extra-indexes", defaultValue = "false", description = "Skip additional optional indexes.") boolean skipExtraIndexes,
-                             @Option(longNames = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
+    public void applyIndexes(@Option(longName = "skip-extra-indexes", defaultValue = "false", description = "Skip additional optional indexes.") boolean skipExtraIndexes,
+                             @Option(longName = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
         if (parallel > 1 && !skipExtraIndexes) {
             // One queue for both files, so the connections stay busy across them.
             writeLn(info("Start to apply index and extra index on %d connections ...", parallel));
@@ -92,32 +95,30 @@ public class DBCommands {
     }
 
     @Command(description = "Apply only additional optional read indexes")
-    public void applyExtraIndexes(@Option(longNames = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
+    public void applyExtraIndexes(@Option(longName = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
         writeLn(info("Start to apply extra index ..."));
         applyIndexesFromFiles(parallel, EXTRA_INDEX_FILE);
     }
 
     @Command(description = "Apply one or more optional index definitions")
     public void applyOptionalIndexes(
-            @Option(longNames = "indexes", label = "indexes",
-                    description = "Comma-separated optional index names (e.g., 'blockfrost-index,asset-ext-index')")
+            @Option(longName = "indexes", description = "Comma-separated optional index names (e.g., 'blockfrost-index,asset-ext-index')")
             String indexes,
-            @Option(longNames = "index-files", label = "index-files",
-                    description = "Comma-separated index definition file paths (e.g., 'file:///path/to/index.yml')")
+            @Option(longName = "index-files", description = "Comma-separated index definition file paths (e.g., 'file:///path/to/index.yml')")
             String indexFiles,
-            @Option(longNames = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
+            @Option(longName = "parallel", defaultValue = "4", description = PARALLEL_HELP) int parallel) {
         writeLn(info("Start to apply optional indexes ..."));
         applyIndexesFromFiles(parallel, getIndexFiles(indexes, indexFiles));
     }
 
     @Command(description = "Rollback data to a previous epoch")
-    public void rollbackData(@Option(longNames = "epoch", required = true, description = "Epoch to rollback to") int epoch,
-                         @Option(longNames = "event-publisher-id", defaultValue = "1", description = "Event Publisher ID") long eventPublisherId,
-                         @Option(longNames = "rollback-files", description = "Comma-separated list of rollback YAML files to override default configuration") String rollbackFiles,
-                         @Option(longNames = "block", description = "Block number for rollback point (required when block table is not available)") Long block,
-                         @Option(longNames = "block-hash", description = "Block hash for rollback point (required when block table is not available)") String blockHash,
-                         @Option(longNames = "slot", description = "Slot number for rollback point (required when block table is not available)") Long slot,
-                         @Option(longNames = "era", description = "Era for rollback point (required when block table is not available)") Integer era) {
+    public void rollbackData(@Option(longName = "epoch", required = true, description = "Epoch to rollback to") int epoch,
+                         @Option(longName = "event-publisher-id", defaultValue = "1", description = "Event Publisher ID") long eventPublisherId,
+                         @Option(longName = "rollback-files", description = "Comma-separated list of rollback YAML files to override default configuration") String rollbackFiles,
+                         @Option(longName = "block", description = "Block number for rollback point (required when block table is not available)") Long block,
+                         @Option(longName = "block-hash", description = "Block hash for rollback point (required when block table is not available)") String blockHash,
+                         @Option(longName = "slot", description = "Slot number for rollback point (required when block table is not available)") Long slot,
+                         @Option(longName = "era", description = "Era for rollback point (required when block table is not available)") Integer era) {
         writeLn(info("Start to rollback data ..."));
         validatePruningConfiguration();
 
@@ -141,7 +142,7 @@ public class DBCommands {
     }
 
     @Command(description = "Rollback ledger state data to a previous epoch")
-    public void rollbackLedgerStateData(@Option(longNames = "epoch", required = true, description = "Epoch to rollback to") int epoch) {
+    public void rollbackLedgerStateData(@Option(longName = "epoch", required = true, description = "Epoch to rollback to") int epoch) {
 
         writeLn(info("Start to rollback data ..."));
         if (isRollbackEpochValid(epoch)) {
@@ -174,8 +175,8 @@ public class DBCommands {
 
     @Command(description = "Build address_utxo_unspent for a store synced before store.utxo.unspent-table-enabled was turned on. Stop the store first.")
     public void backfillUnspentUtxos(
-            @Option(longNames = "from-output-index", defaultValue = "0", description = "0 rebuilds the table from scratch; to resume an interrupted run, pass the output_index it last reported") int fromOutputIndex,
-            @Option(longNames = "event-publisher-id", defaultValue = "1", description = "Event Publisher ID of the store whose cursor the table is built at") long eventPublisherId) {
+            @Option(longName = "from-output-index", defaultValue = "0", description = "0 rebuilds the table from scratch; to resume an interrupted run, pass the output_index it last reported") int fromOutputIndex,
+            @Option(longName = "event-publisher-id", defaultValue = "1", description = "Event Publisher ID of the store whose cursor the table is built at") long eventPublisherId) {
         if (!databaseUtils.tableExists("address_utxo_unspent") || !databaseUtils.tableExists("store_state")
                 || !databaseUtils.tableExists("cursor_")) {
             writeLn(error("Table address_utxo_unspent, store_state or cursor_ not found. Start the store once with this version so its migrations run."));
