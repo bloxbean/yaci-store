@@ -9,13 +9,22 @@ import org.springframework.boot.ExitCodeGenerator;
 public class CommandFailedException extends RuntimeException implements ExitCodeGenerator {
 
     public static final int EXIT_CODE = 1;
+    /** Invalid command line (unknown or missing option), as Spring Shell 3 returned. */
+    public static final int USAGE_EXIT_CODE = 2;
+
+    private final int exitCode;
 
     public CommandFailedException(String message, Throwable cause) {
+        this(message, cause, EXIT_CODE);
+    }
+
+    public CommandFailedException(String message, Throwable cause, int exitCode) {
         super(message, cause);
+        this.exitCode = exitCode;
     }
 
     @Override
     public int getExitCode() {
-        return EXIT_CODE;
+        return exitCode;
     }
 }
