@@ -4,6 +4,7 @@ import com.bloxbean.cardano.yaci.store.account.AccountStoreProperties;
 import com.bloxbean.cardano.yaci.store.blockfrost.address.storage.BFAddressStorageReader;
 import com.bloxbean.cardano.yaci.store.blockfrost.address.storage.impl.model.BFAddressTotal;
 import com.bloxbean.cardano.yaci.store.common.config.StoreProperties;
+import com.bloxbean.cardano.yaci.store.common.domain.Utxo;
 import com.bloxbean.cardano.yaci.store.common.model.Order;
 import com.bloxbean.cardano.yaci.store.utxo.storage.UtxoStorageReader;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -43,7 +45,7 @@ class BFAddressServiceTest {
     void setUp() {
         reader = mock(BFAddressStorageReader.class);
         storeProperties = new StoreProperties();
-        service = new BFAddressService(mock(UtxoStorageReader.class), reader, mock(AccountStoreProperties.class), storeProperties);
+        service = new BFAddressService(mock(UtxoStorageReader.class), reader, mock(AccountStoreProperties.class), storeProperties, false);
     }
 
     @Test
@@ -104,6 +106,57 @@ class BFAddressServiceTest {
         when(reader.addressExists(BYRON_ADDRESS)).thenReturn(true);
 
         assertThat(service.getAddressInfo(BYRON_ADDRESS).getAddress()).isEqualTo(BYRON_ADDRESS);
+    }
+
+    @Test
+    void currentBalanceFlagWithoutAggregation_sumsUnspentUtxos() {
+        AccountStoreProperties props = new AccountStoreProperties();
+        props.setCurrentBalanceEnabled(true);
+        service = new BFAddressService(mock(UtxoStorageReader.class), reader, props, storeProperties, false);
+        when(reader.addressExists(ADDRESS)).thenReturn(true);
+        when(reader.findUnspentAddressBalanceByUnit(ADDRESS)).thenReturn(Map.of("lovelace", BigInteger.valueOf(5_000_000)));
+
+        var dto = service.getAddressInfo(ADDRESS);
+
+        assertThat(dto.getAmount()).extracting(Utxo.Amount::getQuantity).containsExactly(BigInteger.valueOf(5_000_000));
+        verify(reader, never()).findCurrentAddressBalanceByUnit(any());
+    }
+
+    @Test
+    void currentBalanceMaintained_readsCurrentBalanceTable() {
+        service = new BFAddressService(mock(UtxoStorageReader.class), reader, currentBalanceProps(), storeProperties, true);
+        when(reader.addressExists(ADDRESS)).thenReturn(true);
+        when(reader.findCurrentAddressBalanceByUnit(ADDRESS)).thenReturn(Map.of("lovelace", BigInteger.TEN));
+
+        assertThat(service.getAddressInfo(ADDRESS).getAmount()).extracting(Utxo.Amount::getQuantity)
+                .containsExactly(BigInteger.TEN);
+        verify(reader, never()).findUnspentAddressBalanceByUnit(any());
+    }
+
+    @Test
+    void currentBalanceMaintained_needsEveryWriterCondition() {
+        assertThat(BFAddressService.isCurrentBalanceMaintained(currentBalanceProps(), true)).isTrue();
+        assertThat(BFAddressService.isCurrentBalanceMaintained(currentBalanceProps(), false)).isFalse();
+
+        List<Consumer<AccountStoreProperties>> switchOffs = List.of(
+                p -> p.setBalanceAggregationEnabled(false),
+                p -> p.setAddressBalanceEnabled(false),
+                p -> p.setCurrentBalanceEnabled(false),
+                p -> p.setContentAwareRollback(false));
+        for (Consumer<AccountStoreProperties> switchOff : switchOffs) {
+            AccountStoreProperties props = currentBalanceProps();
+            switchOff.accept(props);
+            assertThat(BFAddressService.isCurrentBalanceMaintained(props, true)).isFalse();
+        }
+    }
+
+    private static AccountStoreProperties currentBalanceProps() {
+        AccountStoreProperties props = new AccountStoreProperties();
+        props.setBalanceAggregationEnabled(true);
+        props.setAddressBalanceEnabled(true);
+        props.setCurrentBalanceEnabled(true);
+        props.setContentAwareRollback(true);
+        return props;
     }
 
     private void assertStatus(Runnable call, HttpStatus status) {

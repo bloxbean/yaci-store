@@ -16,6 +16,7 @@ import com.bloxbean.cardano.yaci.store.common.domain.GovActionStatus;
 import com.bloxbean.cardano.yaci.store.common.model.Order;
 import com.bloxbean.cardano.yaci.store.governance.domain.DRepRegistration;
 import com.bloxbean.cardano.yaci.store.governance.domain.VotingProcedure;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -84,53 +85,37 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
     }
 
     private int fetchCurrentEpoch() {
-        try {
-            Integer epoch = dsl.select(EPOCH_PARAM.EPOCH)
-                    .from(EPOCH_PARAM)
-                    .orderBy(EPOCH_PARAM.EPOCH.desc())
-                    .limit(1)
-                    .fetchOne(EPOCH_PARAM.EPOCH);
-            return epoch != null ? epoch : 0;
-        } catch (Exception e) {
-            log.debug("Could not fetch current epoch: {}", e.getMessage());
-            return 0;
-        }
+        Integer epoch = dsl.select(EPOCH_PARAM.EPOCH)
+                .from(EPOCH_PARAM)
+                .orderBy(EPOCH_PARAM.EPOCH.desc())
+                .limit(1)
+                .fetchOne(EPOCH_PARAM.EPOCH);
+        return epoch != null ? epoch : 0;
     }
 
     private int fetchDRepActivity() {
-        try {
-            var record = dsl.select(EPOCH_PARAM.PARAMS)
-                    .from(EPOCH_PARAM)
-                    .orderBy(EPOCH_PARAM.EPOCH.desc())
-                    .limit(1)
-                    .fetchOne();
-            if (record == null) return 0;
-            JSON paramsJson = record.get(EPOCH_PARAM.PARAMS);
-            if (paramsJson == null) return 0;
-            JsonNode params = objectMapper.readTree(paramsJson.data());
-            JsonNode drepActivity = params.get("drep_activity");
-            return drepActivity != null ? drepActivity.asInt(0) : 0;
-        } catch (Exception e) {
-            log.debug("Could not fetch drep_activity from epoch_param: {}", e.getMessage());
-            return 0;
-        }
+        return fetchLatestEpochParamInt("drep_activity");
     }
 
     private int fetchGovActionLifetime() {
+        return fetchLatestEpochParamInt("gov_action_lifetime");
+    }
+
+    /**
+     * Integer protocol parameter of the latest epoch_param row, or 0 when the row or the parameter is missing.
+     */
+    private int fetchLatestEpochParamInt(String name) {
+        JSON paramsJson = dsl.select(EPOCH_PARAM.PARAMS)
+                .from(EPOCH_PARAM)
+                .orderBy(EPOCH_PARAM.EPOCH.desc())
+                .limit(1)
+                .fetchOne(EPOCH_PARAM.PARAMS);
+        if (paramsJson == null) return 0;
         try {
-            var record = dsl.select(EPOCH_PARAM.PARAMS)
-                    .from(EPOCH_PARAM)
-                    .orderBy(EPOCH_PARAM.EPOCH.desc())
-                    .limit(1)
-                    .fetchOne();
-            if (record == null) return 0;
-            JSON paramsJson = record.get(EPOCH_PARAM.PARAMS);
-            if (paramsJson == null) return 0;
-            JsonNode params = objectMapper.readTree(paramsJson.data());
-            JsonNode govActionLifetime = params.get("gov_action_lifetime");
-            return govActionLifetime != null ? govActionLifetime.asInt(0) : 0;
-        } catch (Exception e) {
-            log.debug("Could not fetch gov_action_lifetime from epoch_param: {}", e.getMessage());
+            JsonNode value = objectMapper.readTree(paramsJson.data()).get(name);
+            return value != null ? value.asInt(0) : 0;
+        } catch (JsonProcessingException e) {
+            log.warn("Could not parse {} from epoch_param: {}", name, e.getMessage());
             return 0;
         }
     }
@@ -147,56 +132,47 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
             return result;
         }
 
-        try {
-            var statusEpoch = DSL.min(GOV_ACTION_PROPOSAL_STATUS.EPOCH).as("status_epoch");
-            var keyRows = proposalKeys.stream()
-                    .map(key -> DSL.row(key.txHash(), key.index()))
-                    .toList();
+        var statusEpoch = DSL.min(GOV_ACTION_PROPOSAL_STATUS.EPOCH).as("status_epoch");
+        var keyRows = proposalKeys.stream()
+                .map(key -> DSL.row(key.txHash(), key.index()))
+                .toList();
 
-            dsl.select(
-                            GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_TX_HASH,
-                            GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_INDEX,
-                            GOV_ACTION_PROPOSAL_STATUS.STATUS,
-                            statusEpoch
-                    )
-                    .from(GOV_ACTION_PROPOSAL_STATUS)
-                    .where(DSL.row(
-                                    GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_TX_HASH,
-                                    GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_INDEX
-                            ).in(keyRows))
-                    .and(GOV_ACTION_PROPOSAL_STATUS.STATUS.in(
-                            GovActionStatus.RATIFIED.name(),
-                            GovActionStatus.EXPIRED.name()
-                    ))
-                    .groupBy(
-                            GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_TX_HASH,
-                            GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_INDEX,
-                            GOV_ACTION_PROPOSAL_STATUS.STATUS
-                    )
-                    .fetch()
-                    .forEach(r -> {
-                        ProposalKey key = new ProposalKey(
-                                r.get(GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_TX_HASH),
-                                r.get(GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_INDEX)
-                        );
-                        GovActionStatus status = GovActionStatus.valueOf(r.get(GOV_ACTION_PROPOSAL_STATUS.STATUS));
-                        result.computeIfAbsent(key, ignored -> new EnumMap<>(GovActionStatus.class))
-                                .put(status, r.get(statusEpoch));
-                    });
-        } catch (Exception e) {
-            log.warn("Could not fetch proposal status epochs: {}", e.getMessage());
-        }
+        dsl.select(
+                        GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_TX_HASH,
+                        GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_INDEX,
+                        GOV_ACTION_PROPOSAL_STATUS.STATUS,
+                        statusEpoch
+                )
+                .from(GOV_ACTION_PROPOSAL_STATUS)
+                .where(DSL.row(
+                                GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_TX_HASH,
+                                GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_INDEX
+                        ).in(keyRows))
+                .and(GOV_ACTION_PROPOSAL_STATUS.STATUS.in(
+                        GovActionStatus.RATIFIED.name(),
+                        GovActionStatus.EXPIRED.name()
+                ))
+                .groupBy(
+                        GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_TX_HASH,
+                        GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_INDEX,
+                        GOV_ACTION_PROPOSAL_STATUS.STATUS
+                )
+                .fetch()
+                .forEach(r -> {
+                    ProposalKey key = new ProposalKey(
+                            r.get(GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_TX_HASH),
+                            r.get(GOV_ACTION_PROPOSAL_STATUS.GOV_ACTION_INDEX)
+                    );
+                    GovActionStatus status = GovActionStatus.valueOf(r.get(GOV_ACTION_PROPOSAL_STATUS.STATUS));
+                    result.computeIfAbsent(key, ignored -> new EnumMap<>(GovActionStatus.class))
+                            .put(status, r.get(statusEpoch));
+                });
         return result;
     }
 
     /** Get current epoch from the block table. */
     private Integer getCurrentEpochFromBlock() {
-        try {
-            return buildCurrentEpochQuery().fetchOne(0, Integer.class);
-        } catch (Exception e) {
-            log.warn("Could not get current epoch: {}", e.getMessage());
-            return null;
-        }
+        return buildCurrentEpochQuery().fetchOne(0, Integer.class);
     }
 
     org.jooq.Select<org.jooq.Record1<Integer>> buildCurrentEpochQuery() {

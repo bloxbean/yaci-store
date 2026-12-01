@@ -10,6 +10,7 @@ import com.bloxbean.cardano.yaci.store.blockfrost.transaction.storage.impl.model
 import com.bloxbean.cardano.yaci.store.common.domain.UtxoKey;
 import com.bloxbean.cardano.yaci.store.transaction.domain.Txn;
 import com.bloxbean.cardano.yaci.store.transaction.storage.TransactionStorageReader;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -301,20 +302,20 @@ public class BFTransactionStorageReaderImpl implements BFTransactionStorageReade
 
     @Override
     public Optional<TxRedeemerPricesRaw> findRedeemerPrices(String txHash) {
+        Integer epoch = dsl.select(TRANSACTION.EPOCH)
+                .from(TRANSACTION)
+                .where(TRANSACTION.TX_HASH.eq(txHash))
+                .fetchOne(TRANSACTION.EPOCH);
+        if (epoch == null) return Optional.empty();
+
+        String paramsJson = dsl.select(EPOCH_PARAM.PARAMS)
+                .from(EPOCH_PARAM)
+                .where(EPOCH_PARAM.EPOCH.eq(epoch))
+                .fetchOne(r -> r.get(EPOCH_PARAM.PARAMS) != null
+                        ? r.get(EPOCH_PARAM.PARAMS).toString() : null);
+        if (paramsJson == null) return Optional.empty();
+
         try {
-            Integer epoch = dsl.select(TRANSACTION.EPOCH)
-                    .from(TRANSACTION)
-                    .where(TRANSACTION.TX_HASH.eq(txHash))
-                    .fetchOne(TRANSACTION.EPOCH);
-            if (epoch == null) return Optional.empty();
-
-            String paramsJson = dsl.select(EPOCH_PARAM.PARAMS)
-                    .from(EPOCH_PARAM)
-                    .where(EPOCH_PARAM.EPOCH.eq(epoch))
-                    .fetchOne(r -> r.get(EPOCH_PARAM.PARAMS) != null
-                            ? r.get(EPOCH_PARAM.PARAMS).toString() : null);
-            if (paramsJson == null) return Optional.empty();
-
             JsonNode params = objectMapper.readTree(paramsJson);
             BigDecimal priceMem = null;
             BigDecimal priceStep = null;
@@ -333,8 +334,8 @@ public class BFTransactionStorageReaderImpl implements BFTransactionStorageReade
             }
             return Optional.of(TxRedeemerPricesRaw.builder()
                     .priceMem(priceMem).priceStep(priceStep).build());
-        } catch (Exception e) {
-            log.warn("Failed to fetch redeemer prices for tx {}: {}", txHash, e.getMessage());
+        } catch (JsonProcessingException | ArithmeticException | NumberFormatException e) {
+            log.warn("Failed to parse redeemer prices of epoch {} for tx {}: {}", epoch, txHash, e.getMessage());
             return Optional.empty();
         }
     }

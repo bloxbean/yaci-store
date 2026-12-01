@@ -1493,29 +1493,24 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
      * Fetch total circulating lovelace from adapot table for the given epoch.
      * Used as denominator for live_saturation: saturation = live_stake / (circulation / nopt).
      * Falls back to latest available row if the exact epoch is missing.
-     * Returns null if adapot table is empty or missing.
+     * Returns null if the adapot table has no row.
      */
     private BigInteger fetchCirculation(int epoch) {
         var adapotTable = table(name("adapot"));
         var epochField = field(name("adapot", "epoch"), Integer.class);
         var circulationField = field(name("adapot", "circulation"));
-        try {
-            Object val = dsl.select(circulationField)
+        Object val = dsl.select(circulationField)
+                .from(adapotTable)
+                .where(epochField.eq(epoch))
+                .fetchOne(0);
+        if (val == null) {
+            val = dsl.select(circulationField)
                     .from(adapotTable)
-                    .where(epochField.eq(epoch))
+                    .orderBy(epochField.desc())
+                    .limit(1)
                     .fetchOne(0);
-            if (val == null) {
-                val = dsl.select(circulationField)
-                        .from(adapotTable)
-                        .orderBy(epochField.desc())
-                        .limit(1)
-                        .fetchOne(0);
-            }
-            return val != null ? toBigInteger(val) : null;
-        } catch (Exception e) {
-            log.debug("Could not fetch circulation from adapot: {}", e.getMessage());
-            return null;
         }
+        return val != null ? toBigInteger(val) : null;
     }
 
     // --- helper methods ---

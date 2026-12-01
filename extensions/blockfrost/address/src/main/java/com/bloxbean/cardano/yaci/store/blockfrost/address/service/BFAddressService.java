@@ -21,6 +21,7 @@ import com.bloxbean.cardano.yaci.store.common.model.Order;
 import com.bloxbean.cardano.yaci.store.utxo.storage.UtxoStorageReader;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -40,22 +41,36 @@ public class BFAddressService {
 
     private final UtxoStorageReader utxoStorageReader;
     private final BFAddressStorageReader bfAddressStorageReader;
-    private final AccountStoreProperties accountStoreProperties;
     private final StoreProperties storeProperties;
+    private final boolean currentBalanceMaintained;
 
     public BFAddressService(UtxoStorageReader utxoStorageReader,
                             BFAddressStorageReader bfAddressStorageReader,
                             AccountStoreProperties accountStoreProperties,
-                            StoreProperties storeProperties) {
+                            StoreProperties storeProperties,
+                            @Value("${store.account.enabled:false}") boolean accountEnabled) {
         this.utxoStorageReader = utxoStorageReader;
         this.bfAddressStorageReader = bfAddressStorageReader;
-        this.accountStoreProperties = accountStoreProperties;
         this.storeProperties = storeProperties;
+        this.currentBalanceMaintained = isCurrentBalanceMaintained(accountStoreProperties, accountEnabled);
+        if (accountStoreProperties.isCurrentBalanceEnabled() && !currentBalanceMaintained)
+            log.warn("store.account.current-balance-enabled is set, but address_balance_current is not maintained " +
+                    "(it also needs store.account.enabled, balance-aggregation-enabled, address-balance-enabled and " +
+                    "content-aware-rollback). /addresses/{address} sums the unspent UTxOs instead.");
+    }
+
+    // AccountBalanceProcessor only writes address_balance_current when all of these are on
+    static boolean isCurrentBalanceMaintained(AccountStoreProperties props, boolean accountEnabled) {
+        return accountEnabled
+                && props.isBalanceAggregationEnabled()
+                && props.isAddressBalanceEnabled()
+                && props.isCurrentBalanceEnabled()
+                && props.isContentAwareRollback();
     }
 
     public BFAddressDTO getAddressInfo(String address) {
         requireAddress(address);
-        Map<String, BigInteger> amountMap = isCurrentBalanceEnabled()
+        Map<String, BigInteger> amountMap = currentBalanceMaintained
                 ? bfAddressStorageReader.findCurrentAddressBalanceByUnit(address)
                 : bfAddressStorageReader.findUnspentAddressBalanceByUnit(address);
         Map<String, BigInteger> normalized = normalizeUnits(amountMap);
@@ -178,10 +193,6 @@ public class BFAddressService {
         Address addr = new Address(address);
         return addr.getAddressType() != AddressType.Reward
                 && (addr.getNetwork().getNetworkId() == Networks.mainnet().getNetworkId()) == storeProperties.isMainnet();
-    }
-
-    private boolean isCurrentBalanceEnabled() {
-        return accountStoreProperties.isCurrentBalanceEnabled();
     }
 
     private Map<String, BigInteger> normalizeUnits(Map<String, BigInteger> amountMap) {

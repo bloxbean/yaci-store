@@ -14,6 +14,9 @@ import java.util.List;
  * <p>
  * A smaller timeout set by the caller is kept, and restored after the execution so a reused statement starts from
  * the caller's value. Once the budget is used up, the statement is not sent to the database.
+ * <p>
+ * A statement that fails marks the request as timed out or failed, so {@link BFTimeoutResponseAdvice} can still
+ * answer with an error when the code that ran it caught the exception.
  */
 public class BFQueryTimeoutListener implements QueryExecutionListener {
 
@@ -46,7 +49,11 @@ public class BFQueryTimeoutListener implements QueryExecutionListener {
             }
         }
 
-        if (!execInfo.isSuccess() && BFQueryTimeouts.isTimeout(execInfo.getThrowable()))
-            BFQueryTimeoutContext.markTimedOut();
+        if (!execInfo.isSuccess()) {
+            if (BFQueryTimeouts.isTimeout(execInfo.getThrowable()))
+                BFQueryTimeoutContext.markTimedOut();
+            else
+                BFQueryTimeoutContext.markFailed();
+        }
     }
 }
