@@ -171,6 +171,16 @@ subprojects {
         //Gradle 9 fails a test task that finds no tests; several modules only have test helpers
         failOnNoDiscoveredTests = false
     }
+
+    // JDK 24+ warns when code in the unnamed module calls restricted methods (JLine's FFM terminal,
+    // DuckDB / RocksDB JNI loading). The JVM reads this attribute from the main jar on `java -jar`.
+    plugins.withId('org.springframework.boot') {
+        tasks.named('bootJar') {
+            manifest {
+                attributes 'Enable-Native-Access': 'ALL-UNNAMED'
+            }
+        }
+    }
 }
 
 def mavenCentralPublicationProjects = {
