@@ -16,8 +16,12 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -74,6 +78,16 @@ class BFTransactionServiceDbErrorTest {
         when(epochParamStorage.getProtocolParams(646)).thenThrow(lockError());
 
         assertThatThrownBy(() -> service.getTransaction(TX_HASH)).isInstanceOf(CannotAcquireLockException.class);
+    }
+
+    @Test
+    void noStakeOrPoolCertificate_doesNotReadEpochParams() {
+        TxRaw plain = TxRaw.builder().txHash(TX_HASH).epoch(646).build();
+        when(storageReader.findTransactionByHash(TX_HASH)).thenReturn(Optional.of(plain));
+        when(epochParamStorage.getProtocolParams(646)).thenThrow(lockError());
+
+        assertThatCode(() -> service.getTransaction(TX_HASH)).doesNotThrowAnyException();
+        verify(epochParamStorage, never()).getProtocolParams(anyInt());
     }
 
     private static CannotAcquireLockException lockError() {

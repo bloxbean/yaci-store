@@ -185,14 +185,13 @@ public class BFTransactionService {
         }
 
         // Stake registration/deregistration and pool registration require epoch params.
+        int netStakeCount = raw.getStakeRegCount() - raw.getStakeDeregCount();
         EpochParamStorage epochParamStorage = epochParamStorageProvider.getIfAvailable();
-        if (epochParamStorage != null && raw.getEpoch() != null) {
+        if ((netStakeCount != 0 || raw.getPoolUpdateCount() > 0) && epochParamStorage != null && raw.getEpoch() != null) {
             EpochParam epochParam = epochParamStorage.getProtocolParams(raw.getEpoch()).orElse(null);
             if (epochParam != null && epochParam.getParams() != null) {
                 BigInteger keyDeposit = epochParam.getParams().getKeyDeposit();
                 BigInteger poolDeposit = epochParam.getParams().getPoolDeposit();
-
-                int netStakeCount = raw.getStakeRegCount() - raw.getStakeDeregCount();
 
                 if (keyDeposit != null && netStakeCount != 0) {
                     deposit = deposit.add(keyDeposit.multiply(BigInteger.valueOf(netStakeCount)));
