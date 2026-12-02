@@ -432,6 +432,22 @@ allprojects { candidate ->
     }
 }
 
+// The dependency-management plugin's BOM imports reach the POM but not the Gradle module metadata, so a
+// BOM-managed dependency (spring-boot-jackson2, the Boot starters, spring-retry, ...) would be published there
+// without a version, and Gradle consumers that do not import the same BOMs could not resolve it. Spring Boot 4's
+// BOM no longer manages spring-retry, so even a standard Spring Boot Gradle app failed. Publish the versions this
+// build resolved, in both the module metadata and the POM.
+allprojects { candidate ->
+    candidate.pluginManager.withPlugin('maven-publish') {
+        candidate.publishing.publications.withType(MavenPublication).configureEach {
+            versionMapping {
+                usage('java-api') { fromResolutionOf('runtimeClasspath') }
+                usage('java-runtime') { fromResolutionResult() }
+            }
+        }
+    }
+}
+
 // The Maven Central deployment scope: every subproject that is not build-only. The root publishes nothing.
 def centralDeploymentProjects = subprojects.toList().findAll { candidate ->
     !mavenPublicationExcludedProjectPaths.contains(candidate.path)
