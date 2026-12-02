@@ -1,0 +1,46 @@
+---
+title: "Metadata Labels"
+description: "Returns metadata entries with the given label across all transactions, newest first (by slot, then tx hash), each with JSON and CBOR forms."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Metadata Labels
+
+<ApiEndpoint api="core" op="getMetadataByLabel" />
+
+<ApiDescription api="core" op="getMetadataByLabel" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/txs/metadata/labels/{label}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/txs/metadata/labels/{label}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getMetadataByLabel" location="path" />
+
+### Query parameters
+
+<ApiParameters api="core" op="getMetadataByLabel" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getMetadataByLabel" status="200" />

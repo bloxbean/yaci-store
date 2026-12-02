@@ -1,0 +1,42 @@
+---
+title: "Derive an address"
+description: "Derive a CIP-1852 base address from an account-level extended public key: the payment key at role/index combined with the stake key at role 2, index 0."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Derive an address
+
+<ApiEndpoint api="blockfrost" op="deriveAddress" />
+
+<ApiDescription api="blockfrost" op="deriveAddress" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/utils/addresses/xpub/{xpub}/{role}/{index}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/utils/addresses/xpub/{xpub}/{role}/{index}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="deriveAddress" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="deriveAddress" status="200" />

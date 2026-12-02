@@ -1,0 +1,42 @@
+---
+title: "Block Transactions"
+description: "Returns summaries of the transactions in a block."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Block Transactions
+
+<ApiEndpoint api="core" op="getTransactions_1" />
+
+<ApiDescription api="core" op="getTransactions_1" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blocks/{block}/txs'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blocks/{block}/txs', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getTransactions_1" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getTransactions_1" status="200" />

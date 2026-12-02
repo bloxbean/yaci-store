@@ -1,0 +1,42 @@
+---
+title: "Get account active stake for an epoch"
+description: "Returns a stake account's amount and delegated pool in the snapshot used for active epoch epoch."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get account active stake for an epoch
+
+<ApiEndpoint api="core" op="getActiveStakeByAddressAndEpoch" />
+
+<ApiDescription api="core" op="getActiveStakeByAddressAndEpoch" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/epochs/{epoch}/accounts/{address}/stake'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/epochs/{epoch}/accounts/{address}/stake', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getActiveStakeByAddressAndEpoch" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getActiveStakeByAddressAndEpoch" status="200" />

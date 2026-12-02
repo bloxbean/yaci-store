@@ -1,0 +1,36 @@
+---
+title: "List schedulers"
+description: "Status and execution counts of all registered scheduler plugins."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List schedulers
+
+<ApiEndpoint api="core" op="listSchedulers" />
+
+<ApiDescription api="core" op="listSchedulers" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/admin/schedulers'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/admin/schedulers', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="listSchedulers" status="200" />

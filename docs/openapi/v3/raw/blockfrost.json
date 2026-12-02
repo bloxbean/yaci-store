@@ -1,0 +1,7628 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Yaci Store API",
+    "license": {
+      "name": "MIT",
+      "url": "https://github.com/bloxbean/yaci-store"
+    },
+    "version": "1.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local Yaci Store"
+    }
+  ],
+  "paths": {
+    "/api/v1/blockfrost/utils/txs/evaluate": {
+      "post": {
+        "tags": [
+          "Blockfrost Utilities"
+        ],
+        "summary": "Submit a transaction for execution units evaluation",
+        "description": "Submit a CBOR-encoded transaction to evaluate execution units.",
+        "operationId": "evaluateTx",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 5
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/cbor": {
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonNode"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/utils/txs/evaluate/utxos": {
+      "post": {
+        "tags": [
+          "Blockfrost Utilities"
+        ],
+        "summary": "Submit a transaction for execution units evaluation (additional UTXO set)",
+        "description": "Submit a JSON payload with transaction CBOR and additional UTXO set to evaluate execution units.",
+        "operationId": "evaluateTxWithUtxos",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 5
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BFEvaluateUtxosRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonNode"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/tx/submit": {
+      "post": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Submit a transaction",
+        "description": "Submit an already serialized transaction to the network.",
+        "operationId": "submitTx",
+        "requestBody": {
+          "content": {
+            "application/cbor": {
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/utils/addresses/xpub/{xpub}/{role}/{index}": {
+      "get": {
+        "tags": [
+          "Blockfrost Utilities"
+        ],
+        "summary": "Derive an address",
+        "description": "Derive Shelley address from an xpub.",
+        "operationId": "deriveAddress",
+        "parameters": [
+          {
+            "name": "xpub",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFDeriveAddressDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Specific transaction",
+        "description": "Return content of a specific transaction.",
+        "operationId": "getTransaction",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFTransactionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/withdrawals": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction withdrawals",
+        "description": "Obtain information about withdrawals of a specific transaction.",
+        "operationId": "getTxWithdrawals",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFTxWithdrawalDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/utxos": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction UTXOs",
+        "description": "Return inputs and outputs of a specific transaction.",
+        "operationId": "getTxUtxos",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFTxUtxosDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/stakes": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction stake addresses certificates",
+        "description": "Obtain information about (de)registration of stake addresses within a specific transaction.",
+        "operationId": "getTxStakes",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFTxStakeDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/required_signers": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction required signers",
+        "description": "List of required signers for the transaction.",
+        "operationId": "getTxRequiredSigners",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/redeemers": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction redeemers",
+        "description": "Obtain the transaction redeemers.",
+        "operationId": "getTxRedeemers",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFTxRedeemerDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/pool_updates": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction pool registration and update certificates",
+        "description": "Obtain information about stake pool registration and update certificates of a specific transaction.",
+        "operationId": "getTxPoolUpdates",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFTxPoolUpdateDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/pool_retires": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction pool retirement certificates",
+        "description": "Obtain information about stake pool retirements within a specific transaction.",
+        "operationId": "getTxPoolRetires",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFTxPoolRetireDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/mirs": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction MIRs",
+        "description": "Obtain information about Move Instantaneous Rewards (MIR) of a specific transaction.",
+        "operationId": "getTxMirs",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFTxMirDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/metadata": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction metadata",
+        "description": "Obtain the transaction metadata.",
+        "operationId": "getTxMetadata",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFTxMetadataDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/metadata/cbor": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction metadata in CBOR",
+        "description": "Obtain the transaction metadata in CBOR.",
+        "operationId": "getTxMetadataCbor",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFTxMetadataCborDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/delegations": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction delegation certificates",
+        "description": "Obtain information about delegation certificates of a specific transaction.",
+        "operationId": "getTxDelegations",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFTxDelegationDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/txs/{hash}/cbor": {
+      "get": {
+        "tags": [
+          "Blockfrost Transactions"
+        ],
+        "summary": "Transaction CBOR",
+        "description": "Return CBOR serialized transaction.",
+        "operationId": "getTxCbor",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFTxCborDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/scripts": {
+      "get": {
+        "tags": [
+          "Blockfrost Scripts"
+        ],
+        "summary": "Scripts",
+        "description": "List of scripts.",
+        "operationId": "getScripts",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFScriptListItemDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/scripts/{script_hash}": {
+      "get": {
+        "tags": [
+          "Blockfrost Scripts"
+        ],
+        "summary": "Specific script",
+        "description": "Information about a specific script.",
+        "operationId": "getScript",
+        "parameters": [
+          {
+            "name": "script_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFScriptDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/scripts/{script_hash}/redeemers": {
+      "get": {
+        "tags": [
+          "Blockfrost Scripts"
+        ],
+        "summary": "Redeemers of a specific script",
+        "description": "List of redeemers of a specific script.",
+        "operationId": "getScriptRedeemers",
+        "parameters": [
+          {
+            "name": "script_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFScriptRedeemerDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/scripts/{script_hash}/json": {
+      "get": {
+        "tags": [
+          "Blockfrost Scripts"
+        ],
+        "summary": "Script JSON",
+        "description": "JSON representation of a timelock script.",
+        "operationId": "getScriptJson",
+        "parameters": [
+          {
+            "name": "script_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFScriptJsonDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/scripts/{script_hash}/cbor": {
+      "get": {
+        "tags": [
+          "Blockfrost Scripts"
+        ],
+        "summary": "Script CBOR",
+        "description": "CBOR representation of a Plutus script.",
+        "operationId": "getScriptCbor",
+        "parameters": [
+          {
+            "name": "script_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFScriptCborDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/scripts/datum/{datum_hash}": {
+      "get": {
+        "tags": [
+          "Blockfrost Scripts"
+        ],
+        "summary": "Datum value",
+        "description": "Query JSON value of a datum by its hash.",
+        "operationId": "getDatum",
+        "parameters": [
+          {
+            "name": "datum_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFDatumDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/scripts/datum/{datum_hash}/cbor": {
+      "get": {
+        "tags": [
+          "Blockfrost Scripts"
+        ],
+        "summary": "Datum CBOR value",
+        "description": "Query CBOR serialised value of a datum by its hash.",
+        "operationId": "getDatumCbor",
+        "parameters": [
+          {
+            "name": "datum_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFDatumCborDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "List of registered stake pools",
+        "operationId": "getPools",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/{poolId}": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "Specific stake pool",
+        "operationId": "getPool",
+        "parameters": [
+          {
+            "name": "poolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFPoolDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/{poolId}/votes": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "Stake pool votes",
+        "operationId": "getPoolVotes",
+        "parameters": [
+          {
+            "name": "poolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFPoolVoteDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/{poolId}/updates": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "Stake pool certificate updates",
+        "operationId": "getPoolUpdates",
+        "parameters": [
+          {
+            "name": "poolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFPoolUpdateDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/{poolId}/relays": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "Stake pool relays",
+        "operationId": "getPoolRelays",
+        "parameters": [
+          {
+            "name": "poolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFPoolRelayDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/{poolId}/metadata": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "Stake pool metadata",
+        "operationId": "getPoolMetadata",
+        "parameters": [
+          {
+            "name": "poolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/{poolId}/history": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "Stake pool history",
+        "description": "History of stake pool parameters over epochs. Fields active_stake, active_size, delegators_count and rewards are null when the adapot aggregate is not enabled.",
+        "operationId": "getPoolHistory",
+        "parameters": [
+          {
+            "name": "poolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFPoolHistoryDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/{poolId}/delegators": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "Stake pool delegators",
+        "description": "List of current delegators to a stake pool. Field live_stake is null when the adapot aggregate is not enabled.",
+        "operationId": "getPoolDelegators",
+        "parameters": [
+          {
+            "name": "poolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFPoolDelegatorDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/{poolId}/blocks": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "Stake pool blocks",
+        "operationId": "getPoolBlocks",
+        "parameters": [
+          {
+            "name": "poolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/retiring": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "List of retiring stake pools",
+        "operationId": "getRetiringPools",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFPoolRetireItemDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/retired": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "List of retired stake pools",
+        "operationId": "getRetiredPools",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFPoolRetireItemDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/pools/extended": {
+      "get": {
+        "tags": [
+          "Blockfrost Pools"
+        ],
+        "summary": "List of registered stake pools with additional information",
+        "operationId": "getExtendedPools",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFPoolListItemDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/network": {
+      "get": {
+        "tags": [
+          "Blockfrost Network"
+        ],
+        "summary": "Network information",
+        "description": "Return detailed network information including supply and stake statistics.",
+        "operationId": "getNetworkInfo",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFNetworkDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/network/eras": {
+      "get": {
+        "tags": [
+          "Blockfrost Network"
+        ],
+        "summary": "Blockchain eras",
+        "description": "Return summaries of all blockchain eras: start/end boundaries and era parameters.",
+        "operationId": "getNetworkEras",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFEraDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/metadata/txs/labels": {
+      "get": {
+        "tags": [
+          "Blockfrost Metadata"
+        ],
+        "summary": "Transaction metadata labels",
+        "description": "List of all used transaction metadata labels.",
+        "operationId": "getLabels",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFMetadataLabelDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/metadata/txs/labels/{label}": {
+      "get": {
+        "tags": [
+          "Blockfrost Metadata"
+        ],
+        "summary": "Transaction metadata content in JSON",
+        "description": "Transaction metadata per label.",
+        "operationId": "getMetadataByLabel",
+        "parameters": [
+          {
+            "name": "label",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFMetadataJsonDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/metadata/txs/labels/{label}/cbor": {
+      "get": {
+        "tags": [
+          "Blockfrost Metadata"
+        ],
+        "summary": "Transaction metadata content in CBOR",
+        "description": "Transaction metadata per label in CBOR.",
+        "operationId": "getMetadataCborByLabel",
+        "parameters": [
+          {
+            "name": "label",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFMetadataCborDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "Proposals",
+        "description": "Return the information about Proposals",
+        "operationId": "getProposals",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFProposalListItemDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "Specific proposal",
+        "description": "Proposal information.",
+        "operationId": "getProposal",
+        "parameters": [
+          {
+            "name": "tx_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cert_index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFProposalDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}/withdrawals": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "Specific withdrawals proposal",
+        "description": "Withdrawal proposal details.",
+        "operationId": "getProposalWithdrawals",
+        "parameters": [
+          {
+            "name": "tx_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cert_index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFProposalWithdrawalDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}/votes": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "Proposal votes",
+        "description": "History of Proposal votes.",
+        "operationId": "getProposalVotes",
+        "parameters": [
+          {
+            "name": "tx_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cert_index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFProposalVoteDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}/parameters": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "Specific parameters proposal",
+        "description": "Parameters proposal details.",
+        "operationId": "getProposalParameters",
+        "parameters": [
+          {
+            "name": "tx_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cert_index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFProposalParametersDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}/metadata": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "Specific proposal metadata",
+        "description": "Proposal metadata information.",
+        "operationId": "getProposalMetadata",
+        "parameters": [
+          {
+            "name": "tx_hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cert_index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFProposalMetadataDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals/{gov_action_id}": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "GovActionID proposal",
+        "description": "Proposal information by CIP-0129 governance action ID.",
+        "operationId": "getProposalByGovActionId",
+        "parameters": [
+          {
+            "name": "gov_action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFProposalDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals/{gov_action_id}/withdrawals": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "GovActionID Proposal withdrawals",
+        "description": "Withdrawal proposal details.",
+        "operationId": "getProposalWithdrawalsByGovActionId",
+        "parameters": [
+          {
+            "name": "gov_action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFProposalWithdrawalDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals/{gov_action_id}/votes": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "GovActionID Proposal votes",
+        "description": "History of Proposal votes by governance action ID.",
+        "operationId": "getProposalVotesByGovActionId",
+        "parameters": [
+          {
+            "name": "gov_action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFProposalVoteDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals/{gov_action_id}/parameters": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "GovActionID Proposal parameters",
+        "description": "Parameters proposal details.",
+        "operationId": "getProposalParametersByGovActionId",
+        "parameters": [
+          {
+            "name": "gov_action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFProposalParametersDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/proposals/{gov_action_id}/metadata": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - Proposals"
+        ],
+        "summary": "GovActionID proposal metadata",
+        "description": "Proposal metadata information by governance action ID.",
+        "operationId": "getProposalMetadataByGovActionId",
+        "parameters": [
+          {
+            "name": "gov_action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFProposalMetadataDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/dreps": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - DReps"
+        ],
+        "summary": "Delegate Representatives (DReps)",
+        "description": "Return the information about Delegate Representatives (DReps)",
+        "operationId": "getDReps",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFDRepListItemDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/dreps/{drep_id}": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - DReps"
+        ],
+        "summary": "Specific DRep",
+        "description": "DRep information.",
+        "operationId": "getDRep",
+        "parameters": [
+          {
+            "name": "drep_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFDRepDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/dreps/{drep_id}/votes": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - DReps"
+        ],
+        "summary": "DRep votes",
+        "description": "History of DRep votes.",
+        "operationId": "getDRepVotes",
+        "parameters": [
+          {
+            "name": "drep_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFDRepVoteDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/dreps/{drep_id}/updates": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - DReps"
+        ],
+        "summary": "DRep updates",
+        "description": "List of certificate updates to the DRep.",
+        "operationId": "getDRepUpdates",
+        "parameters": [
+          {
+            "name": "drep_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFDRepUpdateDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/dreps/{drep_id}/metadata": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - DReps"
+        ],
+        "summary": "DRep metadata",
+        "description": "DRep metadata information.",
+        "operationId": "getDRepMetadata",
+        "parameters": [
+          {
+            "name": "drep_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFDRepMetadataDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/governance/dreps/{drep_id}/delegators": {
+      "get": {
+        "tags": [
+          "Blockfrost Governance - DReps"
+        ],
+        "summary": "DRep delegators",
+        "description": "List of DRep delegators.",
+        "operationId": "getDRepDelegators",
+        "parameters": [
+          {
+            "name": "drep_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFDRepDelegatorDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/genesis": {
+      "get": {
+        "tags": [
+          "Blockfrost Network"
+        ],
+        "summary": "Blockchain genesis",
+        "description": "Return the blockchain genesis parameters.",
+        "operationId": "getGenesis",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFGenesisDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/epochs/{number}": {
+      "get": {
+        "tags": [
+          "Blockfrost Epochs"
+        ],
+        "summary": "Specific epoch",
+        "description": "Return the content of the requested epoch.",
+        "operationId": "getEpochByNumber",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFEpochDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/epochs/{number}/stakes": {
+      "get": {
+        "tags": [
+          "Blockfrost Epochs"
+        ],
+        "summary": "Stake distribution",
+        "description": "Return the active stake distribution for the specified epoch.",
+        "operationId": "getEpochStakes",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFEpochStakeDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/epochs/{number}/stakes/{pool_id}": {
+      "get": {
+        "tags": [
+          "Blockfrost Epochs"
+        ],
+        "summary": "Stake distribution by pool",
+        "description": "Return the active stake distribution for the epoch specified by stake pool.",
+        "operationId": "getEpochStakesByPool",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFEpochStakePoolDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/epochs/{number}/previous": {
+      "get": {
+        "tags": [
+          "Blockfrost Epochs"
+        ],
+        "summary": "Listing of previous epochs",
+        "description": "Return the list of epochs preceding a specific epoch.",
+        "operationId": "getPreviousEpochs",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFEpochDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/epochs/{number}/parameters": {
+      "get": {
+        "tags": [
+          "Blockfrost Epochs"
+        ],
+        "summary": "Specific Epoch's Protocol Parameters",
+        "description": "Return the protocol parameters for the epoch specified.",
+        "operationId": "getProtocolParamsByEpochNo",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFProtocolParamsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/epochs/{number}/next": {
+      "get": {
+        "tags": [
+          "Blockfrost Epochs"
+        ],
+        "summary": "Listing of next epochs",
+        "description": "Return the list of epochs following a specific epoch.",
+        "operationId": "getNextEpochs",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFEpochDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/epochs/{number}/blocks": {
+      "get": {
+        "tags": [
+          "Blockfrost Epochs"
+        ],
+        "summary": "Block distribution",
+        "description": "Return the blocks minted for the epoch specified.",
+        "operationId": "getEpochBlocks",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/epochs/{number}/blocks/{pool_id}": {
+      "get": {
+        "tags": [
+          "Blockfrost Epochs"
+        ],
+        "summary": "Block distribution by pool",
+        "description": "Return the block minted for the epoch specified by stake pool.",
+        "operationId": "getEpochBlocksByPool",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/epochs/latest": {
+      "get": {
+        "tags": [
+          "Blockfrost Epochs"
+        ],
+        "summary": "Latest epoch",
+        "description": "Return the information about the latest, therefore current, epoch.",
+        "operationId": "getLatestEpoch",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFEpochDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/epochs/latest/parameters": {
+      "get": {
+        "tags": [
+          "Blockfrost Epochs"
+        ],
+        "summary": "Latest epoch protocol parameters",
+        "description": "Return the protocol parameters for the latest epoch.",
+        "operationId": "getLatestProtocolParams",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFProtocolParamsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/{hash_or_number}": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Specific block",
+        "description": "Return block content by hash or block number.",
+        "operationId": "getBlock",
+        "parameters": [
+          {
+            "name": "hash_or_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFBlockDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/{hash_or_number}/txs": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Block transactions",
+        "description": "Return transaction hashes in the specified block.",
+        "operationId": "getBlockTxs",
+        "parameters": [
+          {
+            "name": "hash_or_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/{hash_or_number}/txs/cbor": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Block transactions with CBOR",
+        "description": "Return transaction hashes and CBOR in the specified block.",
+        "operationId": "getBlockTxsCbor",
+        "parameters": [
+          {
+            "name": "hash_or_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFBlockTxCborDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/{hash_or_number}/previous": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Previous blocks",
+        "description": "Return blocks preceding the specified block.",
+        "operationId": "getPreviousBlocks",
+        "parameters": [
+          {
+            "name": "hash_or_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFBlockDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/{hash_or_number}/next": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Next blocks",
+        "description": "Return blocks following the specified block.",
+        "operationId": "getNextBlocks",
+        "parameters": [
+          {
+            "name": "hash_or_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFBlockDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/{hash_or_number}/addresses": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Affected addresses",
+        "description": "Return affected addresses in the specified block. **Note:** If UTXO pruning is enabled (`store.utxo.pruning.enabled=true`), addresses that only appear as inputs (spent UTXOs) may be missing from the results, as spent input address resolution requires those records to still be present in `address_utxo`.",
+        "operationId": "getBlockAddresses",
+        "parameters": [
+          {
+            "name": "hash_or_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFBlockAddressDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/slot/{slot_number}": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Block by slot",
+        "description": "Return block content for the provided absolute slot number.",
+        "operationId": "getBlockBySlot",
+        "parameters": [
+          {
+            "name": "slot_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFBlockDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/latest": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Latest block",
+        "description": "Return the latest block available in the store.",
+        "operationId": "getLatestBlock",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFBlockDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/latest/txs": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Latest block transactions",
+        "description": "Return transaction hashes in the latest block.",
+        "operationId": "getLatestBlockTxs",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/latest/txs/cbor": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Latest block transactions with CBOR",
+        "description": "Return transaction hashes and CBOR in the latest block.",
+        "operationId": "getLatestBlockTxsCbor",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFBlockTxCborDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/blocks/epoch/{epoch_number}/slot/{slot_number}": {
+      "get": {
+        "tags": [
+          "Blockfrost Blocks"
+        ],
+        "summary": "Block by epoch and slot",
+        "description": "Return block content for absolute slot constrained by epoch.",
+        "operationId": "getBlockByEpochAndSlot",
+        "parameters": [
+          {
+            "name": "epoch_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "slot_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFBlockDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/assets": {
+      "get": {
+        "tags": [
+          "Blockfrost Assets"
+        ],
+        "operationId": "getAssets",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAssetDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/assets/{asset}": {
+      "get": {
+        "tags": [
+          "Blockfrost Assets"
+        ],
+        "summary": "Specific asset",
+        "description": "Information about a specific asset",
+        "operationId": "getAsset",
+        "parameters": [
+          {
+            "name": "asset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFAssetDetailDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/assets/{asset}/txs": {
+      "get": {
+        "tags": [
+          "Blockfrost Assets"
+        ],
+        "summary": "Asset txs",
+        "description": "List of a specific asset transaction hashes",
+        "operationId": "getAssetTxs",
+        "parameters": [
+          {
+            "name": "asset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/assets/{asset}/transactions": {
+      "get": {
+        "tags": [
+          "Blockfrost Assets"
+        ],
+        "summary": "Asset transactions",
+        "description": "List of transactions for a specific asset",
+        "operationId": "getAssetTransactions",
+        "parameters": [
+          {
+            "name": "asset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAssetTransactionDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/assets/{asset}/history": {
+      "get": {
+        "tags": [
+          "Blockfrost Assets"
+        ],
+        "summary": "Asset history",
+        "description": "History of a specific asset",
+        "operationId": "getAssetHistory",
+        "parameters": [
+          {
+            "name": "asset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAssetHistoryDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/assets/{asset}/addresses": {
+      "get": {
+        "tags": [
+          "Blockfrost Assets"
+        ],
+        "summary": "Asset addresses",
+        "description": "List of addresses containing a specific asset",
+        "operationId": "getAssetAddresses",
+        "parameters": [
+          {
+            "name": "asset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAssetAddressDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/assets/policy/{policy_id}": {
+      "get": {
+        "tags": [
+          "Blockfrost Assets"
+        ],
+        "summary": "Assets of a specific policy",
+        "description": "List of assets minted under a specific policy",
+        "operationId": "getPolicyAssets",
+        "parameters": [
+          {
+            "name": "policy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAssetDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/addresses/{address}": {
+      "get": {
+        "tags": [
+          "Blockfrost Addresses"
+        ],
+        "summary": "Specific address",
+        "description": "Obtain information about a specific address.",
+        "operationId": "getAddressInfo",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFAddressDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/addresses/{address}/utxos": {
+      "get": {
+        "tags": [
+          "Blockfrost Addresses"
+        ],
+        "summary": "Address UTXOs",
+        "description": "UTXOs of the address.",
+        "operationId": "getAddressUtxos",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAddressUtxoDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/addresses/{address}/utxos/{asset}": {
+      "get": {
+        "tags": [
+          "Blockfrost Addresses"
+        ],
+        "summary": "Address UTXOs of a given asset",
+        "description": "UTXOs of the address.",
+        "operationId": "getAddressUtxosForAsset",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAddressUtxoDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/addresses/{address}/transactions": {
+      "get": {
+        "tags": [
+          "Blockfrost Addresses"
+        ],
+        "summary": "Address transactions",
+        "description": "Transactions on the address.",
+        "operationId": "getAddressTransactions",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAddressTransactionDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/addresses/{address}/total": {
+      "get": {
+        "tags": [
+          "Blockfrost Addresses"
+        ],
+        "summary": "Address details",
+        "description": "Obtain details about an address.",
+        "operationId": "getAddressTotal",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFAddressTotalDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/addresses/{address}/extended": {
+      "get": {
+        "tags": [
+          "Blockfrost Addresses"
+        ],
+        "summary": "Extended information of a specific address",
+        "description": "Obtain extended information about a specific address.",
+        "operationId": "getExtendedAddressInfo",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFAddressDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Specific account address",
+        "description": "Obtain information about a specific stake account.",
+        "operationId": "getAccountInfo",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFAccountContentDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/withdrawals": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Account withdrawal history",
+        "description": "Obtain information about the withdrawals of a specific account.",
+        "operationId": "getAccountWithdrawals",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAccountWithdrawalDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/utxos": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Account associated UTXOs",
+        "description": "Obtain information about the UTXOs of a specific account.",
+        "operationId": "getAccountUtxos",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAccountUtxoDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/transactions": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Account associated transactions",
+        "description": "Obtain information about the transactions of a specific account.",
+        "operationId": "getAccountTransactions",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAccountTransactionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/rewards": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Account reward history",
+        "description": "Obtain information about the reward history of a specific account.",
+        "operationId": "getAccountRewards",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAccountRewardDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/registrations": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Account registration history",
+        "description": "Obtain information about the registrations and de-registrations of a specific account.",
+        "operationId": "getAccountRegistrations",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAccountRegistrationDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/mirs": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Account MIR history",
+        "description": "Obtain information about the MIRs of a specific account.",
+        "operationId": "getAccountMirs",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAccountMirDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/history": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Account history",
+        "description": "Obtain information about the history of a specific account.",
+        "operationId": "getAccountHistory",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAccountHistoryDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/delegations": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Account delegation history",
+        "description": "Obtain information about the delegation of a specific account.",
+        "operationId": "getAccountDelegations",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAccountDelegationDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/addresses": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Account associated addresses",
+        "description": "Obtain information about the addresses of a specific account.",
+        "operationId": "getAccountAddresses",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAccountAddressDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/addresses/total": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Detailed information about account associated addresses",
+        "description": "Obtain summed details about all addresses associated with a given account.",
+        "operationId": "getAccountAddressesTotal",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFAccountAddressesTotalDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/accounts/{stake_address}/addresses/assets": {
+      "get": {
+        "tags": [
+          "Blockfrost Accounts"
+        ],
+        "summary": "Assets associated with the account addresses",
+        "description": "Obtain information about assets associated with addresses of a specific account.",
+        "operationId": "getAccountAddressAssets",
+        "parameters": [
+          {
+            "name": "stake_address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BFAccountAddressAssetDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost": {
+      "get": {
+        "tags": [
+          "Blockfrost Network"
+        ],
+        "summary": "Root endpoint",
+        "description": "Root endpoint.",
+        "operationId": "getRoot",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFRootDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blockfrost/": {
+      "get": {
+        "tags": [
+          "Blockfrost Network"
+        ],
+        "summary": "Root endpoint",
+        "description": "Root endpoint.",
+        "operationId": "getRoot_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BFRootDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JsonNode": {
+        "type": "object"
+      },
+      "BFEvaluateUtxosRequest": {
+        "type": "object",
+        "properties": {
+          "cbor": {
+            "type": "string"
+          },
+          "additionalUtxoSet": {
+            "$ref": "#/components/schemas/JsonNode"
+          }
+        }
+      },
+      "BFDeriveAddressDto": {
+        "type": "object",
+        "properties": {
+          "xpub": {
+            "type": "string"
+          },
+          "role": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "address": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAmountDto": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "BFTransactionDto": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string"
+          },
+          "block": {
+            "type": "string"
+          },
+          "block_height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "block_time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "slot": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "output_amount": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BFAmountDto"
+            }
+          },
+          "fees": {
+            "type": "string"
+          },
+          "deposit": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invalid_before": {
+            "type": "string"
+          },
+          "invalid_hereafter": {
+            "type": "string"
+          },
+          "utxo_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "withdrawal_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mir_cert_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delegation_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stake_cert_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pool_update_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pool_retire_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "asset_mint_or_burn_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "redeemer_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "valid_contract": {
+            "type": "boolean"
+          },
+          "treasury_donation": {
+            "type": "string"
+          }
+        }
+      },
+      "BFTxWithdrawalDto": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        }
+      },
+      "BFTxInputDto": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BFAmountDto"
+            }
+          },
+          "tx_hash": {
+            "type": "string"
+          },
+          "output_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "data_hash": {
+            "type": "string"
+          },
+          "inline_datum": {
+            "type": "string"
+          },
+          "reference_script_hash": {
+            "type": "string"
+          },
+          "collateral": {
+            "type": "boolean"
+          },
+          "reference": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BFTxOutputDto": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BFAmountDto"
+            }
+          },
+          "output_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "data_hash": {
+            "type": "string"
+          },
+          "inline_datum": {
+            "type": "string"
+          },
+          "reference_script_hash": {
+            "type": "string"
+          },
+          "collateral": {
+            "type": "boolean"
+          },
+          "consumed_by_tx": {
+            "type": "string"
+          }
+        }
+      },
+      "BFTxUtxosDto": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BFTxInputDto"
+            }
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BFTxOutputDto"
+            }
+          }
+        }
+      },
+      "BFTxStakeDto": {
+        "type": "object",
+        "properties": {
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "address": {
+            "type": "string"
+          },
+          "registration": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BFTxRedeemerDto": {
+        "type": "object",
+        "properties": {
+          "tx_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "script_hash": {
+            "type": "string"
+          },
+          "redeemer_data_hash": {
+            "type": "string"
+          },
+          "datum_hash": {
+            "type": "string"
+          },
+          "unit_mem": {
+            "type": "string"
+          },
+          "unit_steps": {
+            "type": "string"
+          },
+          "fee": {
+            "type": "string"
+          }
+        }
+      },
+      "BFTxPoolRelayDto": {
+        "type": "object",
+        "properties": {
+          "ipv4": {
+            "type": "string"
+          },
+          "ipv6": {
+            "type": "string"
+          },
+          "dns": {
+            "type": "string"
+          },
+          "dns_srv": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BFTxPoolUpdateDto": {
+        "type": "object",
+        "properties": {
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pool_id": {
+            "type": "string"
+          },
+          "vrf_key": {
+            "type": "string"
+          },
+          "pledge": {
+            "type": "string"
+          },
+          "margin_cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "fixed_cost": {
+            "type": "string"
+          },
+          "reward_account": {
+            "type": "string"
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/PoolMetadata"
+          },
+          "relays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BFTxPoolRelayDto"
+            }
+          },
+          "active_epoch": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PoolMetadata": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "ticker": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "homepage": {
+            "type": "string"
+          }
+        }
+      },
+      "BFTxPoolRetireDto": {
+        "type": "object",
+        "properties": {
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pool_id": {
+            "type": "string"
+          },
+          "retiring_epoch": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BFTxMirDto": {
+        "type": "object",
+        "properties": {
+          "pot": {
+            "type": "string"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        }
+      },
+      "BFTxMetadataDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "json_metadata": {
+            "type": "string"
+          }
+        }
+      },
+      "BFTxMetadataCborDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "cbor_metadata": {
+            "type": "string"
+          }
+        }
+      },
+      "BFTxDelegationDto": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "address": {
+            "type": "string"
+          },
+          "pool_id": {
+            "type": "string"
+          },
+          "active_epoch": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BFTxCborDto": {
+        "type": "object",
+        "properties": {
+          "cbor": {
+            "type": "string"
+          }
+        }
+      },
+      "BFScriptListItemDto": {
+        "type": "object",
+        "properties": {
+          "script_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "BFScriptDto": {
+        "type": "object",
+        "properties": {
+          "script_hash": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "serialised_size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BFScriptRedeemerDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "tx_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "redeemer_data_hash": {
+            "type": "string"
+          },
+          "datum_hash": {
+            "type": "string"
+          },
+          "unit_mem": {
+            "type": "string"
+          },
+          "unit_steps": {
+            "type": "string"
+          },
+          "fee": {
+            "type": "string"
+          }
+        }
+      },
+      "BFScriptJsonDto": {
+        "type": "object",
+        "properties": {
+          "json": {
+            "type": "object"
+          }
+        }
+      },
+      "BFScriptCborDto": {
+        "type": "object",
+        "properties": {
+          "cbor": {
+            "type": "string"
+          }
+        }
+      },
+      "BFDatumDto": {
+        "type": "object",
+        "properties": {
+          "json_value": {
+            "type": "object"
+          }
+        }
+      },
+      "BFDatumCborDto": {
+        "type": "object",
+        "properties": {
+          "cbor": {
+            "type": "string"
+          }
+        }
+      },
+      "BFPoolDto": {
+        "type": "object",
+        "properties": {
+          "pool_id": {
+            "type": "string"
+          },
+          "hex": {
+            "type": "string"
+          },
+          "vrf_key": {
+            "type": "string"
+          },
+          "blocks_minted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blocks_epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "live_stake": {
+            "type": "string"
+          },
+          "live_size": {
+            "type": "number",
+            "format": "double"
+          },
+          "live_saturation": {
+            "type": "number",
+            "format": "double"
+          },
+          "live_delegators": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "active_stake": {
+            "type": "string"
+          },
+          "active_size": {
+            "type": "number",
+            "format": "double"
+          },
+          "declared_pledge": {
+            "type": "string"
+          },
+          "live_pledge": {
+            "type": "string"
+          },
+          "margin_cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "fixed_cost": {
+            "type": "string"
+          },
+          "reward_account": {
+            "type": "string"
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "registration": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retirement": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "calidus_key": {
+            "type": "object"
+          }
+        }
+      },
+      "BFPoolVoteDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "vote": {
+            "type": "string"
+          }
+        }
+      },
+      "BFPoolUpdateDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "action": {
+            "type": "string"
+          }
+        }
+      },
+      "BFPoolRelayDto": {
+        "type": "object",
+        "properties": {
+          "ipv4": {
+            "type": "string"
+          },
+          "ipv6": {
+            "type": "string"
+          },
+          "dns": {
+            "type": "string"
+          },
+          "dns_srv": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BFPoolHistoryDto": {
+        "type": "object",
+        "properties": {
+          "epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blocks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fees": {
+            "type": "string"
+          },
+          "active_stake": {
+            "type": "string"
+          },
+          "active_size": {
+            "type": "number",
+            "format": "double"
+          },
+          "delegators_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rewards": {
+            "type": "string"
+          }
+        }
+      },
+      "BFPoolDelegatorDto": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "live_stake": {
+            "type": "string"
+          }
+        }
+      },
+      "BFPoolRetireItemDto": {
+        "type": "object",
+        "properties": {
+          "pool_id": {
+            "type": "string"
+          },
+          "epoch": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BFPoolListItemDto": {
+        "type": "object",
+        "properties": {
+          "pool_id": {
+            "type": "string"
+          },
+          "hex": {
+            "type": "string"
+          },
+          "active_stake": {
+            "type": "string"
+          },
+          "live_stake": {
+            "type": "string"
+          },
+          "live_saturation": {
+            "type": "number",
+            "format": "double"
+          },
+          "blocks_minted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "declared_pledge": {
+            "type": "string"
+          },
+          "margin_cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "fixed_cost": {
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/BFPoolMetadataEmbedDto"
+          }
+        }
+      },
+      "BFPoolMetadataEmbedDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "ticker": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "homepage": {
+            "type": "string"
+          }
+        }
+      },
+      "BFNetworkDto": {
+        "type": "object",
+        "properties": {
+          "supply": {
+            "$ref": "#/components/schemas/Supply"
+          },
+          "stake": {
+            "$ref": "#/components/schemas/Stake"
+          }
+        }
+      },
+      "Stake": {
+        "type": "object",
+        "properties": {
+          "live": {
+            "type": "string"
+          },
+          "active": {
+            "type": "string"
+          }
+        }
+      },
+      "Supply": {
+        "type": "object",
+        "properties": {
+          "max": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "circulating": {
+            "type": "string"
+          },
+          "locked": {
+            "type": "string"
+          },
+          "treasury": {
+            "type": "string"
+          },
+          "reserves": {
+            "type": "string"
+          }
+        }
+      },
+      "BFEraDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "$ref": "#/components/schemas/EraBoundary"
+          },
+          "end": {
+            "$ref": "#/components/schemas/EraBoundary"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/EraParameters"
+          }
+        }
+      },
+      "EraBoundary": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "slot": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "epoch": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EraParameters": {
+        "type": "object",
+        "properties": {
+          "epoch_length": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "slot_length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "safe_zone": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BFMetadataLabelDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "cip10": {
+            "type": "string"
+          },
+          "count": {
+            "type": "string"
+          }
+        }
+      },
+      "BFMetadataJsonDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "json_metadata": {
+            "type": "string"
+          }
+        }
+      },
+      "BFMetadataCborDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "cbor_metadata": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "string"
+          }
+        }
+      },
+      "BFProposalListItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": "string"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "governance_type": {
+            "type": "string"
+          }
+        }
+      },
+      "BFProposalDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": "string"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "governance_type": {
+            "type": "string"
+          },
+          "governance_description": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "deposit": {
+            "type": "string"
+          },
+          "return_address": {
+            "type": "string"
+          },
+          "ratified_epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enacted_epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dropped_epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expired_epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiration": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BFProposalWithdrawalDto": {
+        "type": "object",
+        "properties": {
+          "stake_address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        }
+      },
+      "BFProposalVoteDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "voter_role": {
+            "type": "string"
+          },
+          "voter": {
+            "type": "string"
+          },
+          "vote": {
+            "type": "string"
+          }
+        }
+      },
+      "BFProposalParametersDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": "string"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/JsonNode"
+          }
+        }
+      },
+      "BFProposalMetadataDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": "string"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "url": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "json_metadata": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "bytes": {
+            "type": "string"
+          }
+        }
+      },
+      "BFDRepListItemDto": {
+        "type": "object",
+        "properties": {
+          "drep_id": {
+            "type": "string"
+          },
+          "hex": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "has_script": {
+            "type": "boolean"
+          },
+          "retired": {
+            "type": "boolean"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "last_active_epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/BFDRepListMetadataDto"
+          }
+        }
+      },
+      "BFDRepListMetadataDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "json_metadata": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "bytes": {
+            "type": "string"
+          }
+        }
+      },
+      "BFDRepDto": {
+        "type": "object",
+        "properties": {
+          "drep_id": {
+            "type": "string"
+          },
+          "hex": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "active_epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "has_script": {
+            "type": "boolean"
+          },
+          "retired": {
+            "type": "boolean"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "last_active_epoch": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BFDRepVoteDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "proposal_id": {
+            "type": "string"
+          },
+          "proposal_tx_hash": {
+            "type": "string"
+          },
+          "proposal_cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "vote": {
+            "type": "string"
+          }
+        }
+      },
+      "BFDRepUpdateDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "cert_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "action": {
+            "type": "string"
+          },
+          "deposit": {
+            "type": "string"
+          }
+        }
+      },
+      "BFDRepMetadataDto": {
+        "type": "object",
+        "properties": {
+          "drep_id": {
+            "type": "string"
+          },
+          "hex": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "json_metadata": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "bytes": {
+            "type": "string"
+          }
+        }
+      },
+      "BFDRepDelegatorDto": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        }
+      },
+      "BFGenesisDto": {
+        "type": "object",
+        "properties": {
+          "active_slots_coefficient": {
+            "type": "number",
+            "format": "double"
+          },
+          "update_quorum": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_lovelace_supply": {
+            "type": "string"
+          },
+          "network_magic": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "epoch_length": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "system_start": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "slots_per_kes_period": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "slot_length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_kes_evolutions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "security_param": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BFEpochDto": {
+        "type": "object",
+        "properties": {
+          "epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "start_time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "end_time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "first_block_time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "last_block_time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tx_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output": {
+            "type": "string"
+          },
+          "fees": {
+            "type": "string"
+          },
+          "active_stake": {
+            "type": "string"
+          }
+        }
+      },
+      "BFEpochStakeDto": {
+        "type": "object",
+        "properties": {
+          "stake_address": {
+            "type": "string"
+          },
+          "pool_id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        }
+      },
+      "BFEpochStakePoolDto": {
+        "type": "object",
+        "properties": {
+          "stake_address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        }
+      },
+      "BFProtocolParamsDto": {
+        "type": "object",
+        "properties": {
+          "epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "min_fee_a": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "min_fee_b": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_block_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_tx_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_block_header_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "key_deposit": {
+            "type": "string"
+          },
+          "pool_deposit": {
+            "type": "string"
+          },
+          "a0": {
+            "type": "number"
+          },
+          "rho": {
+            "type": "number"
+          },
+          "tau": {
+            "type": "number"
+          },
+          "decentralisation_param": {
+            "type": "number"
+          },
+          "extra_entropy": {
+            "type": "string"
+          },
+          "protocol_major_ver": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "protocol_minor_ver": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "min_utxo": {
+            "type": "string"
+          },
+          "min_pool_cost": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "cost_models": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          "cost_models_raw": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          "price_mem": {
+            "type": "number"
+          },
+          "price_step": {
+            "type": "number"
+          },
+          "max_tx_ex_mem": {
+            "type": "string"
+          },
+          "max_tx_ex_steps": {
+            "type": "string"
+          },
+          "max_block_ex_mem": {
+            "type": "string"
+          },
+          "max_block_ex_steps": {
+            "type": "string"
+          },
+          "max_val_size": {
+            "type": "string"
+          },
+          "collateral_percent": {
+            "type": "number"
+          },
+          "max_collateral_inputs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "coins_per_utxo_size": {
+            "type": "string"
+          },
+          "coins_per_utxo_word": {
+            "type": "string"
+          },
+          "pvt_motion_no_confidence": {
+            "type": "number"
+          },
+          "pvt_committee_normal": {
+            "type": "number"
+          },
+          "pvt_committee_no_confidence": {
+            "type": "number"
+          },
+          "pvt_hard_fork_initiation": {
+            "type": "number"
+          },
+          "dvt_motion_no_confidence": {
+            "type": "number"
+          },
+          "dvt_committee_normal": {
+            "type": "number"
+          },
+          "dvt_committee_no_confidence": {
+            "type": "number"
+          },
+          "dvt_update_to_constitution": {
+            "type": "number"
+          },
+          "dvt_hard_fork_initiation": {
+            "type": "number"
+          },
+          "dvt_treasury_withdrawal": {
+            "type": "number"
+          },
+          "committee_min_size": {
+            "type": "string"
+          },
+          "committee_max_term_length": {
+            "type": "string"
+          },
+          "gov_action_lifetime": {
+            "type": "string"
+          },
+          "gov_action_deposit": {
+            "type": "string"
+          },
+          "drep_deposit": {
+            "type": "string"
+          },
+          "drep_activity": {
+            "type": "string"
+          },
+          "min_fee_ref_script_cost_per_byte": {
+            "type": "number"
+          },
+          "e_max": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "n_opt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pvt_p_p_security_group": {
+            "type": "number"
+          },
+          "dvt_p_p_network_group": {
+            "type": "number"
+          },
+          "dvt_p_p_economic_group": {
+            "type": "number"
+          },
+          "dvt_p_p_technical_group": {
+            "type": "number"
+          },
+          "dvt_p_p_gov_group": {
+            "type": "number"
+          },
+          "pvtpp_security_group": {
+            "type": "number"
+          }
+        }
+      },
+      "BFBlockDTO": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "epoch_slot": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "slot_leader": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tx_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "output": {
+            "type": "string"
+          },
+          "fees": {
+            "type": "string"
+          },
+          "block_vrf": {
+            "type": "string"
+          },
+          "op_cert": {
+            "type": "string"
+          },
+          "op_cert_counter": {
+            "type": "string"
+          },
+          "previous_block": {
+            "type": "string"
+          },
+          "next_block": {
+            "type": "string"
+          },
+          "confirmations": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BFBlockTxCborDTO": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "cbor": {
+            "type": "string"
+          }
+        }
+      },
+      "BFBlockAddressDTO": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BFBlockAddressTxDTO"
+            }
+          }
+        }
+      },
+      "BFBlockAddressTxDTO": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAssetDTO": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAssetDetailDTO": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "asset_name": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "initial_mint_tx_hash": {
+            "type": "string"
+          },
+          "mint_or_burn_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "onchain_metadata": {
+            "type": "object"
+          },
+          "onchain_metadata_standard": {
+            "type": "string"
+          },
+          "onchain_metadata_extra": {
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/Metadata"
+          }
+        }
+      },
+      "Metadata": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "ticker": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string"
+          },
+          "decimals": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BFAssetTransactionDTO": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "tx_index": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_time": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BFAssetHistoryDTO": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAssetAddressDTO": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "Amount": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          }
+        }
+      },
+      "BFAddressDTO": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Amount"
+            }
+          },
+          "stake_address": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "script": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BFAddressUtxoDTO": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": "string"
+          },
+          "tx_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "output_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Amount"
+            }
+          },
+          "block": {
+            "type": "string"
+          },
+          "data_hash": {
+            "type": "string"
+          },
+          "inline_datum": {
+            "type": "string"
+          },
+          "reference_script_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAddressTransactionDTO": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "tx_index": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_time": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BFAddressTotalDTO": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "received_sum": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Amount"
+            }
+          },
+          "sent_sum": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Amount"
+            }
+          },
+          "tx_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BFAccountContentDto": {
+        "type": "object",
+        "properties": {
+          "stake_address": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "registered": {
+            "type": "boolean"
+          },
+          "active_epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlled_amount": {
+            "type": "string"
+          },
+          "rewards_sum": {
+            "type": "string"
+          },
+          "withdrawals_sum": {
+            "type": "string"
+          },
+          "reserves_sum": {
+            "type": "string"
+          },
+          "treasury_sum": {
+            "type": "string"
+          },
+          "withdrawable_amount": {
+            "type": "string"
+          },
+          "pool_id": {
+            "type": "string"
+          },
+          "drep_id": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAccountWithdrawalDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "tx_slot": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_height": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BFAccountUtxoDto": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": "string"
+          },
+          "tx_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "output_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Amount"
+            }
+          },
+          "block": {
+            "type": "string"
+          },
+          "data_hash": {
+            "type": "string"
+          },
+          "inline_datum": {
+            "type": "string"
+          },
+          "reference_script_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAccountTransactionDto": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": "string"
+          },
+          "tx_index": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_time": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BFAccountRewardDto": {
+        "type": "object",
+        "properties": {
+          "epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "pool_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAccountRegistrationDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "deposit": {
+            "type": "string"
+          },
+          "tx_slot": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_height": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BFAccountMirDto": {
+        "type": "object",
+        "properties": {
+          "tx_hash": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAccountHistoryDto": {
+        "type": "object",
+        "properties": {
+          "active_epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "pool_id": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAccountDelegationDto": {
+        "type": "object",
+        "properties": {
+          "active_epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tx_hash": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "pool_id": {
+            "type": "string"
+          },
+          "tx_slot": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "block_height": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BFAccountAddressDto": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          }
+        }
+      },
+      "BFAccountAddressesTotalDto": {
+        "type": "object",
+        "properties": {
+          "stake_address": {
+            "type": "string"
+          },
+          "received_sum": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Amount"
+            }
+          },
+          "sent_sum": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Amount"
+            }
+          },
+          "tx_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BFAccountAddressAssetDto": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "BFRootDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

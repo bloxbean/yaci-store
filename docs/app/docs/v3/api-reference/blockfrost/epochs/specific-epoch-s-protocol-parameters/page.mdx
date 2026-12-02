@@ -1,0 +1,42 @@
+---
+title: "Specific Epoch's Protocol Parameters"
+description: "Return the protocol parameters for the epoch specified."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Specific Epoch's Protocol Parameters
+
+<ApiEndpoint api="blockfrost" op="getProtocolParamsByEpochNo" />
+
+<ApiDescription api="blockfrost" op="getProtocolParamsByEpochNo" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/epochs/{number}/parameters'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/epochs/{number}/parameters', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getProtocolParamsByEpochNo" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getProtocolParamsByEpochNo" status="200" />

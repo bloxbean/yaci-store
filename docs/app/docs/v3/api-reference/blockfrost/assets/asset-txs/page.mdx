@@ -1,0 +1,46 @@
+---
+title: "Asset txs"
+description: "Returns hashes of transactions that created an output holding the asset, based on address_utxo."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Asset txs
+
+<ApiEndpoint api="blockfrost" op="getAssetTxs" />
+
+<ApiDescription api="blockfrost" op="getAssetTxs" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/assets/{asset}/txs'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/assets/{asset}/txs', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAssetTxs" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getAssetTxs" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAssetTxs" status="200" />

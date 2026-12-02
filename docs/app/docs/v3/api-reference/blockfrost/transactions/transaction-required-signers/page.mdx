@@ -1,0 +1,42 @@
+---
+title: "Transaction required signers"
+description: "List the required signers (required_signers field of the transaction body) as objects with a witness_hash key holding the hex key hash."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction required signers
+
+<ApiEndpoint api="blockfrost" op="getTxRequiredSigners" />
+
+<ApiDescription api="blockfrost" op="getTxRequiredSigners" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/txs/{hash}/required_signers'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/txs/{hash}/required_signers', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getTxRequiredSigners" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getTxRequiredSigners" status="200" />

@@ -1,0 +1,46 @@
+---
+title: "Stake pool delegators"
+description: "List of current delegators to a stake pool."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Stake pool delegators
+
+<ApiEndpoint api="blockfrost" op="getPoolDelegators" />
+
+<ApiDescription api="blockfrost" op="getPoolDelegators" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/pools/{poolId}/delegators'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/pools/{poolId}/delegators', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getPoolDelegators" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getPoolDelegators" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getPoolDelegators" status="200" />

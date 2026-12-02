@@ -1,0 +1,46 @@
+---
+title: "Get account reward rest"
+description: "Retrieve non-pool rewards by address."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get account reward rest
+
+<ApiEndpoint api="core" op="getAccountRewardRest" />
+
+<ApiDescription api="core" op="getAccountRewardRest" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/accounts/{address}/reward_rest'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/accounts/{address}/reward_rest', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getAccountRewardRest" location="path" />
+
+### Query parameters
+
+<ApiParameters api="core" op="getAccountRewardRest" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getAccountRewardRest" status="200" />

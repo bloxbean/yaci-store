@@ -1,0 +1,42 @@
+---
+title: "Get current stake address balance"
+description: "Returns the current aggregated lovelace balance for a stake account."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get current stake address balance
+
+<ApiEndpoint api="core" op="getStakeAddressBalance" />
+
+<ApiDescription api="core" op="getStakeAddressBalance" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/accounts/{stakeAddress}/balance'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/accounts/{stakeAddress}/balance', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getStakeAddressBalance" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getStakeAddressBalance" status="200" />

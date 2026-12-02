@@ -1,0 +1,46 @@
+---
+title: "List proposals by return address"
+description: "Proposals whose deposit return address equals address, sorted by slot."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List proposals by return address
+
+<ApiEndpoint api="core" op="getGovActionProposalByReturnAddress" />
+
+<ApiDescription api="core" op="getGovActionProposalByReturnAddress" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/proposals/return-address/{address}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/proposals/return-address/{address}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getGovActionProposalByReturnAddress" location="path" />
+
+### Query parameters
+
+<ApiParameters api="core" op="getGovActionProposalByReturnAddress" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getGovActionProposalByReturnAddress" status="200" />

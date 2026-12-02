@@ -1,0 +1,46 @@
+---
+title: "Get available rewards for an address"
+description: "Retrieve unwithdrawn rewards for a specific address with pagination."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get available rewards for an address
+
+<ApiEndpoint api="core" op="getUnwithdrawnRewardsByAddress" />
+
+<ApiDescription api="core" op="getUnwithdrawnRewardsByAddress" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/accounts/{address}/rewards/available'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/accounts/{address}/rewards/available', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getUnwithdrawnRewardsByAddress" location="path" />
+
+### Query parameters
+
+<ApiParameters api="core" op="getUnwithdrawnRewardsByAddress" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getUnwithdrawnRewardsByAddress" status="200" />

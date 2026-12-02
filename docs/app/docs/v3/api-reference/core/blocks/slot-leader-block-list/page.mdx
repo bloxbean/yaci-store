@@ -1,0 +1,46 @@
+---
+title: "Slot Leader Block List"
+description: "Returns the blocks produced by a pool in an epoch (hash, number, epoch, pool id)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Slot Leader Block List
+
+<ApiEndpoint api="core" op="getBlocksBySlotLeaderEpoch" />
+
+<ApiDescription api="core" op="getBlocksBySlotLeaderEpoch" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blocks/pool/{poolId}?epoch=%7Bepoch%7D'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blocks/pool/{poolId}?epoch=%7Bepoch%7D', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getBlocksBySlotLeaderEpoch" location="path" />
+
+### Query parameters
+
+<ApiParameters api="core" op="getBlocksBySlotLeaderEpoch" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getBlocksBySlotLeaderEpoch" status="200" />

@@ -1,0 +1,42 @@
+---
+title: "Export all daily tables for one day"
+description: "Runs the export of every enabled DAILY-partitioned table for the given date (yyyy-MM-dd)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Export all daily tables for one day
+
+<ApiEndpoint api="analytics" op="exportDate" />
+
+<ApiDescription api="analytics" op="exportDate" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/analytics/admin/export/date/{date}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/admin/export/date/{date}', {
+  method: 'POST'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="analytics" op="exportDate" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="exportDate" status="200" />

@@ -1,0 +1,36 @@
+---
+title: "List post-action plugins"
+description: "List all post-action plugins with execution metrics"
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List post-action plugins
+
+<ApiEndpoint api="core" op="listPostActions" />
+
+<ApiDescription api="core" op="listPostActions" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/admin/plugins/post-actions'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/admin/plugins/post-actions', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="listPostActions" status="200" />

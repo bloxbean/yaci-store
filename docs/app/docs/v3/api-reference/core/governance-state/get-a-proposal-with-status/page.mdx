@@ -1,0 +1,42 @@
+---
+title: "Get a proposal with status"
+description: "One proposal with status and voting stats (same status rules as the list)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get a proposal with status
+
+<ApiEndpoint api="core" op="getProposalById" />
+
+<ApiDescription api="core" op="getProposalById" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance-state/proposals/{txHash}/{index}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance-state/proposals/{txHash}/{index}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getProposalById" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getProposalById" status="200" />

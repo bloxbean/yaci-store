@@ -1,0 +1,46 @@
+---
+title: "Address transactions"
+description: "Transactions that created outputs at the address or spent its outputs."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Address transactions
+
+<ApiEndpoint api="blockfrost" op="getAddressTransactions" />
+
+<ApiDescription api="blockfrost" op="getAddressTransactions" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/addresses/{address}/transactions'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/addresses/{address}/transactions', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAddressTransactions" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getAddressTransactions" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAddressTransactions" status="200" />

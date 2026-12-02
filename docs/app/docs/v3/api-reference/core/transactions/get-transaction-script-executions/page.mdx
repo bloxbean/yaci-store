@@ -1,0 +1,42 @@
+---
+title: "Get transaction script executions"
+description: "Returns the Plutus script executions of a transaction, one per redeemer, with script hash and content, redeemer tag, index, data and execution units, and the datum."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get transaction script executions
+
+<ApiEndpoint api="core" op="getTxContractDetails" />
+
+<ApiDescription api="core" op="getTxContractDetails" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/txs/{txHash}/scripts'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/txs/{txHash}/scripts', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getTxContractDetails" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getTxContractDetails" status="200" />

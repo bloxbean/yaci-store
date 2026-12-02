@@ -1,0 +1,46 @@
+---
+title: "Reset the export state of a date range"
+description: "Deletes the export-state records of every day between startDate and endDate (inclusive, yyyy-MM-dd) for the given table."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Reset the export state of a date range
+
+<ApiEndpoint api="analytics" op="resetStateRange" />
+
+<ApiDescription api="analytics" op="resetStateRange" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request DELETE \
+  --url 'http://localhost:8080/api/v1/analytics/admin/state/{tableName}/range?startDate=%7BstartDate%7D&endDate=%7BendDate%7D'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/admin/state/{tableName}/range?startDate=%7BstartDate%7D&endDate=%7BendDate%7D', {
+  method: 'DELETE'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="analytics" op="resetStateRange" location="path" />
+
+### Query parameters
+
+<ApiParameters api="analytics" op="resetStateRange" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="resetStateRange" status="200" />

@@ -1,0 +1,64 @@
+---
+title: "Query either all or a subset of properties of the given subjects"
+description: "Batch version of GET /api/v1/tokens/subject/{subject}."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Query either all or a subset of properties of the given subjects
+
+<ApiEndpoint api="core" op="getSubjects" />
+
+<ApiDescription api="core" op="getSubjects" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/tokens/subject/query' \
+  --header 'Content-Type: application/json;charset=utf-8' \
+  --data '{
+  "subjects": [
+    "string"
+  ],
+  "properties": [
+    "string"
+  ]
+}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/tokens/subject/query', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json;charset=utf-8' },
+  body: JSON.stringify({
+    "subjects": [
+      "string"
+    ],
+    "properties": [
+      "string"
+    ]
+  })
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="core" op="getSubjects" location="query" />
+
+## Request body
+
+<ApiRequestBody api="core" op="getSubjects" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getSubjects" status="200" />

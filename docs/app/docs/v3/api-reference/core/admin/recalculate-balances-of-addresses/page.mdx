@@ -1,0 +1,48 @@
+---
+title: "Recalculate balances of addresses"
+description: "Body: JSON array of addresses."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Recalculate balances of addresses
+
+<ApiEndpoint api="core" op="calculateAddressBalance" />
+
+<ApiDescription api="core" op="calculateAddressBalance" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/admin/calculate-address-balance' \
+  --header 'Content-Type: application/json' \
+  --data '[
+  "string"
+]'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/admin/calculate-address-balance', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify([
+    "string"
+  ])
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Request body
+
+<ApiRequestBody api="core" op="calculateAddressBalance" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="calculateAddressBalance" status="200" />

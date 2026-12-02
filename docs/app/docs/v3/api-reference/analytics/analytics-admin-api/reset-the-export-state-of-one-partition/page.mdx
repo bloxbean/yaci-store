@@ -1,0 +1,42 @@
+---
+title: "Reset the export state of one partition"
+description: "Deletes the export-state record of one partition (e.g."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Reset the export state of one partition
+
+<ApiEndpoint api="analytics" op="resetState" />
+
+<ApiDescription api="analytics" op="resetState" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request DELETE \
+  --url 'http://localhost:8080/api/v1/analytics/admin/state/{tableName}/{partitionValue}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/admin/state/{tableName}/{partitionValue}', {
+  method: 'DELETE'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="analytics" op="resetState" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="resetState" status="200" />

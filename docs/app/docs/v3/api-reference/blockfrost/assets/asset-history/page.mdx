@@ -1,0 +1,46 @@
+---
+title: "Asset history"
+description: "Returns the mint and burn events of an asset."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Asset history
+
+<ApiEndpoint api="blockfrost" op="getAssetHistory" />
+
+<ApiDescription api="blockfrost" op="getAssetHistory" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/assets/{asset}/history'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/assets/{asset}/history', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAssetHistory" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getAssetHistory" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAssetHistory" status="200" />

@@ -1,0 +1,44 @@
+---
+title: "Blockfrost APIs"
+description: "Yaci Store Blockfrost APIs reference"
+---
+
+import { ApiOperationList } from '@/components/api-reference'
+import { Callout } from 'nextra/components'
+
+# Blockfrost APIs
+
+Yaci Store serves endpoints whose paths and response shapes follow the
+[Blockfrost API](https://docs.blockfrost.io), so Blockfrost clients and SDKs can point at a
+self-hosted node. This reference lists every Blockfrost-compatible endpoint available in
+**Yaci Store 3.0.0-beta5**, with the parameters and response schemas this implementation uses.
+
+<Callout type="info">
+Generated from the OpenAPI spec of a beta5 instance (Swagger UI definition **Blockfrost APIs**,
+raw spec at `/v3/api-docs/blockfrost`). Descriptions that the spec leaves empty were taken from
+the source code. For setup see [Blockfrost APIs → Overview](/docs/v3/blockfrost/overview) and
+[Configuration](/docs/v3/blockfrost/configuration).
+</Callout>
+
+## Base URL
+
+Paths start with `${blockfrost.apiPrefix}`, which the `blockfrost` profile sets to
+`/api/v1/blockfrost`. With the default port the base URL is `http://localhost:8080/api/v1/blockfrost`.
+
+## Enabling
+
+```properties
+# Activate the profiles; ledger-state is needed for account, reward and epoch-stake data
+spring.profiles.active=ledger-state,blockfrost
+
+# or set the master flag directly
+store.extensions.blockfrost.enabled=true
+```
+
+Each resource group can be turned off on its own with
+`store.extensions.blockfrost.<group>.enabled=false`. See
+[Configuration](/docs/v3/blockfrost/configuration) for the flag names.
+
+## Operations
+
+<ApiOperationList api="blockfrost" />

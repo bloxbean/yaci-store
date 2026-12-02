@@ -1,0 +1,46 @@
+---
+title: "Assets of a specific policy"
+description: "Returns the units minted under a policy with their net quantity."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Assets of a specific policy
+
+<ApiEndpoint api="blockfrost" op="getPolicyAssets" />
+
+<ApiDescription api="blockfrost" op="getPolicyAssets" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/assets/policy/{policy_id}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/assets/policy/{policy_id}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getPolicyAssets" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getPolicyAssets" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getPolicyAssets" status="200" />

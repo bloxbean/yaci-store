@@ -1,0 +1,46 @@
+---
+title: "Address UTXOs of a given asset"
+description: "Unspent outputs of the address that contain the given asset."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Address UTXOs of a given asset
+
+<ApiEndpoint api="blockfrost" op="getAddressUtxosForAsset" />
+
+<ApiDescription api="blockfrost" op="getAddressUtxosForAsset" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/addresses/{address}/utxos/{asset}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/addresses/{address}/utxos/{asset}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAddressUtxosForAsset" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getAddressUtxosForAsset" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAddressUtxosForAsset" status="200" />

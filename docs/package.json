@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "next build && pagefind --site out --output-path out/_pagefind && node scripts/generate-redirects.js",
     "start": "next start",
-    "export": "next build && pagefind --site out --output-path out/_pagefind && node scripts/generate-redirects.js"
+    "export": "next build && pagefind --site out --output-path out/_pagefind && node scripts/generate-redirects.js",
+    "api-reference": "node scripts/generate-api-reference.mjs"
   },
   "repository": {
     "type": "git",

@@ -1,0 +1,42 @@
+---
+title: "Per-block transaction statistics"
+description: "Blocks in the epoch range with their transaction load: block_number, block_hash, epoch, slot, tx_count, total_fees, avg_fee, valid_tx_count, invalid_tx_count."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Per-block transaction statistics
+
+<ApiEndpoint api="analytics" op="getBlockTxStats" />
+
+<ApiDescription api="analytics" op="getBlockTxStats" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/analytics/query/transactions/block-stats?startEpoch=300&endEpoch=300'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/query/transactions/block-stats?startEpoch=300&endEpoch=300', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="analytics" op="getBlockTxStats" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="getBlockTxStats" status="200" />

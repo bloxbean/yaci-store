@@ -1,0 +1,36 @@
+---
+title: "Blockchain eras"
+description: "Returns era summaries built from the eras recorded by the store and the genesis configuration."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Blockchain eras
+
+<ApiEndpoint api="blockfrost" op="getNetworkEras" />
+
+<ApiDescription api="blockfrost" op="getNetworkEras" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/network/eras'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/network/eras', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getNetworkEras" status="200" />

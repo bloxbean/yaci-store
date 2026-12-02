@@ -1,4 +1,6 @@
 export default {
-  "api-overview": "API Overview",
-  "endpoint-list": "Endpoint List"
+  "api-overview": "Overview",
+  "core": "Core APIs",
+  "blockfrost": "Blockfrost APIs",
+  "analytics": "Analytics APIs"
 }

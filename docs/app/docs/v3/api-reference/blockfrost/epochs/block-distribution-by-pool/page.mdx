@@ -1,0 +1,46 @@
+---
+title: "Block distribution by pool"
+description: "Return the block minted for the epoch specified by stake pool."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Block distribution by pool
+
+<ApiEndpoint api="blockfrost" op="getEpochBlocksByPool" />
+
+<ApiDescription api="blockfrost" op="getEpochBlocksByPool" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/epochs/{number}/blocks/{pool_id}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/epochs/{number}/blocks/{pool_id}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getEpochBlocksByPool" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getEpochBlocksByPool" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getEpochBlocksByPool" status="200" />

@@ -2,6 +2,7 @@ import Script from 'next/script'
 import { Head } from 'nextra/components'
 import 'nextra-theme-docs/style.css'
 import './globals.css'
+import './api-reference.css'
 
 export const metadata = {
   title: {

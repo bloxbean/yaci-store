@@ -1,0 +1,46 @@
+---
+title: "List votes for proposals of a transaction"
+description: "Votes on any proposal submitted in the given transaction (matched on gov_action_tx_hash), sorted by slot."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List votes for proposals of a transaction
+
+<ApiEndpoint api="core" op="getVotingProceduresByGovActionProposalTx" />
+
+<ApiDescription api="core" op="getVotingProceduresByGovActionProposalTx" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/proposals/{txHash}/votes'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/proposals/{txHash}/votes', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getVotingProceduresByGovActionProposalTx" location="path" />
+
+### Query parameters
+
+<ApiParameters api="core" op="getVotingProceduresByGovActionProposalTx" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getVotingProceduresByGovActionProposalTx" status="200" />

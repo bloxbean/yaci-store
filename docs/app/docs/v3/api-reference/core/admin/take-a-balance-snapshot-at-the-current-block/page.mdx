@@ -1,0 +1,36 @@
+---
+title: "Take a balance snapshot at the current block"
+description: "Stops sync and, in the background after ~5 s, runs the balance snapshot batch job at the current sync cursor (store.account.balance-calc-batch-mode: utxo or tx-amount)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Take a balance snapshot at the current block
+
+<ApiEndpoint api="core" op="takeBalanceSnapshot" />
+
+<ApiDescription api="core" op="takeBalanceSnapshot" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/admin/balance-snapshot'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/admin/balance-snapshot', {
+  method: 'POST'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="takeBalanceSnapshot" status="200" />

@@ -1,0 +1,46 @@
+---
+title: "DRep delegators"
+description: "Stake addresses whose current vote delegation points to the DRep."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# DRep delegators
+
+<ApiEndpoint api="blockfrost" op="getDRepDelegators" />
+
+<ApiDescription api="blockfrost" op="getDRepDelegators" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/governance/dreps/{drep_id}/delegators'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/governance/dreps/{drep_id}/delegators', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getDRepDelegators" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getDRepDelegators" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getDRepDelegators" status="200" />

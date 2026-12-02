@@ -1,0 +1,42 @@
+---
+title: "Get native script JSON"
+description: "Returns the JSON form of a native (timelock) script in json; for Plutus scripts json is null."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get native script JSON
+
+<ApiEndpoint api="core" op="getScriptJsonByHash" />
+
+<ApiDescription api="core" op="getScriptJsonByHash" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/scripts/{scriptHash}/json'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/scripts/{scriptHash}/json', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getScriptJsonByHash" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getScriptJsonByHash" status="200" />

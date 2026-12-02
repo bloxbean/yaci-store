@@ -1,0 +1,36 @@
+---
+title: "Start chain sync"
+description: "Starts the chain-sync process if it is not running and returns Sync started; otherwise returns Skipped as sync is already running."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Start chain sync
+
+<ApiEndpoint api="core" op="startSync" />
+
+<ApiDescription api="core" op="startSync" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/admin/start-sync'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/admin/start-sync', {
+  method: 'POST'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="startSync" status="200" />

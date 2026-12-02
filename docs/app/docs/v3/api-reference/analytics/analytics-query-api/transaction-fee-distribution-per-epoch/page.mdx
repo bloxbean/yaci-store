@@ -1,0 +1,42 @@
+---
+title: "Transaction fee distribution per epoch"
+description: "Fee percentiles per epoch (lovelace): min_fee, max_fee, avg_fee, median_fee, p25_fee, p75_fee, p90_fee, p95_fee, p99_fee plus tx_count and total_fees."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction fee distribution per epoch
+
+<ApiEndpoint api="analytics" op="getFeeDistribution" />
+
+<ApiDescription api="analytics" op="getFeeDistribution" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/analytics/query/transactions/fee-distribution?startEpoch=300&endEpoch=301'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/query/transactions/fee-distribution?startEpoch=300&endEpoch=301', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="analytics" op="getFeeDistribution" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="getFeeDistribution" status="200" />

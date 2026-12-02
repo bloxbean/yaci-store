@@ -1,0 +1,2538 @@
+{
+  "tags": {
+    "Block Service": "Blocks from the blocks store: lookup by number or hash, paginated lists, per-epoch and per-pool lists, and raw block CBOR. Enabled by `store.blocks.enabled` / `store.blocks.api-enabled` (default true); the CBOR endpoints also need `store.blocks.save-cbor=true`, and `/blocks/{block}/txs` is served by the transaction store.",
+    "Transaction Service": "Transaction details, inputs/outputs, witnesses, withdrawals, CBOR, metadata, script executions and UTxO lookups. Served by the transaction, utxo, metadata and script stores, each controlled by its own `store.<name>.enabled` / `store.<name>.api-enabled` flags (default true).",
+    "Address Service": "Unspent outputs and transactions by address, payment key hash (`addr_vkh`) or stake address, from the UTXO store (`store.utxo.enabled` / `store.utxo.api-enabled`, default true).",
+    "Asset Service": "Native asset mint/burn history and supply from the assets store (`store.assets.enabled`), plus asset UTxOs and transactions from the UTXO store (`store.utxo.enabled`). Both default to enabled.",
+    "Asset API": "Addresses holding a given asset, read from the account aggregate's address balance table. Requires `store.account.enabled=true` and `store.account.api-enabled=true`; data is present only when `store.account.balance-aggregation-enabled=true` and `store.account.address-balance-enabled=true`.",
+    "Epoch Service": "Epoch summaries from the epoch aggregate (`store.epoch-aggr.enabled`, false in the shipped config; the `ledger-state` profile enables it with `store.epoch-aggr.epoch-calculation-enabled=true`). When local node queries are not enabled, this tag also serves protocol parameters stored by the epoch store.",
+    "Local Epoch Service": "Protocol parameters fetched from a local Cardano node through a node-to-client local state query. Active when `store.epoch.endpoints.epoch.local.enabled=true` and `store.cardano.n2c-node-socket-path` or `store.cardano.n2c-host` is set; it then replaces the stored-parameter endpoints on the same paths.",
+    "Network API": "Network supply and active stake per epoch from the AdaPot aggregation. Requires `store.adapot.enabled` and `store.adapot.api-enabled`.",
+    "Network Service": "Protocol parameter update proposals (Shelley to Babbage era update mechanism) from the epoch store (`store.epoch.enabled` / `store.epoch.api-enabled`, default true).",
+    "Staking Service": "Stake address registration, deregistration and delegation certificates from the staking store (`store.staking.enabled` / `store.staking.api-enabled`, default true).",
+    "Pool Service": "Pool registration and retirement certificates and per-epoch pool details from the staking store (`store.staking.enabled` / `store.staking.api-enabled`, default true).",
+    "Script Service": "Native and Plutus scripts and datums seen on chain, from the script store (`store.script.enabled` / `store.script.api-enabled`, default true).",
+    "MIR Service": "Move instantaneous reward (MIR) certificates from the MIR store (`store.mir.enabled` / `store.mir.api-enabled`, default true).",
+    "Reward API": "Pool rewards, non-pool rewards (treasury withdrawals, proposal refunds) and withdrawable balances computed by the AdaPot aggregation. Requires `store.adapot.enabled` and `store.adapot.api-enabled` (`ledger-state` profile).",
+    "EpochStake API": "Active stake snapshots per account and pool, calculated by the AdaPot aggregate. Requires `store.adapot.enabled=true` and `store.adapot.api-enabled=true` (for example the `ledger-state` profile).",
+    "Tx Submission Service": "Submit a signed transaction. Present only when a submission backend is configured: `store.cardano.submit-api-url` (cardano-submit-api proxy, this tag), otherwise `store.cardano.ogmios-url` (tag `Ogmios Tx Submission Service`) or a local node via `store.cardano.n2c-node-socket-path` / `store.cardano.n2c-host` (tag `Local Tx Submission Service`).",
+    "Utilities": "Transaction script evaluation from the submit component (`store.submit.enabled`, default true). The evaluator is set by `store.submit.tx-evaluator-mode`: `SCALUS` (default, local, resolves inputs from the store's UTXO data) or `OGMIOS` (needs `store.cardano.ogmios-url`).",
+    "Admin API": "Operational endpoints that stop, start or restart chain sync and schedule balance recalculation or snapshots. Enabled with `store.admin.api-enabled=true` (off by default).",
+    "Scheduler Admin API": "Read-only status of scheduler plugins. Enabled with `store.admin.api-enabled=true`.",
+    "Plugin API": "Read-only, in-memory execution metrics for filter, pre-action, post-action, event-handler, scheduler and init plugins. Controlled by `store.plugins.api-enabled` (default `true`).",
+    "VotingProcedure Service": "Votes (voting procedures) cast by DReps, SPOs and committee members, as indexed from transactions. Part of the governance store (`store.governance.enabled`, `store.governance.api-enabled`); toggled by `store.governance.endpoints.vote.enabled`.",
+    "GovActionProposal Service": "Governance action proposals as submitted on chain, and the votes on them. Toggled by `store.governance.endpoints.proposal.enabled`; for computed status and tallies see the Proposal API.",
+    "DRep Service": "DRep registration, update and deregistration certificates. Toggled by `store.governance.endpoints.drep.enabled`.",
+    "Delegation Vote Service": "Vote delegation certificates from stake credentials to DReps. Toggled by `store.governance.endpoints.delegation-vote.enabled`.",
+    "Constitution Service": "Current constitution as recorded by the governance store. Toggled by `store.governance.endpoints.constitution.enabled`.",
+    "Committee Service": "Constitutional committee hot-key authorizations, resignations and current membership. Toggled by `store.governance.endpoints.committee.enabled`.",
+    "Local DRep Service": "DRep stake distribution read from a connected Cardano node over node-to-client (n2c). Requires `store.cardano.n2c-node-socket-path` or `store.cardano.n2c-host`; toggled by `store.governance.endpoints.drep.live.enabled`.",
+    "Local Constitution Service": "Constitution read from a connected Cardano node over n2c. Requires an n2c connection; toggled by `store.governance.endpoints.constitution.live.enabled`.",
+    "Local Committee Service": "Constitutional committee read from a connected Cardano node over n2c. Requires an n2c connection; toggled by `store.governance.endpoints.committee.live.enabled`.",
+    "Proposal API": "Proposals with computed status and voting statistics from the governance aggregation. Requires `store.governance-aggr.enabled` and `store.governance-aggr.api-enabled` (`ledger-state` profile).",
+    "DRep API": "DRep state, deposits and voting power from the governance aggregation. Requires `store.governance-aggr.enabled` and `store.governance-aggr.api-enabled` (`ledger-state` profile).",
+    "Governance Stats API": "Per-epoch counts of DReps, proposals, committee members and votes. Requires `store.governance-aggr.enabled` and `store.governance-aggr.api-enabled` (`ledger-state` profile).",
+    "AdaPot API": "Per-epoch ada pots (treasury, reserves, fees, deposits, rewards). Requires `store.adapot.enabled` and `store.adapot.api-enabled` (`ledger-state` profile).",
+    "Account API": "Address and stake-account balances, stake account details and withdrawals. Balance endpoints need `store.account.enabled` and `store.account.api-enabled` (`ledger-state` profile); withdrawals come from the transaction store.",
+    "Token Metadata Subjects": "Token metadata merged from CIP-68 (on-chain) and CIP-26 (off-chain registry) per property, by query priority. Requires `store.assets.ext.enabled=true`.",
+    "CIP-26 Metadata": "Off-chain fungible token metadata synced from the GitHub cardano-token-registry. Requires `store.assets.ext.enabled=true`.",
+    "CIP-68 Metadata": "Fungible token metadata parsed from CIP-68 reference NFT (label 100) inline datums. Requires `store.assets.ext.enabled=true`."
+  },
+  "operations": {
+    "POST /api/v1/utxos": {
+      "summary": "Get UTxOs by output references",
+      "description": "Looks up outputs by the `tx_hash` / `output_index` pairs in the JSON request body and returns the ones found, spent or unspent. Returns 404 when none of them is found. Requires the UTXO store; spent outputs can be missing when `store.utxo.pruning-enabled=true`."
+    },
+    "GET /api/v1/utxos/{txHash}/{index}": {
+      "summary": "Get UTxO by output reference",
+      "description": "Returns one transaction output, spent or unspent, with owner address, credentials, amounts, datum and reference script data. Returns 404 if it is not stored (spent outputs are deleted when `store.utxo.pruning-enabled=true`). Requires the UTXO store.",
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400.",
+        "index": "Output index within the transaction (0-based)."
+      }
+    },
+    "POST /api/v1/utils/txs/evaluate": {
+      "summary": "Evaluate transaction execution units",
+      "description": "Evaluates the Plutus scripts of a transaction and returns the execution units per redeemer. The request body is the transaction CBOR as a hex string, sent with `Content-Type: application/cbor` (Blockfrost style). Returns 202 on success and 400 with the evaluator error when evaluation fails; the backend is chosen by `store.submit.tx-evaluator-mode`.",
+      "parameters": {
+        "version": "Response format. `5` (default) or `0` wraps the result in the Ogmios v5 JSON-WSP shape used by Blockfrost; any other value (for example `6`) returns the evaluator's result unchanged."
+      }
+    },
+    "POST /api/v1/utils/txs/evaluate/utxos": {
+      "summary": "Evaluate transaction execution units with extra UTxOs",
+      "parameters": {
+        "version": "Response format. `5` (default) or `0` wraps the result in the Ogmios v5 JSON-WSP shape used by Blockfrost; any other value (for example `6`) returns the evaluator's result unchanged."
+      }
+    },
+    "POST /api/v1/tx/submit": {
+      "summary": "Submit a signed transaction",
+      "description": "Submits a signed transaction, sent as raw CBOR bytes (`application/cbor`) or as a CBOR hex string (`text/plain`). One of three implementations serves this path, chosen by config: a proxy to cardano-submit-api when `store.cardano.submit-api-url` is set, else Ogmios when `store.cardano.ogmios-url` is set, else local node-to-client submission when `store.cardano.n2c-node-socket-path` or `store.cardano.n2c-host` is set. On success the transaction hash is returned (Ogmios and local return 202 with a JSON string, except local `text/plain` which returns 200 with the bare hash; the submit-api proxy relays the upstream response); rejections return 400 or the upstream error status."
+    },
+    "GET /api/v1/txs": {
+      "description": "Returns transaction summaries, newest first (by slot). Output addresses and totals are resolved from the UTXO store. `total` and `total_pages` are not calculated and are always `0`.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/{txHash}": {
+      "description": "Returns a transaction with inputs, outputs, collateral and reference inputs resolved from the UTXO store; inputs whose output is not stored contain only `tx_hash` and `output_index`. Returns 404 if the transaction is not found.",
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/{txHash}/witnesses": {
+      "description": "Returns the vkey and bootstrap witnesses of a transaction. Witnesses are stored only when `store.transaction.save-witness=true` (default false); otherwise the list is empty.",
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/{txHash}/withdrawals": {
+      "description": "Returns the reward withdrawals made by a transaction. Returns an empty list if there are none.",
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters)."
+      }
+    },
+    "GET /api/v1/txs/{txHash}/utxos": {
+      "description": "Returns the inputs and outputs of a transaction resolved from the UTXO store. Returns 404 if the transaction is not found.",
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/{txHash}/scripts": {
+      "summary": "Get transaction script executions",
+      "description": "Returns the Plutus script executions of a transaction, one per redeemer, with script hash and content, redeemer tag, index, data and execution units, and the datum. Only valid transactions with redeemers are recorded, so other transactions return an empty list. Requires the script store.",
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/{txHash}/redeemers": {
+      "summary": "Get transaction redeemers",
+      "description": "Returns the redeemers of a transaction with purpose, script hash, datum hash, redeemer data hash and execution units. Returns an empty list if none are recorded. Requires the script store.",
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/{txHash}/metadata": {
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/{txHash}/metadata/cbor": {
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/{txHash}/cbor": {
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/{txHash}/cbor/hex": {
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/withdrawals": {
+      "description": "Returns reward withdrawals across all transactions, newest first (by slot).",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/txs/metadata/labels/{label}": {
+      "description": "Returns metadata entries with the given label across all transactions, newest first (by slot, then tx hash), each with JSON and CBOR forms.",
+      "parameters": {
+        "label": "Metadata label as a decimal integer string, for example `674`.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/sync/status": {
+      "summary": "Get indexer sync status"
+    },
+    "GET /api/v1/genesis": {
+      "summary": "Get network genesis information"
+    },
+    "GET /api/v1/network/param-proposals": {
+      "description": "Returns protocol parameter update proposals submitted through the pre-Conway update mechanism, newest first (by slot).",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/stake/registrations": {
+      "summary": "List stake address registrations",
+      "description": "Returns stake registration certificates, newest first (by slot).",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/stake/deregistrations": {
+      "summary": "List stake address deregistrations",
+      "description": "Returns stake deregistration certificates, newest first (by slot).",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/stake/delegations": {
+      "summary": "List stake delegations",
+      "description": "Returns stake delegation certificates, newest first (by slot).",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/stake/addresses/{epoch}": {
+      "summary": "List registered stake addresses by epoch",
+      "description": "Returns bech32 stake addresses that have a registration certificate in or before `epoch`. Only deregistrations in the same epoch as the registration are excluded, and no sort order is applied.",
+      "parameters": {
+        "epoch": "Epoch number.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/pools/registrations": {
+      "summary": "List pool registrations",
+      "description": "Returns pool registration and update certificates, newest first (by slot).",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/pools/retirements": {
+      "summary": "List pool retirements",
+      "description": "Returns pool retirement certificates, newest first (by slot).",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/pools/retiring/{epoch}": {
+      "summary": "List pools retiring in an epoch",
+      "description": "Returns the retirement certificates of pools retiring in `epoch`, counting only a pool's latest retirement certificate submitted before that epoch.",
+      "parameters": {
+        "epoch": "Retirement epoch number."
+      }
+    },
+    "GET /api/v1/pools/pools/{poolId}/epochs/{epoch}": {
+      "summary": "Get pool details for an epoch",
+      "description": "Returns a pool's parameters and status from its latest registration, update or retirement record whose active epoch is at or before `epoch`. Pool owners are returned as bech32 stake addresses. Returns 404 if no record exists.",
+      "parameters": {
+        "poolId": "Pool hash (56 hex characters) or bech32 pool id (`pool1...`).",
+        "epoch": "Epoch number."
+      }
+    },
+    "GET /api/v1/scripts/{scriptHash}": {
+      "summary": "Get script by hash",
+      "description": "Returns the script type (`timelock`, `plutusV1`, `plutusV2` or `plutusV3`) and, for Plutus scripts, the serialised size in bytes. Returns 404 if the script is unknown.",
+      "parameters": {
+        "scriptHash": "Script hash (56 hex characters)."
+      }
+    },
+    "GET /api/v1/scripts/{scriptHash}/json": {
+      "summary": "Get native script JSON",
+      "description": "Returns the JSON form of a native (timelock) script in `json`; for Plutus scripts `json` is null. Returns 404 if the script is unknown.",
+      "parameters": {
+        "scriptHash": "Script hash (56 hex characters)."
+      }
+    },
+    "GET /api/v1/scripts/{scriptHash}/details": {
+      "summary": "Get script details",
+      "description": "Returns the script hash, type and content: the JSON form for native scripts or the CBOR hex for Plutus scripts. Returns 404 if the script is unknown.",
+      "parameters": {
+        "scriptHash": "Script hash (56 hex characters)."
+      }
+    },
+    "GET /api/v1/scripts/{scriptHash}/cbor": {
+      "summary": "Get Plutus script CBOR",
+      "description": "Returns the Plutus script as CBOR hex in `cbor` (inner bytes when the stored script is double CBOR encoded); `cbor` is null for native scripts. Returns 404 if the script is unknown.",
+      "parameters": {
+        "scriptHash": "Script hash (56 hex characters)."
+      }
+    },
+    "GET /api/v1/scripts/datum/{datumHash}": {
+      "summary": "Get datum as JSON",
+      "description": "Returns the datum decoded to Plutus data JSON, wrapped as `{\"json_value\": ...}`. Datums are collected from witness sets, inline output datums and redeemer data. Returns 404 if the datum is unknown.",
+      "parameters": {
+        "datumHash": "Datum hash (64 hex characters)."
+      }
+    },
+    "GET /api/v1/scripts/datum/{datumHash}/cbor": {
+      "summary": "Get datum CBOR",
+      "description": "Returns the datum CBOR hex as `{\"cbor\": ...}`. Returns 404 if the datum is unknown.",
+      "parameters": {
+        "datumHash": "Datum hash (64 hex characters)."
+      }
+    },
+    "GET /api/v1/pools/{poolHash}/epochs/{epoch}/rewards": {
+      "parameters": {
+        "epoch": "Spendable epoch. Pool rewards earned in epoch N are spendable in epoch N+2.",
+        "poolHash": "Pool hash (56 hex characters) or bech32 pool id (`pool1...`).",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400."
+      }
+    },
+    "GET /api/v1/epochs/{epoch}/unclaimed_reward_rest": {
+      "description": "Returns reward rest entries (proposal refunds and treasury withdrawals) for a spendable epoch whose reward address was not registered, so the amount could not be credited.",
+      "parameters": {
+        "epoch": "Spendable epoch.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "order": "Sort direction by slot: `desc` (default) or `asc`."
+      }
+    },
+    "GET /api/v1/epochs/{epoch}/rewards": {
+      "parameters": {
+        "epoch": "Spendable epoch. Pool rewards earned in epoch N are spendable in epoch N+2.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400."
+      }
+    },
+    "GET /api/v1/epochs/{epoch}/reward_rest": {
+      "parameters": {
+        "epoch": "Spendable epoch (the epoch in which the amounts become withdrawable).",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400."
+      }
+    },
+    "GET /api/v1/epochs/{epoch}/total-stake": {
+      "summary": "Get total active stake for an epoch",
+      "description": "Returns the sum of all account stakes in the snapshot used for active epoch `epoch` (taken at the end of epoch `epoch - 2`), in lovelace. Returns 404 if no snapshot exists.",
+      "parameters": {
+        "epoch": "Active epoch. Values come from the stake snapshot taken at the end of epoch `epoch - 2`."
+      }
+    },
+    "GET /api/v1/epochs/{epoch}/stake": {
+      "summary": "List account active stakes for an epoch",
+      "description": "Returns per-account active stake entries (address, amount, delegated pool) for active epoch `epoch`, sorted by stake address.",
+      "parameters": {
+        "epoch": "Active epoch. Values come from the stake snapshot taken at the end of epoch `epoch - 2`.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400."
+      }
+    },
+    "GET /api/v1/epochs/{epoch}/pools/{poolHash}/stake": {
+      "summary": "Get pool active stake for an epoch",
+      "description": "Returns the total stake delegated to a pool in the snapshot used for active epoch `epoch`, in lovelace. Returns 404 if no stake is found.",
+      "parameters": {
+        "poolHash": "Pool hash (56 hex characters) or bech32 pool id (`pool1...`).",
+        "epoch": "Active epoch. Values come from the stake snapshot taken at the end of epoch `epoch - 2`."
+      }
+    },
+    "GET /api/v1/epochs/{epoch}/pools/{poolHash}/delegators": {
+      "summary": "List pool delegators' active stake for an epoch",
+      "parameters": {
+        "epoch": "Active epoch. Values come from the stake snapshot taken at the end of epoch `epoch - 2`.",
+        "poolHash": "Pool hash (56 hex characters) or bech32 pool id (`pool1...`).",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/epochs/{epoch}/accounts/{address}/stake": {
+      "summary": "Get account active stake for an epoch",
+      "description": "Returns a stake account's amount and delegated pool in the snapshot used for active epoch `epoch`. Returns 404 if the account is not in the snapshot.",
+      "parameters": {
+        "address": "Bech32 stake address (`stake...`).",
+        "epoch": "Active epoch. Values come from the stake snapshot taken at the end of epoch `epoch - 2`."
+      }
+    },
+    "GET /api/v1/mir": {
+      "description": "Returns one summary per MIR certificate (transaction, pot, certificate index) with the number of credentials and the total amount, newest first (by slot).",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/mir/mir/txs/{txHash}": {
+      "description": "Returns the MIR entries of a transaction, one per rewarded stake credential, or a single entry without credential for a transfer between pots.",
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/epochs": {
+      "description": "Returns epoch summaries from the epoch aggregate, newest first. Data exists only when `store.epoch-aggr.epoch-calculation-enabled=true`; summaries are refreshed on epoch change and every `store.epoch-aggr.epoch-calculation-interval` seconds.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/epochs/{number}": {
+      "description": "Returns the aggregated summary of an epoch (block and transaction counts, total output and fees). Returns 404 if the epoch has not been aggregated (`store.epoch-aggr.epoch-calculation-enabled` must be true).",
+      "parameters": {
+        "number": "Epoch number."
+      }
+    },
+    "GET /api/v1/epochs/{number}/parameters": {
+      "description": "Returns the protocol parameters of an epoch from those fetched from the local node. Parameters are fetched at each epoch change while following the tip in the Conway era or later, so earlier epochs return 404. The `epoch` field is not set in this response.",
+      "parameters": {
+        "number": "Epoch number."
+      },
+      "summary": "Get protocol parameters for an epoch"
+    },
+    "GET /api/v1/epochs/latest": {
+      "description": "Returns the latest epoch for which local node parameters are stored, with its start and end time (unix seconds). Block, transaction, output, fee and stake fields are not computed (`0`). Returns 404 if no parameters are stored yet."
+    },
+    "GET /api/v1/epochs/latest/details": {
+      "description": "Returns the aggregated summary of the most recent epoch in the epoch aggregate (Blockfrost-like shape). Returns 404 if no epoch has been aggregated."
+    },
+    "GET /api/v1/blocks": {
+      "description": "Returns block summaries, newest first (by block number). `total` and `total_pages` are not calculated and are always `0`.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/blocks/{numberOrHash}": {
+      "description": "Returns a block by number or hash, including `confirmations` and `next_block`. Returns 404 if the block is not found.",
+      "parameters": {
+        "numberOrHash": "Block number (height) or block hash (64 hex characters)."
+      }
+    },
+    "GET /api/v1/blocks/{block}/txs": {
+      "description": "Returns summaries of the transactions in a block. Returns an empty list if the block is unknown. Output addresses and totals are resolved from the UTXO store.",
+      "parameters": {
+        "block": "Block number or block hash. A value made only of digits is treated as a block number."
+      }
+    },
+    "GET /api/v1/blocks/{blockHash}/cbor": {
+      "parameters": {
+        "blockHash": "Block hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/blocks/{blockHash}/cbor/hex": {
+      "parameters": {
+        "blockHash": "Block hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/blocks/pool/{poolId}": {
+      "description": "Returns the blocks produced by a pool in an epoch (hash, number, epoch, pool id). Matching is on the stored slot leader, which is the hex pool hash.",
+      "parameters": {
+        "poolId": "Pool hash in hex (56 characters). Bech32 `pool1...` ids are not converted and return an empty list.",
+        "epoch": "Epoch number (required)."
+      }
+    },
+    "GET /api/v1/blocks/epoch/{epoch}": {
+      "description": "Returns block summaries for an epoch, newest first (by block number), with `total` and `total_pages`.",
+      "parameters": {
+        "epoch": "Epoch number.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/assets/{unit}/utxos": {
+      "description": "Returns unspent outputs that hold the asset. Requires the UTXO store.",
+      "parameters": {
+        "unit": "Asset unit: policy id (56 hex characters) followed by the hex-encoded asset name.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "order": "Sort direction by slot, then tx hash and output index: `asc` (default) or `desc`."
+      }
+    },
+    "GET /api/v1/assets/utxos/unit/{unit}": {
+      "parameters": {
+        "unit": "Asset unit: policy id (56 hex characters) followed by the hex-encoded asset name.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "order": "Sort direction by slot, then tx hash and output index: `asc` (default) or `desc`."
+      }
+    },
+    "GET /api/v1/assets/{unit}/transactions": {
+      "summary": "List transactions that output an asset",
+      "description": "Returns distinct transactions that created outputs holding the asset, with block number and time. Transactions that only spend such outputs are not included. Requires the UTXO store.",
+      "parameters": {
+        "unit": "Asset unit: policy id (56 hex characters) followed by the hex-encoded asset name.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "order": "Sort direction by slot: `asc` (default) or `desc`."
+      }
+    },
+    "GET /api/v1/assets/{unit}/supply": {
+      "description": "Returns the current supply of an asset: the sum of all minted minus burned quantities. Returns 404 if no mint or burn is recorded.",
+      "parameters": {
+        "unit": "Asset unit: policy id (56 hex characters) followed by the hex-encoded asset name."
+      }
+    },
+    "GET /api/v1/assets/supply/unit/{unit}": {
+      "parameters": {
+        "unit": "Asset unit: policy id (56 hex characters) followed by the hex-encoded asset name."
+      }
+    },
+    "GET /api/v1/assets/{unit}/history": {
+      "description": "Returns mint and burn events of an asset, newest first (by slot). Burns have negative quantities.",
+      "parameters": {
+        "unit": "Asset unit: policy id (56 hex characters) followed by the hex-encoded asset name.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/assets/unit/{unit}": {
+      "parameters": {
+        "unit": "Asset unit: policy id (56 hex characters) followed by the hex-encoded asset name.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/assets/txs/{txHash}": {
+      "parameters": {
+        "txHash": "Transaction hash (64 hex characters). Other values are rejected with 400."
+      }
+    },
+    "GET /api/v1/assets/supply/policy/{policy}": {
+      "parameters": {
+        "policy": "Policy id (56 hex characters)."
+      }
+    },
+    "GET /api/v1/assets/supply/fingerprint/{fingerprint}": {
+      "parameters": {
+        "fingerprint": "CIP-14 asset fingerprint (`asset1...`)."
+      }
+    },
+    "GET /api/v1/assets/policy/{policy}/supply": {
+      "description": "Returns the combined net supply (minted minus burned) of all assets under a policy. Returns 404 if no mint or burn is recorded.",
+      "parameters": {
+        "policy": "Policy id (56 hex characters)."
+      }
+    },
+    "GET /api/v1/assets/policy/{policy}/history": {
+      "description": "Returns mint and burn events of all assets under a policy, newest first (by slot).",
+      "parameters": {
+        "policy": "Policy id (56 hex characters).",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/assets/fingerprint/{fingerprint}/supply": {
+      "parameters": {
+        "fingerprint": "CIP-14 asset fingerprint (`asset1...`)."
+      }
+    },
+    "GET /api/v1/assets/fingerprint/{fingerprint}/history": {
+      "parameters": {
+        "fingerprint": "CIP-14 asset fingerprint (`asset1...`).",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400."
+      }
+    },
+    "GET /api/v1/assets/{unit}/addresses": {
+      "summary": "List addresses holding an asset",
+      "description": "Returns addresses with a positive balance of the asset and the quantity held, from the latest record per address in the address balance table. Data is present only when `store.account.balance-aggregation-enabled=true` and `store.account.address-balance-enabled=true`.",
+      "parameters": {
+        "unit": "Asset unit: policy id (56 hex characters) followed by the hex-encoded asset name.",
+        "page": "Page number, 0-based (default `0`). Unlike most core endpoints, `1` returns the second page. Negative values are rejected with 400.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "sort": "Sort direction by the slot of each address's latest balance change: `asc` (default) or `desc`. Any other value causes an error."
+      }
+    },
+    "GET /api/v1/addresses/{address}/{unit}/{timeInSec}/balance": {
+      "summary": "Get historical address balance for an asset",
+      "parameters": {
+        "address": "Bech32 payment address (`addr...`).",
+        "unit": "`lovelace` or an asset unit (policy id + hex asset name).",
+        "timeInSec": "Unix time in seconds; the latest balance record at or before this time is returned. Must be greater than `0`."
+      }
+    },
+    "GET /api/v1/addresses/{address}/balance": {
+      "summary": "Get current address balance",
+      "parameters": {
+        "address": "Bech32 payment address (`addr...`): base, enterprise or pointer."
+      }
+    },
+    "GET /api/v1/addresses/{address}/amounts": {
+      "summary": "Get address amounts from live UTxOs",
+      "parameters": {
+        "address": "Bech32 payment address (`addr...`) or stake address (`stake...`)."
+      }
+    },
+    "GET /api/v1/addresses/{address}/utxos": {
+      "description": "Returns unspent outputs for an address, a payment key hash (`addr_vkh`) or a stake address; for a stake address, outputs of all base addresses with that stake credential are returned. The type of lookup follows the prefix of `address`. Requires the UTXO store.",
+      "parameters": {
+        "address": "Bech32 address (`addr...`) or Byron base58 address, bech32 payment key hash (`addr_vkh...`) to match all addresses with that payment credential, or bech32 stake address (`stake...`) to match outputs whose owner stake address it is.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "order": "Sort direction by slot, then tx hash and output index: `desc` (default) or `asc`."
+      },
+      "summary": "List unspent outputs for an address"
+    },
+    "GET /api/v1/addresses/{address}/utxos/{asset}": {
+      "description": "Returns unspent outputs that hold the given asset, for an address, a payment key hash (`addr_vkh`) or a stake address (all base addresses with that stake credential). The type of lookup follows the prefix of `address`. Requires the UTXO store.",
+      "parameters": {
+        "address": "Bech32 address (`addr...`) or Byron base58 address, bech32 payment key hash (`addr_vkh...`) to match all addresses with that payment credential, or bech32 stake address (`stake...`) to match outputs whose owner stake address it is.",
+        "asset": "Asset unit: policy id (56 hex characters) followed by the hex-encoded asset name.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "order": "Sort direction by slot, then tx hash and output index: `desc` (default) or `asc`."
+      },
+      "summary": "List unspent outputs for an address holding an asset"
+    },
+    "GET /api/v1/addresses/{address}/transactions": {
+      "description": "Returns distinct transactions that created outputs at the address or spent outputs from it, with block number and time. The address is matched exactly; stake addresses and credentials are not resolved. Requires the UTXO store.",
+      "parameters": {
+        "address": "Full address (bech32 `addr...` or Byron base58), matched exactly.",
+        "count": "Number of items per page, `1` to `100` (default `10`). Values outside this range are rejected with 400.",
+        "page": "Page number. Effectively 1-based: `0` (default) and `1` both return the first page, `2` the second, and so on. Negative values are rejected with 400.",
+        "order": "Sort direction by slot: `desc` (default) or `asc`."
+      },
+      "summary": "List transactions for an address"
+    },
+    "POST /api/v1/tokens/subject/query": {
+      "description": "Batch version of `GET /api/v1/tokens/subject/{subject}`. The body takes 1-100 `subjects` (policy ID + asset name hex) and an optional `properties` filter, which must include `name` and `description` (otherwise 400). Each property is taken from the first standard in `query_priority` that has it (default `store.assets.ext.default-query-priority`, `CIP_68,CIP_26`); subjects without both a name and a description are left out of `subjects`."
+    },
+    "GET /api/v1/tokens/subject/{subject}": {
+      "description": "Merges CIP-68 on-chain metadata (latest reference NFT datum for a `0014df10` fungible-token unit) and CIP-26 off-chain registry metadata into one `metadata` object; each property comes from the first standard in `query_priority` that has it and records that standard in `source`. Returns 404 when the merged result has no `name` or no `description`, and 400 when a `property` filter omits `name` or `description`. Requires `store.assets.ext.enabled=true`."
+    },
+    "GET /api/v1/tokens/cip26/{subject}": {
+      "description": "Returns the stored CIP-26 registry entry for the subject, including the raw mapping in `properties`. Data is synced from the GitHub cardano-token-registry by the assets-ext extension (`store.assets.ext.enabled=true`); 404 if the subject is not in the registry."
+    },
+    "GET /api/v1/tokens/cip26/{policyId}/{assetName}": {
+      "description": "Same as `GET /api/v1/tokens/cip26/{subject}` with the subject built as `policyId + assetName`. 404 if not in the registry."
+    },
+    "POST /api/v1/rewards/available": {
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`."
+      }
+    },
+    "POST /api/v1/admin/stop-sync": {
+      "summary": "Stop chain sync",
+      "description": "Stops the chain-sync process if it is running and returns the plain-text message `Sync stopped`; otherwise returns `Skipped as sync is not running`. Requires `store.admin.api-enabled=true`."
+    },
+    "POST /api/v1/admin/start-sync": {
+      "summary": "Start chain sync",
+      "description": "Starts the chain-sync process if it is not running and returns `Sync started`; otherwise returns `Skipped as sync is already running`. Plain-text response."
+    },
+    "POST /api/v1/admin/restart-sync": {
+      "summary": "Restart chain sync",
+      "description": "If sync is running, stops it, waits 2 seconds and starts it again (`Sync restarted`). Returns `Skipped` when sync is not running; it does not start a stopped sync."
+    },
+    "POST /api/v1/admin/calculate-stakeaddress-balance": {
+      "summary": "Recalculate balances of stake addresses",
+      "description": "Body: JSON array of stake addresses. If sync is running, it is stopped and a background task (after ~5 s) recomputes each address's lovelace balance from `address_tx_amount` up to the current cursor slot, upserts it into `stake_address_balance`, and restarts sync about 10 s later. Returns `Stake Address balance calculation scheduled`, `Skipped` when sync is not running, or a not-enabled message when the account balance services are not loaded."
+    },
+    "POST /api/v1/admin/calculate-address-balance": {
+      "summary": "Recalculate balances of addresses",
+      "description": "Body: JSON array of addresses. If sync is running, it is stopped and a background task (after ~5 s) recomputes each address's per-unit balance from `address_tx_amount` up to the current cursor slot, upserts it into `address_balance`, and restarts sync about 10 s later. Returns `Address balance calculation scheduled`, `Skipped` when sync is not running, or a not-enabled message when the account balance services are not loaded."
+    },
+    "POST /api/v1/admin/balance-snapshot": {
+      "summary": "Take a balance snapshot at the current block",
+      "description": "Stops sync and, in the background after ~5 s, runs the balance snapshot batch job at the current sync cursor (`store.account.balance-calc-batch-mode`: `utxo` or `tx-amount`). When the job finishes the cursor block is recorded as the last processed balance block and sync restarts about 10 s later. Returns `Balance snapshot scheduled`, or `Skipped` if sync is not running; in `utxo` mode the job does not run when `address_balance` or `stake_address_balance` already has rows, and sync is then not restarted automatically."
+    },
+    "POST /api/v1/admin/balance-snapshot/block/{block}/slot/{slot}/hash/{blockHash}": {
+      "summary": "Take a balance snapshot at a past block",
+      "description": "Runs the balance snapshot batch job in the background for the given block without stopping sync. Returns `Skipped` unless `block` is lower than the current cursor block. Unlike the current-block variant it does not update the last processed balance block and does not restart sync.",
+      "parameters": {
+        "block": "Block number of the snapshot point; must be lower than the current sync cursor block.",
+        "slot": "Absolute slot of that block.",
+        "blockHash": "Hash of that block (hex)."
+      }
+    },
+    "GET /api/v1/network": {
+      "summary": "Get supply and active stake",
+      "description": "Network supply and active stake for the current epoch (highest epoch in `epoch_param`). `supply.max` is the genesis `maxLovelaceSupply`; `circulating`, `treasury` and `reserves` come from the AdaPot of the epoch, and `stake.active` is the total of the stake snapshot active in the epoch (taken at the end of epoch - 2). Always 200: values are `null` when that AdaPot or snapshot does not exist yet. Requires `store.adapot.enabled=true` and `store.adapot.api-enabled=true`."
+    },
+    "GET /api/v1/network/epochs/{epoch}": {
+      "summary": "Get supply and active stake for an epoch",
+      "description": "Network supply and active stake for the given epoch. `supply.max` is the genesis `maxLovelaceSupply`; `circulating`, `treasury` and `reserves` come from the AdaPot of the epoch, and `stake.active` is the total of the stake snapshot active in the epoch (taken at the end of epoch - 2). Always 200: values are `null` when that AdaPot or snapshot does not exist yet. Requires `store.adapot.enabled=true` and `store.adapot.api-enabled=true`.",
+      "parameters": {
+        "epoch": "Epoch number."
+      }
+    },
+    "GET /api/v1/governance/votes": {
+      "summary": "List votes",
+      "description": "Voting procedures (votes) of all voters, sorted by slot. `drep_id` is set only for DRep voters.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/votes/txs/{txHash}": {
+      "summary": "List votes in a transaction",
+      "parameters": {
+        "txHash": "Hash of the transaction that cast the votes, 64 hex characters."
+      }
+    },
+    "GET /api/v1/governance/votes/id/{id}": {
+      "summary": "Get a vote by ID",
+      "description": "Returns one voting procedure by its internal UUID; 404 if not found.",
+      "parameters": {
+        "id": "Internal UUID of the vote record (the `id` field of a vote)."
+      }
+    },
+    "GET /api/v1/governance/proposals": {
+      "summary": "List governance proposals",
+      "description": "Governance action proposals sorted by slot.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/proposals/{txHash}": {
+      "summary": "List proposals in a transaction",
+      "description": "All proposals submitted in the transaction (empty list if none).",
+      "parameters": {
+        "txHash": "Hash of the transaction that submitted the proposal(s), 64 hex characters."
+      }
+    },
+    "GET /api/v1/governance/proposals/{txHash}/{indexInTx}/votes": {
+      "summary": "List votes for a proposal",
+      "description": "Votes on the proposal identified by `txHash` and `indexInTx`, sorted by slot. Known issue in this version: the proposal index is matched against the vote's own `index` (its position within the voting transaction) instead of `gov_action_index`, so votes that are not the first vote in their transaction can be missing and votes for another proposal of the same proposal transaction can be included.",
+      "parameters": {
+        "txHash": "Hash of the proposal transaction, 64 hex characters.",
+        "indexInTx": "Index of the proposal within that transaction (0-based).",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/proposals/{txHash}/votes": {
+      "summary": "List votes for proposals of a transaction",
+      "description": "Votes on any proposal submitted in the given transaction (matched on `gov_action_tx_hash`), sorted by slot.",
+      "parameters": {
+        "txHash": "Hash of the proposal transaction, 64 hex characters.",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/proposals/return-address/{address}": {
+      "summary": "List proposals by return address",
+      "description": "Proposals whose deposit return address equals `address`, sorted by slot.",
+      "parameters": {
+        "address": "Deposit return (reward) address in bech32 (`stake1...` / `stake_test1...`), as stored for the proposal.",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/proposals/latest/gov-action-type/{govActionType}": {
+      "summary": "Get the latest proposal of a type",
+      "description": "The proposal of the given type with the highest slot; 404 if there is none."
+    },
+    "GET /api/v1/governance/proposals/gov-action-type/{govActionType}": {
+      "summary": "List proposals by action type",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/proposals/gov-action-id/{govActionId}/votes": {
+      "description": "Votes on the governance action identified by its CIP-129 bech32 ID (`gov_action1...`), sorted by slot. Known issue in this version: the proposal index is matched against the vote's own `index` (its position within the voting transaction) instead of `gov_action_index`, so votes that are not the first vote in their transaction can be missing and votes for another proposal of the same proposal transaction can be included.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/live/dreps/{dRepHash}/stake": {
+      "summary": "Get DRep stake from the local node",
+      "description": "Latest stored stake-distribution entry for the DRep, as read from the connected node's local state (captured when sync reaches Conway and at each epoch change while following the tip). 404 if none. Only available when a node-to-client connection is configured (`store.cardano.n2c-node-socket-path` or `store.cardano.n2c-host`); toggled by `store.governance.endpoints.drep.live.enabled`.",
+      "parameters": {
+        "dRepHash": "DRep credential hash (hex), or `ABSTAIN` / `NO_CONFIDENCE` for the predefined DReps."
+      }
+    },
+    "GET /api/v1/governance/live/constitution": {
+      "summary": "Get constitution from the local node",
+      "description": "Latest constitution read from the connected node's governance state (captured when sync reaches Conway and at each epoch change while following the tip). 404 if none. Only available when a node-to-client connection is configured (`store.cardano.n2c-node-socket-path` or `store.cardano.n2c-host`)."
+    },
+    "GET /api/v1/governance/live/committees/current": {
+      "summary": "Get committee from the local node",
+      "description": "Committee threshold and members read from the connected node's governance state at the latest capture. 404 if none. Only available when a node-to-client connection is configured (`store.cardano.n2c-node-socket-path` or `store.cardano.n2c-host`)."
+    },
+    "GET /api/v1/governance/dreps/updates": {
+      "summary": "List DRep update certificates",
+      "description": "`UPDATE_DREP_CERT` certificates sorted by slot.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/dreps/registrations": {
+      "summary": "List DRep registrations",
+      "description": "`REG_DREP_CERT` certificates sorted by slot.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/dreps/deregistrations": {
+      "summary": "List DRep deregistrations",
+      "description": "`UNREG_DREP_CERT` certificates sorted by slot.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/delegation-votes": {
+      "summary": "List vote delegations",
+      "description": "Vote delegation certificates (stake credential to DRep) sorted by slot.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/delegation-votes/drep/{dRepId}": {
+      "summary": "List vote delegations to a DRep",
+      "parameters": {
+        "dRepId": "DRep ID in CIP-129 bech32 form (`drep1...`), matched exactly against the stored `drep_id`; a hex hash does not match. Predefined DReps have no `drep_id`.",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/delegation-votes/address/{address}": {
+      "summary": "List vote delegations of a stake address",
+      "parameters": {
+        "address": "Stake (reward) address in bech32 (`stake1...` / `stake_test1...`).",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/constitution": {
+      "summary": "Get current constitution",
+      "description": "Constitution with the highest slot recorded by the governance store: the Conway genesis constitution, replaced when a ratified `NEW_CONSTITUTION` proposal is processed at an epoch boundary. 404 if none."
+    },
+    "GET /api/v1/governance/committees/registrations": {
+      "summary": "List committee hot-key authorizations",
+      "description": "`AUTH_COMMITTEE_HOT_CERT` certificates sorted by slot.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/committees/deregistrations": {
+      "summary": "List committee resignations",
+      "description": "`RESIGN_COMMITTEE_COLD_CERT` certificates sorted by slot.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance/committees/current": {
+      "summary": "Get current committee",
+      "description": "Threshold of the latest committee record and the member set with the highest slot. 404 if no committee is stored."
+    },
+    "GET /api/v1/governance-state/proposals": {
+      "summary": "List proposals with status",
+      "description": "Governance proposals sorted by slot, each with status and voting stats. Status comes from the latest computed status record: `LIVE` if none exists yet (or no AdaPot job has completed), `RATIFIED`/`EXPIRED` as computed, and a record older than the last completed AdaPot job epoch is reported as `DROPPED` (if still active) or `ENACTED` (if ratified). Requires `store.governance-aggr.enabled=true` and `store.governance-aggr.api-enabled=true` (both set by the `ledger-state` profile).",
+      "parameters": {
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance-state/proposals/{txHash}/{index}": {
+      "summary": "Get a proposal with status",
+      "description": "One proposal with status and voting stats (same status rules as the list). 404 if not found. Requires `store.governance-aggr.enabled=true` and `store.governance-aggr.api-enabled=true` (both set by the `ledger-state` profile).",
+      "parameters": {
+        "txHash": "Hash of the transaction that submitted the proposal(s), 64 hex characters.",
+        "index": "Index of the proposal within that transaction (0-based)."
+      }
+    },
+    "GET /api/v1/governance-state/dreps": {
+      "summary": "List DReps",
+      "description": "Latest state of every DRep registered up to the current epoch, ordered by registration slot. Voting power (lovelace) and `ACTIVE`/`INACTIVE` come from the latest DRep distribution at or before the current epoch (`INACTIVE` once `active_until` has passed); retired DReps are `RETIRED` with voting power 0. Before any distribution exists, voting power is `null` and non-retired DReps are `ACTIVE`. Requires `store.governance-aggr.enabled=true` and `store.governance-aggr.api-enabled=true` (both set by the `ledger-state` profile).",
+      "parameters": {
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "order": "Sort order by registration slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/governance-state/dreps/{drepId}": {
+      "summary": "Get DRep details",
+      "description": "Latest registration state, deposit, status and voting power of one DRep (same rules as the list). 404 if the DRep has no record up to the current epoch. Requires `store.governance-aggr.enabled=true` and `store.governance-aggr.api-enabled=true` (both set by the `ledger-state` profile).",
+      "parameters": {
+        "drepId": "DRep ID in CIP-129 bech32 form (`drep1...`)."
+      }
+    },
+    "GET /api/v1/governance-state/dreps/special": {
+      "summary": "Get voting power of predefined DReps",
+      "description": "Voting power of the `ABSTAIN` and `NO_CONFIDENCE` predefined DReps from the latest DRep distribution at or before the current epoch. Empty list if no distribution exists. Requires `store.governance-aggr.enabled=true` and `store.governance-aggr.api-enabled=true` (both set by the `ledger-state` profile)."
+    },
+    "GET /api/v1/admin/schedulers": {
+      "summary": "List schedulers",
+      "description": "Status and execution counts of all registered scheduler plugins. `runningSchedulers` counts schedulers in `SCHEDULED`, `RUNNING` or `COMPLETED` state. Requires `store.admin.api-enabled=true`."
+    },
+    "GET /api/v1/admin/schedulers/{name}": {
+      "summary": "Get scheduler status",
+      "description": "Status, schedule and execution statistics of one scheduler plugin; 404 if no scheduler has this name.",
+      "parameters": {
+        "name": "Scheduler plugin name as defined in the plugin configuration."
+      }
+    },
+    "GET /api/v1/admin/plugins": {
+      "summary": "Get plugin overview",
+      "description": "Plugin counts and aggregated execution/error counts per plugin type. Metrics are in-memory and reset on restart."
+    },
+    "GET /api/v1/admin/plugins/schedulers": {
+      "summary": "List scheduler plugins"
+    },
+    "GET /api/v1/admin/plugins/schedulers/{name}": {
+      "summary": "Get scheduler plugin status",
+      "description": "Status, schedule and execution statistics of one scheduler plugin; 404 if not found.",
+      "parameters": {
+        "name": "Plugin name as defined in the plugin configuration."
+      }
+    },
+    "GET /api/v1/admin/plugins/pre-actions": {
+      "summary": "List pre-action plugins"
+    },
+    "GET /api/v1/admin/plugins/pre-actions/{name}": {
+      "summary": "Get pre-action plugin metrics",
+      "description": "Execution, item and duration metrics of one pre-action plugin; 404 if no pre-action plugin has this name.",
+      "parameters": {
+        "name": "Plugin name as defined in the plugin configuration."
+      }
+    },
+    "GET /api/v1/admin/plugins/post-actions": {
+      "summary": "List post-action plugins"
+    },
+    "GET /api/v1/admin/plugins/post-actions/{name}": {
+      "summary": "Get post-action plugin metrics",
+      "description": "Execution, item and duration metrics of one post-action plugin; 404 if no post-action plugin has this name.",
+      "parameters": {
+        "name": "Plugin name as defined in the plugin configuration."
+      }
+    },
+    "GET /api/v1/admin/plugins/filters": {
+      "summary": "List filter plugins"
+    },
+    "GET /api/v1/admin/plugins/filters/{name}": {
+      "summary": "Get filter plugin metrics",
+      "description": "Execution, item and duration metrics of one filter plugin; 404 if no filter plugin has this name.",
+      "parameters": {
+        "name": "Plugin name as defined in the plugin configuration."
+      }
+    },
+    "GET /api/v1/admin/plugins/event-handlers": {
+      "summary": "List event handler plugins"
+    },
+    "GET /api/v1/admin/plugins/event-handlers/{name}": {
+      "summary": "Get event handler plugin metrics",
+      "description": "Execution, item and duration metrics of one event handler plugin; 404 if no event handler plugin has this name.",
+      "parameters": {
+        "name": "Plugin name as defined in the plugin configuration."
+      }
+    },
+    "GET /api/v1/adapot": {
+      "summary": "Get AdaPot of the current epoch",
+      "description": "AdaPot of the current epoch (highest epoch in `epoch_param`); 404 if it has not been created yet."
+    },
+    "GET /api/v1/adapot/list": {
+      "summary": "List AdaPots",
+      "description": "AdaPot entries sorted by slot, newest first.",
+      "parameters": {
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`."
+      }
+    },
+    "GET /api/v1/adapot/epochs/{epoch}": {
+      "summary": "Get AdaPot by epoch",
+      "description": "AdaPot of the given epoch; 404 if none.",
+      "parameters": {
+        "epoch": "Epoch number."
+      }
+    },
+    "GET /api/v1/accounts/{stakeAddress}": {
+      "summary": "Get stake account details",
+      "parameters": {
+        "stakeAddress": "Stake address in bech32 (`stake1...` / `stake_test1...`). Other prefixes are rejected with an error."
+      }
+    },
+    "GET /api/v1/accounts/{stakeAddress}/{timeInSec}/balance": {
+      "summary": "Get stake address balance at a time",
+      "parameters": {
+        "stakeAddress": "Stake (reward) address in bech32 (`stake1...` / `stake_test1...`).",
+        "timeInSec": "Unix time in seconds; the latest balance record with block time at or before it is returned. `0` is rejected."
+      }
+    },
+    "GET /api/v1/accounts/{stakeAddress}/withdrawals": {
+      "description": "Reward withdrawals from the stake address, newest first (by slot).",
+      "parameters": {
+        "stakeAddress": "Stake (reward) address in bech32 (`stake1...` / `stake_test1...`).",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "count": "Number of items per page, `1`-`100`. Default `10`."
+      }
+    },
+    "GET /api/v1/accounts/{stakeAddress}/balance": {
+      "summary": "Get current stake address balance",
+      "parameters": {
+        "stakeAddress": "Stake (reward) address in bech32 (`stake1...` / `stake_test1...`)."
+      }
+    },
+    "GET /api/v1/accounts/{address}/rewards": {
+      "parameters": {
+        "address": "Stake (reward) address in bech32 (`stake1...` / `stake_test1...`).",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/accounts/{address}/rewards/withdrawable": {
+      "parameters": {
+        "address": "Stake (reward) address in bech32 (`stake1...` / `stake_test1...`)."
+      }
+    },
+    "GET /api/v1/accounts/{address}/rewards/available": {
+      "parameters": {
+        "address": "Stake (reward) address in bech32 (`stake1...` / `stake_test1...`).",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`."
+      }
+    },
+    "GET /api/v1/accounts/{address}/reward_rest": {
+      "parameters": {
+        "address": "Stake (reward) address in bech32 (`stake1...` / `stake_test1...`).",
+        "count": "Number of items per page, `1`-`100`. Default `10`.",
+        "page": "Page number. Effectively 1-based: `0` and `1` both return the first page, `2` the second, and so on. Default `0`.",
+        "order": "Sort order by slot: `desc` (newest first, default) or `asc`."
+      }
+    },
+    "GET /api/v1/accounts/{address}/epochs/{epoch}/rewards": {
+      "parameters": {
+        "address": "Stake (reward) address in bech32 (`stake1...` / `stake_test1...`).",
+        "epoch": "Spendable epoch: the epoch from which the reward can be withdrawn."
+      }
+    },
+    "GET /api/v1/accounts/{address}/epochs/{epoch}/reward_rest": {
+      "parameters": {
+        "address": "Stake (reward) address in bech32 (`stake1...` / `stake_test1...`).",
+        "epoch": "Spendable epoch: the epoch from which the reward can be withdrawn."
+      }
+    }
+  },
+  "schemas": {
+    "AccountActiveStake": {
+      "properties": {
+        "address": "Bech32 stake address.",
+        "epoch": "Active epoch the stake applies to (snapshot taken at the end of epoch `epoch - 2`).",
+        "amount": "Active stake in lovelace (UTxO balance plus withdrawable rewards at snapshot time).",
+        "pool_hash": "Delegated pool hash (hex).",
+        "pool_id": "Delegated pool id (bech32 `pool1...`).",
+        "delegation_epoch": "Epoch of the delegation certificate in effect for this snapshot."
+      },
+      "description": "Stake of one account in an active-epoch stake snapshot."
+    },
+    "AddressAssetBalanceDto": {
+      "properties": {
+        "address": "Address holding the asset (bech32, or base58 for Byron addresses).",
+        "quantity": "Quantity of the asset held, as a decimal string."
+      },
+      "description": "An address and the quantity of a given asset it holds."
+    },
+    "AddressBalanceDto": {
+      "properties": {
+        "block_number": "Block number of the most recent balance change included.",
+        "block_time": "Block time of the most recent balance change, unix seconds.",
+        "address": "Bech32 address.",
+        "amounts": "Balances per unit (lovelace and native assets), positive balances only.",
+        "slot": "Slot of the most recent balance change included.",
+        "last_balance_calculation_block": "Last block processed by the balance aggregation job; null if not yet recorded."
+      },
+      "description": "Address balance from the account aggregate's address balance table."
+    },
+    "AddressTransaction": {
+      "properties": {
+        "tx_hash": "Transaction hash (hex).",
+        "block_height": "Block number (same as `block_number`, kept for Blockfrost compatibility).",
+        "block_number": "Block number containing the transaction.",
+        "block_time": "Block time, unix seconds."
+      },
+      "description": "A transaction that created outputs at, or spent outputs from, an address."
+    },
+    "AddressUtxo": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "tx_hash": "Hash of the transaction that created the output.",
+        "output_index": "Output index within the transaction (0-based).",
+        "tx_index": "Index of the creating transaction within its block (0-based).",
+        "slot": "Slot of the block that created the output.",
+        "block_hash": "Hash of the block that created the output.",
+        "epoch": "Epoch in which the output was created.",
+        "owner_addr": "Owner address (bech32, or base58 for Byron addresses).",
+        "owner_stake_addr": "Bech32 stake address of the owner; set only for base addresses.",
+        "owner_payment_credential": "Payment credential hash of the owner address (hex key or script hash).",
+        "owner_stake_credential": "Stake credential hash of the owner address (hex); null if the address has no stake part.",
+        "lovelace_amount": "ADA in the output, lovelace.",
+        "amounts": "All amounts in the output (lovelace and native assets).",
+        "data_hash": "Datum hash set in the output (hex); null if none.",
+        "inline_datum": "Inline datum CBOR (hex); null if none.",
+        "script_ref": "Reference script CBOR (hex); null if none.",
+        "reference_script_hash": "Hash of the reference script (hex); null if none.",
+        "is_collateral_return": "True if this is the collateral return output of a transaction that failed script validation; otherwise false or null."
+      },
+      "description": "A stored transaction output from the UTXO store."
+    },
+    "Amount": {
+      "properties": {
+        "unit": "`lovelace` for ADA, otherwise the asset unit: policy id followed by the hex asset name.",
+        "policy_id": "Policy id (hex); null for lovelace.",
+        "asset_name": "Asset name as text; `lovelace` for ADA.",
+        "quantity": "Quantity (lovelace for ADA), serialized as a decimal string."
+      },
+      "description": "Amount of one unit. Shared schema name: in `Utxo.amount` and address amounts only `unit` and `quantity` are returned."
+    },
+    "Amt": {
+      "properties": {
+        "unit": "`lovelace` for ADA, otherwise the asset unit: policy id followed by the hex asset name.",
+        "policy_id": "Policy id (hex); null for lovelace.",
+        "asset_name": "Asset name as text (balance responses use hex when the name is not valid UTF-8); `lovelace` or null for ADA.",
+        "quantity": "Quantity (lovelace for ADA)."
+      },
+      "description": "Amount of one unit."
+    },
+    "AssetTransaction": {
+      "properties": {
+        "tx_hash": "Transaction hash (hex).",
+        "block_height": "Block number (same as `block_number`, kept for Blockfrost compatibility).",
+        "block_number": "Block number containing the transaction.",
+        "block_time": "Block time, unix seconds."
+      },
+      "description": "A transaction that created outputs holding a given asset."
+    },
+    "BlockDto": {
+      "properties": {
+        "time": "Block time, unix seconds.",
+        "height": "Block number (same as `number`).",
+        "number": "Block number.",
+        "hash": "Block hash (hex).",
+        "slot": "Absolute slot number.",
+        "epoch": "Epoch number.",
+        "era": "Era number: 1 Byron, 2 Shelley, 3 Allegra, 4 Mary, 5 Alonzo, 6 Babbage, 7 Conway.",
+        "epoch_slot": "Slot within the epoch.",
+        "slot_leader": "Block producer: the pool hash (hex) for Shelley-era and later blocks.",
+        "size": "Block body size in bytes.",
+        "tx_count": "Number of transactions in the block.",
+        "output": "Sum of lovelace in all transaction outputs, serialized as a string.",
+        "fees": "Sum of transaction fees in lovelace, serialized as a string.",
+        "block_vrf": "Block VRF verification key, bech32 (`vrf_vk...`).",
+        "op_cert": "Operational certificate hot verification key (hex).",
+        "op_cert_counter": "Operational certificate sequence number, serialized as a string.",
+        "op_cert_kes_period": "Operational certificate KES period.",
+        "op_cert_sigma": "Operational certificate cold-key signature (hex).",
+        "previous_block": "Hash of the previous block.",
+        "next_block": "Hash of the next block; null at the tip and in `/blocks/latest`.",
+        "confirmations": "Latest block number minus this block's number; `0` in `/blocks/latest`.",
+        "issuer_vkey": "Block issuer (pool cold) verification key (hex).",
+        "nonce_vrf": "Nonce VRF certificate (pre-Babbage headers); null otherwise.",
+        "leader_vrf": "Leader VRF certificate (pre-Babbage headers); null otherwise.",
+        "vrf_result": "Combined VRF result (Babbage and later headers); null otherwise.",
+        "block_body_hash": "Hash of the block body (hex).",
+        "protocol_version": "Protocol version from the header, as `major.minor`."
+      },
+      "description": "Block details."
+    },
+    "BlockSummary": {
+      "properties": {
+        "time": "Block time, unix seconds.",
+        "number": "Block number.",
+        "slot": "Absolute slot number.",
+        "epoch": "Epoch number.",
+        "era": "Era number: 1 Byron to 7 Conway.",
+        "output": "Sum of lovelace in all transaction outputs.",
+        "fees": "Sum of transaction fees, lovelace.",
+        "slot_leader": "Block producer: pool hash (hex) for Shelley-era and later blocks.",
+        "size": "Block body size in bytes.",
+        "tx_count": "Number of transactions in the block.",
+        "issuer_vkey": "Block issuer verification key (hex)."
+      },
+      "description": "Block summary used in block lists."
+    },
+    "BlocksPage": {
+      "properties": {
+        "total": "Total number of blocks; only set for `/blocks/epoch/{epoch}`, otherwise `0`.",
+        "total_pages": "Total number of pages; only set for `/blocks/epoch/{epoch}`, otherwise `0`.",
+        "blocks": "Block summaries, newest first."
+      },
+      "description": "A page of block summaries."
+    },
+    "CborHexResponse": {
+      "properties": {
+        "cborHex": "CBOR bytes as a hex string."
+      },
+      "description": "Raw CBOR wrapped in JSON."
+    },
+    "Delegation": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "credential": "Stake credential hash (hex).",
+        "credential_type": "Credential type: `ADDR_KEYHASH` or `SCRIPTHASH`.",
+        "address": "Bech32 stake address of the credential.",
+        "pool_id": "Delegated pool hash (hex).",
+        "tx_hash": "Transaction hash (hex).",
+        "cert_index": "Certificate index within the transaction.",
+        "tx_index": "Transaction index within the block.",
+        "epoch": "Epoch number of the block containing the record.",
+        "slot": "Absolute slot number.",
+        "block_hash": "Block hash (hex)."
+      },
+      "description": "A stake delegation certificate."
+    },
+    "DrepVoteThresholds": {
+      "properties": {
+        "dvt_motion_no_confidence": "DRep voting threshold for motions of no confidence.",
+        "dvt_committee_normal": "DRep voting threshold for committee updates in normal state.",
+        "dvt_committee_no_confidence": "DRep voting threshold for committee updates in a no-confidence state.",
+        "dvt_update_to_constitution": "DRep voting threshold for constitution updates.",
+        "dvt_hard_fork_initiation": "DRep voting threshold for hard fork initiation.",
+        "dvt_ppnetwork_group": "DRep voting threshold for network group parameter changes.",
+        "dvt_ppeconomic_group": "DRep voting threshold for economic group parameter changes.",
+        "dvt_pptechnical_group": "DRep voting threshold for technical group parameter changes.",
+        "dvt_ppgov_group": "DRep voting threshold for governance group parameter changes.",
+        "dvt_treasury_withdrawal": "DRep voting threshold for treasury withdrawals."
+      },
+      "description": "DRep voting thresholds (Conway)."
+    },
+    "Epoch": {
+      "properties": {
+        "number": "Epoch number.",
+        "block_count": "Number of blocks in the epoch.",
+        "transaction_count": "Number of transactions in the epoch.",
+        "total_output": "Sum of transaction outputs, lovelace.",
+        "total_fees": "Sum of transaction fees, lovelace.",
+        "start_time": "Block time of the first block found for the epoch, unix seconds.",
+        "end_time": "Block time of the last block found for the epoch, unix seconds.",
+        "max_slot": "Slot of the last block found for the epoch."
+      },
+      "description": "Aggregated epoch summary from the epoch aggregate."
+    },
+    "EpochActiveStake": {
+      "properties": {
+        "epoch": "Active epoch.",
+        "active_stake": "Total active stake, lovelace."
+      },
+      "description": "Total active stake of an epoch."
+    },
+    "EpochContent": {
+      "properties": {
+        "epoch": "Epoch number.",
+        "first_block_time": "Block time of the first block, unix seconds.",
+        "last_block_time": "Block time of the last block aggregated, unix seconds.",
+        "block_count": "Number of blocks.",
+        "tx_count": "Number of transactions.",
+        "output": "Sum of transaction outputs in lovelace, as a string.",
+        "fees": "Sum of fees in lovelace, as a string."
+      },
+      "description": "Latest epoch summary in Blockfrost-like shape."
+    },
+    "EpochDto": {
+      "properties": {
+        "epoch": "Epoch number.",
+        "start_time": "Epoch start time, unix seconds (`0` for Byron epochs).",
+        "end_time": "Epoch end time, unix seconds (`0` for Byron epochs).",
+        "first_block_time": "Not populated (`0`).",
+        "last_block_time": "Not populated (`0`).",
+        "block_count": "Not populated (`0`).",
+        "tx_count": "Not populated (`0`).",
+        "output": "Not computed; always `\"0\"`.",
+        "fees": "Not computed; always `\"0\"`.",
+        "active_stake": "Not computed; always `\"0\"`."
+      },
+      "description": "Epoch number with its time range."
+    },
+    "EpochsPage": {
+      "properties": {
+        "total": "Total number of aggregated epochs.",
+        "total_pages": "Total number of pages.",
+        "epochs": "Epoch summaries, newest first."
+      },
+      "description": "A page of epoch summaries."
+    },
+    "EvaluateRequest": {
+      "properties": {
+        "cbor": "Transaction CBOR as a hex string.",
+        "additionalUtxoSet": "Optional extra UTxOs as an array of Ogmios/Blockfrost `[TxIn, TxOut]` tuples; used only by the Scalus evaluator."
+      },
+      "description": "Request body for transaction evaluation with additional UTxOs."
+    },
+    "ExUnits": {
+      "properties": {
+        "mem": "Memory units.",
+        "steps": "CPU step units."
+      },
+      "description": "Script execution units."
+    },
+    "FingerprintSupply": {
+      "properties": {
+        "fingerprint": "CIP-14 asset fingerprint (`asset1...`).",
+        "supply": "Sum of all minted minus burned quantities."
+      },
+      "description": "Net supply of an asset by fingerprint."
+    },
+    "GenesisDto": {
+      "properties": {
+        "active_slots_coefficient": "Active slot coefficient (f) from the Shelley genesis.",
+        "update_quorum": "Number of genesis delegate votes needed for a pre-Conway parameter update.",
+        "max_lovelace_supply": "Maximum lovelace supply, as a decimal string.",
+        "network_magic": "Protocol magic of the network this instance follows.",
+        "epoch_length": "Epoch length in slots.",
+        "system_start": "Shelley genesis system start, unix seconds.",
+        "slots_per_kes_period": "Slots per KES period.",
+        "slot_length": "Slot length in whole seconds (fractional devnet values are rounded up, minimum 1).",
+        "max_kes_evolutions": "Maximum number of KES key evolutions.",
+        "security_param": "Security parameter k."
+      },
+      "description": "Network genesis parameters in Blockfrost `/genesis` shape."
+    },
+    "MetadataLabelDto": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "tx_hash": "Transaction hash (hex).",
+        "json_metadata": "Metadata value for the label as JSON; null if it could not be parsed.",
+        "cbor_metadata": "Metadata value for the label as CBOR hex.",
+        "slot": "Absolute slot number."
+      },
+      "description": "A metadata entry for one label in a transaction."
+    },
+    "MoveInstataneousReward": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "pot": "Source pot: `reserves` or `treasury`.",
+        "tx_hash": "Transaction hash (hex).",
+        "cert_index": "Certificate index within the transaction.",
+        "credential": "Rewarded stake credential hash (hex); null for a transfer to the other pot.",
+        "address": "Rewarded bech32 stake address; null for a transfer to the other pot.",
+        "amount": "Amount in lovelace.",
+        "epoch": "Epoch number of the block containing the record.",
+        "slot": "Absolute slot number.",
+        "block_hash": "Block hash (hex)."
+      },
+      "description": "One entry of a move instantaneous reward (MIR) certificate."
+    },
+    "MoveInstataneousRewardSummary": {
+      "properties": {
+        "tx_hash": "Transaction hash (hex).",
+        "slot": "Absolute slot number.",
+        "block_number": "Block number.",
+        "block_time": "Block time, unix seconds.",
+        "pot": "Source pot: `reserves` or `treasury`.",
+        "cert_index": "Certificate index within the transaction.",
+        "total_stake_keys": "Number of entries (stake credentials) in the certificate.",
+        "total_rewards": "Sum of the amounts, lovelace."
+      },
+      "description": "Summary of one MIR certificate."
+    },
+    "NonNegativeInterval": {
+      "properties": {
+        "numerator": "Numerator.",
+        "denominator": "Denominator."
+      },
+      "description": "Non-negative rational number."
+    },
+    "PolicySupply": {
+      "properties": {
+        "policy": "Policy id (hex).",
+        "supply": "Sum of all minted minus burned quantities across the policy's assets."
+      },
+      "description": "Net supply of all assets under a policy."
+    },
+    "PoolActiveStake": {
+      "properties": {
+        "epoch": "Active epoch.",
+        "pool_hash": "Pool hash (hex).",
+        "pool_id": "Pool id (bech32 `pool1...`).",
+        "active_stake": "Active stake delegated to the pool, lovelace."
+      },
+      "description": "Active stake delegated to a pool in an epoch."
+    },
+    "PoolAddressRewardDto": {
+      "properties": {
+        "address": "Bech32 stake address receiving the reward.",
+        "reward": "Reward amount, lovelace.",
+        "type": "Reward type: `member`, `leader` or `refund`.",
+        "earned_epoch": "Epoch in which the reward was earned."
+      },
+      "description": "A reward paid to an account from a pool."
+    },
+    "PoolBlock": {
+      "properties": {
+        "hash": "Block hash (hex).",
+        "number": "Block number.",
+        "epoch": "Epoch number.",
+        "pool_id": "Pool hash (hex) of the producer."
+      },
+      "description": "A block produced by a pool."
+    },
+    "PoolDetailsDto": {
+      "properties": {
+        "epoch": "Epoch of the registration, update or retirement record used.",
+        "pool_id": "Pool id (bech32 `pool1...`).",
+        "pool_hash": "Pool hash (hex).",
+        "vrf_key_hash": "VRF key hash (hex).",
+        "pledge": "Pledge in lovelace, as a string.",
+        "cost": "Fixed cost per epoch in lovelace, as a string.",
+        "margin": "Pool margin as a decimal string (for example `0.02`).",
+        "reward_account": "Bech32 reward (stake) address of the pool.",
+        "pool_owners": "Owner stake addresses (bech32).",
+        "relays": "Pool relays.",
+        "metadata_url": "Pool metadata URL; null if none.",
+        "metadata_hash": "Pool metadata hash (hex); null if none.",
+        "tx_hash": "Transaction of the certificate.",
+        "cert_index": "Certificate index within the transaction.",
+        "status": "Pool status: `REGISTRATION`, `UPDATE`, `RETIRING` or `RETIRED`.",
+        "retire_epoch": "Retirement epoch when retiring or retired; otherwise null."
+      },
+      "description": "Pool parameters and status as of an epoch."
+    },
+    "PoolRegistration": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "tx_hash": "Transaction hash (hex).",
+        "cert_index": "Certificate index within the transaction.",
+        "tx_index": "Transaction index within the block.",
+        "pool_id": "Pool hash (hex), the pool operator key hash.",
+        "vrf_key_hash": "VRF key hash (hex).",
+        "pledge": "Pledge, lovelace.",
+        "cost": "Fixed cost per epoch, lovelace.",
+        "margin": "Pool margin as a decimal number.",
+        "margin_numerator": "Margin numerator.",
+        "margin_denominator": "Margin denominator.",
+        "reward_account": "Bech32 reward (stake) address of the pool.",
+        "pool_owners": "Owner stake key hashes (hex).",
+        "relays": "Pool relays.",
+        "metadata_url": "Pool metadata URL; null if none.",
+        "metadata_hash": "Pool metadata hash (hex); null if none.",
+        "epoch": "Epoch number of the block containing the record.",
+        "slot": "Absolute slot number.",
+        "block_hash": "Block hash (hex).",
+        "pool_id_bech32": "Pool id (bech32 `pool1...`)."
+      },
+      "description": "A pool registration or update certificate."
+    },
+    "PoolRetirement": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "tx_hash": "Transaction hash (hex).",
+        "cert_index": "Certificate index within the transaction.",
+        "tx_index": "Transaction index within the block.",
+        "pool_id": "Pool hash (hex).",
+        "retirement_epoch": "Epoch in which the pool retires.",
+        "epoch": "Epoch in which the certificate was submitted.",
+        "slot": "Absolute slot number.",
+        "block_hash": "Block hash (hex).",
+        "pool_id_bech32": "Pool id (bech32 `pool1...`)."
+      },
+      "description": "A pool retirement certificate."
+    },
+    "PoolVotingThresholds": {
+      "properties": {
+        "pvt_motion_no_confidence": "Stake pool voting threshold for motions of no confidence.",
+        "pvt_committee_normal": "Stake pool voting threshold for committee updates in normal state.",
+        "pvt_committee_no_confidence": "Stake pool voting threshold for committee updates in a no-confidence state.",
+        "pvt_hard_fork_initiation": "Stake pool voting threshold for hard fork initiation.",
+        "pvt_ppsecurity_group": "Stake pool voting threshold for security group parameter changes."
+      },
+      "description": "Stake pool voting thresholds (Conway)."
+    },
+    "ProtocolParams": {
+      "properties": {
+        "min_fee_a": "Linear fee coefficient, lovelace per transaction byte.",
+        "min_fee_b": "Constant fee per transaction, lovelace.",
+        "max_block_size": "Maximum block body size, bytes.",
+        "max_tx_size": "Maximum transaction size, bytes.",
+        "max_block_header_size": "Maximum block header size, bytes.",
+        "key_deposit": "Stake key registration deposit, lovelace.",
+        "pool_deposit": "Pool registration deposit, lovelace.",
+        "max_epoch": "Maximum number of epochs ahead a pool retirement can be scheduled (eMax).",
+        "pool_pledge_influence": "Pledge influence (a0).",
+        "expansion_rate": "Monetary expansion rate (rho).",
+        "treasury_growth_rate": "Treasury growth rate (tau).",
+        "decentralisation_param": "Decentralisation parameter (d), pre-Babbage.",
+        "extra_entropy": "Extra entropy as `<tag>,<hash>`, pre-Babbage; null if not set.",
+        "protocol_major_ver": "Protocol major version.",
+        "protocol_minor_ver": "Protocol minor version.",
+        "min_utxo": "Minimum UTxO value in lovelace (Shelley to Mary).",
+        "min_pool_cost": "Minimum pool fixed cost per epoch, lovelace.",
+        "ada_per_utxo_byte": "Lovelace per UTxO byte (per UTxO word in Alonzo).",
+        "cost_models": "Plutus cost models keyed by language (`PlutusV1`, `PlutusV2`, `PlutusV3`), each an array of costs.",
+        "cost_models_hash": "Hash of the cost models (hex); may be null.",
+        "price_mem": "Price per memory unit, lovelace.",
+        "price_step": "Price per CPU step, lovelace.",
+        "max_tx_ex_mem": "Maximum memory units per transaction.",
+        "max_tx_ex_steps": "Maximum CPU steps per transaction.",
+        "max_block_ex_mem": "Maximum memory units per block.",
+        "max_block_ex_steps": "Maximum CPU steps per block.",
+        "max_val_size": "Maximum serialized size of an output value, bytes.",
+        "collateral_percent": "Required collateral as a percentage of the transaction fee.",
+        "max_collateral_inputs": "Maximum number of collateral inputs.",
+        "pool_voting_thresholds": "Stake pool voting thresholds (Conway).",
+        "drep_voting_thresholds": "DRep voting thresholds (Conway).",
+        "committee_min_size": "Minimum constitutional committee size.",
+        "committee_max_term_length": "Maximum committee member term, epochs.",
+        "gov_action_lifetime": "Governance action lifetime, epochs.",
+        "gov_action_deposit": "Governance action deposit, lovelace.",
+        "drep_deposit": "DRep registration deposit, lovelace.",
+        "drep_activity": "DRep inactivity period, epochs.",
+        "min_fee_ref_script_cost_per_byte": "Fee per byte of reference scripts, lovelace.",
+        "nopt": "Target number of pools (k)."
+      },
+      "description": "Protocol parameters. In update proposals only the proposed fields are present."
+    },
+    "ProtocolParamsDto": {
+      "properties": {
+        "epoch": "Epoch number; set by the stored-parameter endpoints, omitted by the local node endpoints.",
+        "min_fee_a": "Linear fee coefficient, lovelace per transaction byte.",
+        "min_fee_b": "Constant fee per transaction, lovelace.",
+        "max_block_size": "Maximum block body size, bytes.",
+        "max_tx_size": "Maximum transaction size, bytes.",
+        "max_block_header_size": "Maximum block header size, bytes.",
+        "key_deposit": "Stake key registration deposit in lovelace, as a string.",
+        "pool_deposit": "Pool registration deposit in lovelace, as a string.",
+        "a0": "Pledge influence (a0), decimal.",
+        "rho": "Monetary expansion rate (rho), decimal.",
+        "tau": "Treasury growth rate (tau), decimal.",
+        "decentralisation_param": "Decentralisation parameter (d), decimal; pre-Babbage.",
+        "extra_entropy": "Extra entropy as `<tag>,<hash>`, pre-Babbage; null if not set.",
+        "protocol_major_ver": "Protocol major version.",
+        "protocol_minor_ver": "Protocol minor version.",
+        "min_utxo": "Minimum UTxO value in lovelace as a string (Shelley to Mary).",
+        "min_pool_cost": "Minimum pool fixed cost in lovelace, as a string.",
+        "nonce": "Epoch nonce. Not populated by these endpoints.",
+        "cost_models": "Cost models keyed by language, each a map of operation name to cost (zero-padded indexes when the operation count does not match the known list).",
+        "price_mem": "Price per memory unit, lovelace (decimal).",
+        "price_step": "Price per CPU step, lovelace (decimal).",
+        "max_tx_ex_mem": "Maximum memory units per transaction, as a string.",
+        "max_tx_ex_steps": "Maximum CPU steps per transaction, as a string.",
+        "max_block_ex_mem": "Maximum memory units per block, as a string.",
+        "max_block_ex_steps": "Maximum CPU steps per block, as a string.",
+        "max_val_size": "Maximum serialized output value size in bytes, as a string.",
+        "collateral_percent": "Required collateral as a percentage of the transaction fee.",
+        "max_collateral_inputs": "Maximum number of collateral inputs.",
+        "coins_per_utxo_size": "Lovelace per UTxO byte (per word in Alonzo), as a string.",
+        "coins_per_utxo_word": "Deprecated; not populated.",
+        "pvt_motion_no_confidence": "Stake pool voting threshold for motions of no confidence.",
+        "pvt_committee_normal": "Stake pool voting threshold for committee updates in normal state.",
+        "pvt_committee_no_confidence": "Stake pool voting threshold for committee updates in a no-confidence state.",
+        "pvt_hard_fork_initiation": "Stake pool voting threshold for hard fork initiation.",
+        "dvt_motion_no_confidence": "DRep voting threshold for motions of no confidence.",
+        "dvt_committee_normal": "DRep voting threshold for committee updates in normal state.",
+        "dvt_committee_no_confidence": "DRep voting threshold for committee updates in a no-confidence state.",
+        "dvt_update_to_constitution": "DRep voting threshold for constitution updates.",
+        "dvt_hard_fork_initiation": "DRep voting threshold for hard fork initiation.",
+        "dvt_treasury_withdrawal": "DRep voting threshold for treasury withdrawals.",
+        "committee_min_size": "Minimum constitutional committee size.",
+        "committee_max_term_length": "Maximum committee member term, epochs.",
+        "gov_action_lifetime": "Governance action lifetime, epochs.",
+        "gov_action_deposit": "Governance action deposit, lovelace.",
+        "drep_deposit": "DRep registration deposit, lovelace.",
+        "drep_activity": "DRep inactivity period, epochs.",
+        "min_fee_ref_script_cost_per_byte": "Fee per byte of reference scripts, lovelace (decimal).",
+        "e_max": "Maximum number of epochs ahead a pool retirement can be scheduled (eMax).",
+        "n_opt": "Target number of pools (k).",
+        "cost_models_raw": "Cost models keyed by language, each the raw array of costs in protocol order.",
+        "pvt_p_p_security_group": "Stake pool voting threshold for security group parameter changes.",
+        "dvt_p_p_network_group": "DRep voting threshold for network group parameter changes.",
+        "dvt_p_p_economic_group": "DRep voting threshold for economic group parameter changes.",
+        "dvt_p_p_technical_group": "DRep voting threshold for technical group parameter changes.",
+        "dvt_p_p_gov_group": "DRep voting threshold for governance group parameter changes.",
+        "pvtpp_security_group": "Same value as `pvt_p_p_security_group`, under the Blockfrost field name."
+      },
+      "description": "Protocol parameters of an epoch. Null fields are omitted."
+    },
+    "ProtocolParamsProposal": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "tx_hash": "Transaction hash (hex).",
+        "key_hash": "Genesis delegate key hash that submitted the proposal (hex).",
+        "target_epoch": "Epoch the proposal targets.",
+        "params": "Proposed parameter values; only proposed fields are set.",
+        "epoch": "Epoch in which the proposal was submitted.",
+        "slot": "Absolute slot number.",
+        "era": "Era of the block (for example `Shelley`, `Babbage`)."
+      },
+      "description": "A protocol parameter update proposal (pre-Conway update mechanism)."
+    },
+    "Redeemer": {
+      "properties": {
+        "tag": "Redeemer purpose: `Spend`, `Mint`, `Cert`, `Reward`, `Voting` or `Proposing`.",
+        "index": "Redeemer index (position of the target within its sorted set).",
+        "data": "Redeemer data CBOR (hex).",
+        "ex_units": "Execution units budgeted for the script."
+      },
+      "description": "Redeemer of a script execution."
+    },
+    "Relay": {
+      "properties": {
+        "port": "Port; null for multi-host DNS relays.",
+        "ipv4": "IPv4 address; null if not set.",
+        "ipv6": "IPv6 address; null if not set.",
+        "dnsName": "DNS name; null for IP relays."
+      },
+      "description": "A pool relay."
+    },
+    "RewardDto": {
+      "properties": {
+        "address": "Bech32 stake address receiving the reward.",
+        "earned_epoch": "Epoch in which the reward was earned.",
+        "type": "Reward type: `member`, `leader` or `refund` (pool deposit refund).",
+        "pool_id": "Pool hash (hex) the reward comes from.",
+        "amount": "Reward amount, lovelace.",
+        "spendable_epoch": "Epoch from which the reward can be withdrawn (earned epoch + 2 for member and leader rewards)."
+      },
+      "description": "A pool reward."
+    },
+    "RewardRestDto": {
+      "properties": {
+        "address": "Bech32 stake address receiving the amount.",
+        "type": "Type: `proposal_refund` or `treasury` (treasury withdrawal).",
+        "amount": "Amount, lovelace.",
+        "earned_epoch": "Epoch in which the amount was earned.",
+        "spendable_epoch": "Epoch from which the amount can be withdrawn."
+      },
+      "description": "A non-pool reward (reward rest)."
+    },
+    "ScriptCborDto": {
+      "properties": {
+        "cbor": "Plutus script CBOR (hex, single encoded); null for native scripts."
+      },
+      "description": "Plutus script CBOR."
+    },
+    "ScriptDetailDto": {
+      "properties": {
+        "script_hash": "Script hash (hex).",
+        "script_type": "Script type: `timelock`, `plutusV1`, `plutusV2` or `plutusV3`.",
+        "content": "Native script JSON, or Plutus script CBOR hex as a string."
+      },
+      "description": "Script with its content."
+    },
+    "ScriptDto": {
+      "properties": {
+        "script_hash": "Script hash (hex).",
+        "type": "Script type: `timelock`, `plutusV1`, `plutusV2` or `plutusV3`.",
+        "serialised_size": "Size of the Plutus script in bytes; null for native scripts."
+      },
+      "description": "Script summary."
+    },
+    "ScriptJsonDto": {
+      "properties": {
+        "json": "Native script in JSON form; null for Plutus scripts."
+      },
+      "description": "Native script JSON."
+    },
+    "StakeRegistrationDetail": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "credential": "Stake credential hash (hex).",
+        "credential_type": "Credential type: `ADDR_KEYHASH` or `SCRIPTHASH`.",
+        "address": "Bech32 stake address of the credential.",
+        "tx_hash": "Transaction hash (hex).",
+        "cert_index": "Certificate index within the transaction.",
+        "tx_index": "Transaction index within the block.",
+        "type": "Certificate type: `STAKE_REGISTRATION` or `STAKE_DEREGISTRATION`.",
+        "deposit": "Lovelace. For registrations, the deposit from the certificate or the epoch's key deposit; for deregistrations, the refund from Conway unregistration certificates, null for legacy deregistrations.",
+        "epoch": "Epoch number of the block containing the record.",
+        "slot": "Absolute slot number.",
+        "block_hash": "Block hash (hex)."
+      },
+      "description": "A stake registration or deregistration certificate."
+    },
+    "SyncStatusDto": {
+      "properties": {
+        "block": "Block number of the indexer's current position.",
+        "slot": "Slot of the indexer's current position.",
+        "epoch": "Epoch of the current position; `0` while syncing Byron blocks.",
+        "era": "Era name of the current position (for example `Conway`), or `Unknown`.",
+        "block_hash": "Hash of the block at the current position.",
+        "sync_percentage": "Current block as a percentage of the node tip block; null when `network_tip_available` is false.",
+        "network_block": "Node tip block number (cached for up to 3 minutes near the tip, 15 minutes while syncing); null when unavailable.",
+        "network_slot": "Node tip slot; null when unavailable.",
+        "lag_blocks": "Blocks behind the node tip (minimum 0); null when unavailable.",
+        "network_tip_available": "Whether a node tip could be fetched; `lag_blocks`, `sync_percentage` and `synced` depend on it.",
+        "synced": "True when within 10 blocks of the node tip and the tip is available.",
+        "protocol_magic": "Protocol magic of the configured network."
+      },
+      "description": "Indexer position compared with the node tip."
+    },
+    "TransactionDetails": {
+      "properties": {
+        "hash": "Transaction hash (hex).",
+        "block_height": "Block number containing the transaction.",
+        "slot": "Absolute slot number.",
+        "inputs": "Inputs resolved from the UTXO store; unresolved inputs contain only `tx_hash` and `output_index`.",
+        "outputs": "Outputs resolved from the UTXO store.",
+        "utxo_count": "Number of inputs.",
+        "total_output": "Sum of lovelace across outputs.",
+        "fees": "Transaction fee, lovelace.",
+        "ttl": "Validity upper bound (invalid-hereafter slot); null if not set.",
+        "auxiliary_data_hash": "Auxiliary data hash (hex); null if none.",
+        "validity_interval_start": "Validity lower bound (invalid-before slot); null if not set.",
+        "script_data_hash": "Script data hash (hex); null if none.",
+        "collateral_inputs": "Collateral inputs, resolved like `inputs`.",
+        "required_signers": "Required signer key hashes (hex).",
+        "netowrk_id": "Network id from the transaction body; null if absent. The field name is misspelled in the API.",
+        "collateral_return": "Collateral return output; null if none.",
+        "total_collateral": "Total collateral, lovelace; null if not set.",
+        "reference_inputs": "Reference inputs, resolved like `inputs`.",
+        "invalid": "Not populated from stored data; always `false` in this response."
+      },
+      "description": "Transaction details with resolved inputs and outputs."
+    },
+    "TransactionPage": {
+      "properties": {
+        "total": "Not calculated; always `0`.",
+        "total_pages": "Not calculated; always `0`.",
+        "transaction_summaries": "Transaction summaries, newest first."
+      },
+      "description": "A page of transaction summaries."
+    },
+    "TransactionSummary": {
+      "properties": {
+        "tx_hash": "Transaction hash (hex).",
+        "block_number": "Block number containing the transaction.",
+        "slot": "Absolute slot number.",
+        "output_addresses": "Addresses of the transaction outputs, resolved from the UTXO store.",
+        "total_output": "Sum of lovelace across outputs.",
+        "fee": "Transaction fee, lovelace."
+      },
+      "description": "Transaction summary."
+    },
+    "TxAsset": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "slot": "Absolute slot number.",
+        "tx_hash": "Transaction hash (hex).",
+        "policy": "Policy id (hex).",
+        "asset_name": "Asset name as text.",
+        "unit": "Asset unit: policy id followed by the hex asset name.",
+        "fingerprint": "CIP-14 asset fingerprint (`asset1...`).",
+        "quantity": "Minted quantity; negative for burns.",
+        "mint_type": "`MINT` or `BURN`."
+      },
+      "description": "A mint or burn of a native asset in a transaction."
+    },
+    "TxContractDetails": {
+      "properties": {
+        "tx_hash": "Transaction hash (hex).",
+        "script_hash": "Executed script hash (hex).",
+        "script_content": "Stored script content (JSON with the script type and CBOR hex); null if the script is not stored.",
+        "type": "Script type: `PLUTUS_V1`, `PLUTUS_V2` or `PLUTUS_V3`.",
+        "redeemer": "Redeemer used for the execution.",
+        "datum": "Datum CBOR (hex) for spending scripts; null if none.",
+        "datum_hash": "Datum hash (hex); null if none."
+      },
+      "description": "A Plutus script execution in a transaction."
+    },
+    "TxInputsOutputs": {
+      "properties": {
+        "hash": "Transaction hash (hex).",
+        "inputs": "Inputs resolved from the UTXO store; unresolved inputs contain only `tx_hash` and `output_index`.",
+        "outputs": "Outputs resolved from the UTXO store."
+      },
+      "description": "Inputs and outputs of a transaction."
+    },
+    "TxMetadataLabelCBORDto": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "label": "Metadata label.",
+        "metadata": "Metadata value for the label, CBOR hex.",
+        "slot": "Absolute slot number."
+      },
+      "description": "Metadata of one label in CBOR form."
+    },
+    "TxMetadataLabelDto": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "label": "Metadata label.",
+        "body": "Deprecated; same value as `json_metadata`.",
+        "json_metadata": "Metadata value for the label as JSON; null if it could not be parsed.",
+        "slot": "Absolute slot number."
+      },
+      "description": "Metadata of one label in JSON form."
+    },
+    "TxOuput": {
+      "properties": {
+        "address": "Output address.",
+        "amounts": "Amounts in the output.",
+        "dataHash": "Datum hash (hex); null if none.",
+        "inlineDatum": "Inline datum CBOR (hex); null if none.",
+        "referenceScriptHash": "Reference script hash (hex); null if none."
+      },
+      "description": "A transaction output (collateral return). Field names are camelCase."
+    },
+    "TxRedeemerDto": {
+      "properties": {
+        "tx_index": "Redeemer index (position of the target within its sorted set).",
+        "purpose": "Redeemer purpose in lower case: `spend`, `mint`, `cert`, `reward`, `voting` or `proposing`.",
+        "script_hash": "Executed script hash (hex).",
+        "datum_hash": "Datum hash (hex); null if none.",
+        "redeemer_data_hash": "Hash of the redeemer data (hex).",
+        "unit_mem": "Memory units, as a string.",
+        "unit_steps": "CPU steps, as a string."
+      },
+      "description": "Redeemer of a transaction."
+    },
+    "TxUtxo": {
+      "properties": {
+        "tx_hash": "Hash of the transaction that created the output.",
+        "output_index": "Output index (0-based).",
+        "address": "Owner address; null if the output is not in the UTXO store.",
+        "stake_address": "Owner stake address (bech32), set for base addresses only.",
+        "amount": "Amounts in the output.",
+        "data_hash": "Datum hash (hex); null if none.",
+        "inline_datum": "Inline datum CBOR (hex); null if none.",
+        "script_ref": "Reference script CBOR (hex); null if none.",
+        "reference_script_hash": "Reference script hash (hex); null if none.",
+        "inline_datum_json": "Inline datum decoded to Plutus data JSON; null if absent or undecodable."
+      },
+      "description": "A transaction input or output."
+    },
+    "TxnWitness": {
+      "properties": {
+        "tx_hash": "Transaction hash (hex).",
+        "index": "Witness position within the transaction.",
+        "pub_key": "Public key (hex).",
+        "signature": "Signature (hex).",
+        "pub_keyhash": "Hash of the public key (hex).",
+        "type": "Witness type: `VKEY_WITNESS` or `BOOTSTRAP_WITNESS`; Byron transactions can also have `BYRON_PK_WITNESS`, `BYRON_REDEEM_WITNESS`, `BYRON_SCRIPT_WITNESS` or `BYRON_UNKNOWN_WITNESS`.",
+        "additional_data": "Extra witness data; for bootstrap witnesses the chain code and attributes."
+      },
+      "description": "A transaction witness. Stored only when `store.transaction.save-witness=true`."
+    },
+    "UnitInterval": {
+      "properties": {
+        "numerator": "Numerator.",
+        "denominator": "Denominator."
+      },
+      "description": "Rational number between 0 and 1."
+    },
+    "UnitSupply": {
+      "properties": {
+        "unit": "Asset unit: policy id followed by the hex asset name.",
+        "supply": "Sum of all minted minus burned quantities."
+      },
+      "description": "Net supply of an asset."
+    },
+    "Utxo": {
+      "properties": {
+        "tx_hash": "Hash of the transaction that created the output.",
+        "output_index": "Output index (0-based).",
+        "address": "Owner address.",
+        "amount": "Amounts in the output; each item has `unit` and `quantity` (string) only.",
+        "data_hash": "Datum hash (hex); computed from the inline datum when only an inline datum is present.",
+        "inline_datum": "Inline datum CBOR (hex); null if none.",
+        "reference_script_hash": "Reference script hash (hex); null if none.",
+        "epoch": "Epoch in which the output was created.",
+        "block_number": "Block number that created the output.",
+        "block_time": "Block time, unix seconds."
+      },
+      "description": "An unspent output."
+    },
+    "UtxoKey": {
+      "properties": {
+        "tx_hash": "Transaction hash (hex).",
+        "output_index": "Output index (0-based)."
+      },
+      "description": "Output reference."
+    },
+    "Vrf": {
+      "properties": {
+        "output": "VRF output (hex).",
+        "proof": "VRF proof (hex)."
+      },
+      "description": "VRF certificate."
+    },
+    "Withdrawal": {
+      "properties": {
+        "block_number": "Block number (height) of the block containing the record.",
+        "block_time": "Block time, unix seconds.",
+        "address": "Bech32 stake address withdrawn from.",
+        "tx_hash": "Transaction hash (hex).",
+        "tx_index": "Transaction index within the block.",
+        "amount": "Withdrawn amount, lovelace.",
+        "epoch": "Epoch number of the block containing the record.",
+        "slot": "Absolute slot number."
+      },
+      "description": "A reward withdrawal."
+    },
+    "JsonNode": {
+      "description": "Arbitrary JSON value."
+    },
+    "AdaPotDto": {
+      "properties": {
+        "epoch": "Epoch the pots apply to.",
+        "deposits_stake": "Total stake-key deposits in lovelace: previous epoch's value plus net stake deposits of the previous epoch.",
+        "fees": "Total transaction fees of the previous epoch (epoch - 1), lovelace.",
+        "treasury": "Treasury balance after the reward calculation for this epoch, lovelace.",
+        "reserves": "Reserves balance after the reward calculation for this epoch, lovelace.",
+        "circulation": "Ada in circulation computed by the reward calculation, lovelace.",
+        "distributed_rewards": "Rewards distributed to stake accounts by the reward calculation, lovelace.",
+        "undistributed_rewards": "Part of the reward pot not distributed (returned to reserves), lovelace.",
+        "rewards_pot": "Total reward pot (monetary expansion plus fees), lovelace.",
+        "pool_rewards_pot": "Reward pot available to pools after the treasury cut, lovelace."
+      },
+      "description": "Ada pots of one epoch, computed by the AdaPot job at the epoch boundary. Reward fields are null until the reward calculation for the epoch has run."
+    },
+    "AddressPoolRewardDto": {
+      "properties": {
+        "epoch": "Spendable epoch of the reward.",
+        "amount": "Reward amount, lovelace.",
+        "pool_id": "Pool that produced the reward, bech32 (`pool1...`).",
+        "type": "`member` (delegator reward), `leader` (pool operator reward) or `refund` (pool deposit refund)."
+      }
+    },
+    "AddressRewardRestDto": {
+      "properties": {
+        "epoch": "Spendable epoch.",
+        "earned_epoch": "Epoch in which the reward was earned.",
+        "amount": "Amount, lovelace.",
+        "type": "`treasury` (treasury withdrawal) or `proposal_refund` (governance proposal deposit refund)."
+      },
+      "description": "Non-pool reward credited to a stake address."
+    },
+    "AnnotatedSignature": {
+      "properties": {
+        "signature": "Signature over the property value (hex), as in the registry entry.",
+        "publicKey": "Public key that made the signature (hex)."
+      }
+    },
+    "BatchRequest": {
+      "properties": {
+        "subjects": "1-100 subjects (policy ID + asset name hex, 56-120 hex characters).",
+        "properties": "Optional property filter; when set it must include `name` and `description`. Omit to return all properties."
+      }
+    },
+    "Cip26Metadata": {
+      "properties": {
+        "subject": "Policy ID + asset name, hex.",
+        "policy": "CBOR-encoded native (phase-1) monetary script, hex; not the policy ID hash.",
+        "name": "Token name.",
+        "ticker": "Ticker.",
+        "url": "Project URL.",
+        "description": "Token description.",
+        "decimals": "Number of decimal places.",
+        "logo": "Logo as a base64-encoded PNG.",
+        "updated": "Author time (UTC) of the registry commit that last touched the mapping file.",
+        "updatedBy": "Author email of that registry commit.",
+        "properties": "Raw CIP-26 mapping as stored from the registry, with sequence numbers and signatures.",
+        "lastSyncedAt": "Local server time when this row was last written by the sync."
+      },
+      "description": "CIP-26 registry entry as stored by the assets-ext sync."
+    },
+    "Cip26TokenMetadata": {
+      "properties": {
+        "additionalProperties": "Other properties from the mapping, if any (serialized as top-level keys).",
+        "subject": "Policy ID + asset name, hex.",
+        "policy": "CBOR-encoded native monetary script, hex.",
+        "name": "Name property with signatures and sequence number.",
+        "description": "Description property with signatures and sequence number.",
+        "url": "URL property with signatures and sequence number.",
+        "ticker": "Ticker property with signatures and sequence number.",
+        "decimals": "Decimals property with signatures and sequence number.",
+        "logo": "Logo property (base64 PNG); present only when the logo is stored and requested.",
+        "updated": "Not populated in this version (kept for CF registry API compatibility).",
+        "updatedBy": "Not populated in this version (kept for CF registry API compatibility)."
+      },
+      "description": "CIP-26 metadata in the cf-token-metadata-registry V2 shape; returned under `standards.cip26` when `show_cips_details=true`."
+    },
+    "CommitteeDeRegistration": {
+      "properties": {
+        "block_number": "Block number.",
+        "block_time": "Block time, Unix seconds.",
+        "tx_hash": "Transaction hash.",
+        "cert_index": "Index of the certificate within the transaction.",
+        "tx_index": "Index of the transaction within its block.",
+        "slot": "Absolute slot.",
+        "anchor_url": "Resignation anchor URL, if given.",
+        "anchor_hash": "Resignation anchor hash (hex), if given.",
+        "cold_key": "Committee cold credential hash (hex).",
+        "cred_type": "Cold credential type: `ADDR_KEYHASH` or `SCRIPTHASH`.",
+        "epoch": "Epoch of the block containing the transaction."
+      },
+      "description": "Committee member resignation (`RESIGN_COMMITTEE_COLD_CERT`)."
+    },
+    "CommitteeDto": {
+      "properties": {
+        "threshold_numerator": "Numerator of the committee quorum threshold.",
+        "threshold_denominator": "Denominator of the committee quorum threshold.",
+        "members": "Committee members of the latest member set."
+      }
+    },
+    "CommitteeMemberDto": {
+      "properties": {
+        "hash": "Cold credential hash (hex).",
+        "cred_type": "Credential type: `ADDR_KEYHASH` or `SCRIPTHASH`.",
+        "start_epoch": "Epoch from which the member is part of the committee.",
+        "expired_epoch": "Last epoch of the member's term."
+      }
+    },
+    "CommitteeRegistration": {
+      "properties": {
+        "block_number": "Block number.",
+        "block_time": "Block time, Unix seconds.",
+        "tx_hash": "Transaction hash.",
+        "cert_index": "Index of the certificate within the transaction.",
+        "tx_index": "Index of the transaction within its block.",
+        "slot": "Absolute slot.",
+        "cold_key": "Committee cold credential hash (hex).",
+        "hot_key": "Authorized hot credential hash (hex).",
+        "cred_type": "Credential type: `ADDR_KEYHASH` or `SCRIPTHASH`.",
+        "epoch": "Epoch of the block containing the transaction."
+      },
+      "description": "Committee hot-key authorization (`AUTH_COMMITTEE_HOT_CERT`)."
+    },
+    "CommitteeStatsDto": {
+      "properties": {
+        "total_members": "Members in the latest member set at or before the epoch.",
+        "active_members": "Members whose term has not expired before the epoch.",
+        "expired_members": "Members whose `expired_epoch` is before the epoch."
+      }
+    },
+    "ConstitutionDto": {
+      "properties": {
+        "active_epoch": "Epoch from which the constitution is in effect.",
+        "anchor_url": "Constitution document URL.",
+        "anchor_hash": "Constitution document hash (hex).",
+        "script": "Guardrail script hash (hex), if any."
+      }
+    },
+    "DRepDetailsDto": {
+      "properties": {
+        "drep_id": "DRep ID, CIP-129 bech32 (`drep1...`).",
+        "drep_hash": "DRep credential hash (hex).",
+        "deposit": "DRep deposit, lovelace.",
+        "status": "`ACTIVE`, `INACTIVE` (activity expired) or `RETIRED`.",
+        "voting_power": "Delegated voting power from the latest DRep distribution, lovelace; 0 for retired DReps, null in the list when no distribution exists yet.",
+        "registration_slot": "Slot of the DRep registration.",
+        "drep_type": "Credential type: `ADDR_KEYHASH` or `SCRIPTHASH`."
+      }
+    },
+    "DRepRegistration": {
+      "properties": {
+        "block_number": "Block number.",
+        "block_time": "Block time, Unix seconds.",
+        "tx_hash": "Transaction hash.",
+        "cert_index": "Index of the certificate within the transaction.",
+        "tx_index": "Index of the transaction within its block.",
+        "type": "Certificate type: `REG_DREP_CERT`, `UPDATE_DREP_CERT` or `UNREG_DREP_CERT`.",
+        "slot": "Absolute slot.",
+        "deposit": "Deposit paid (registration) or refunded (deregistration), lovelace.",
+        "drep_hash": "DRep credential hash (hex).",
+        "drep_id": "DRep ID, CIP-129 bech32 (`drep1...`).",
+        "anchor_url": "Anchor URL. Null if no anchor.",
+        "anchor_hash": "Anchor data hash (hex).",
+        "cred_type": "Credential type: `ADDR_KEYHASH` or `SCRIPTHASH`.",
+        "epoch": "Epoch of the block containing the transaction."
+      }
+    },
+    "DRepStatsDto": {
+      "properties": {
+        "total_dreps": "DReps with a registration record up to the epoch.",
+        "active_dreps": "Non-retired DReps whose activity has not expired.",
+        "inactive_dreps": "Non-retired DReps whose `active_until` is before the epoch (0 when no DRep distribution exists).",
+        "retired_dreps": "Retired DReps.",
+        "total_voting_power": "Sum of voting power of active DReps, lovelace (0 when no DRep distribution exists)."
+      }
+    },
+    "DecimalsProperty": {
+      "properties": {
+        "signatures": "Signatures from the registry entry; null when the entry has none.",
+        "sequenceNumber": "Sequence number of the property in the registry; null when absent.",
+        "value": "Number of decimal places."
+      }
+    },
+    "DelegationVote": {
+      "properties": {
+        "block_number": "Block number.",
+        "block_time": "Block time, Unix seconds.",
+        "tx_hash": "Transaction hash.",
+        "cert_index": "Index of the certificate within the transaction.",
+        "tx_index": "Index of the transaction within its block.",
+        "slot": "Absolute slot.",
+        "address": "Delegating stake address, bech32.",
+        "drep_hash": "DRep credential hash (hex); null for the predefined DReps.",
+        "drep_id": "DRep ID, CIP-129 bech32; null for the predefined DReps.",
+        "drep_type": "`ADDR_KEYHASH`, `SCRIPTHASH`, `ABSTAIN` or `NO_CONFIDENCE`.",
+        "credential": "Delegating stake credential hash (hex).",
+        "cred_type": "Stake credential type: `ADDR_KEYHASH` or `SCRIPTHASH`.",
+        "epoch": "Epoch of the block containing the transaction."
+      },
+      "description": "Vote delegation from a stake credential to a DRep."
+    },
+    "DescriptionProperty": {
+      "properties": {
+        "signatures": "Signatures from the registry entry; null when the entry has none.",
+        "sequenceNumber": "Sequence number of the property in the registry; null when absent.",
+        "value": "Token description."
+      }
+    },
+    "DurationMetrics": {
+      "properties": {
+        "lastDuration": "Duration of the last execution, milliseconds.",
+        "minDuration": "Shortest execution, milliseconds; null if none recorded.",
+        "maxDuration": "Longest execution, milliseconds; null if none recorded.",
+        "averageDuration": "Average execution time, milliseconds; null if none recorded."
+      }
+    },
+    "ExecutionMetrics": {
+      "properties": {
+        "totalExecutions": "Executions since startup.",
+        "successfulExecutions": "Successful executions.",
+        "failedExecutions": "Failed executions.",
+        "successRate": "Successful / total executions, as a fraction from 0.0 to 1.0.",
+        "lastExecutionTime": "Start time of the last execution, ISO-8601 UTC; null if never run."
+      }
+    },
+    "FungibleTokenMetadata": {
+      "properties": {
+        "decimals": "Number of decimal places.",
+        "description": "Token description.",
+        "logo": "Value of the datum's `logo` field, as stored on chain.",
+        "name": "Token name.",
+        "ticker": "Ticker.",
+        "url": "Project URL.",
+        "version": "CIP-68 datum version."
+      },
+      "description": "CIP-68 fungible token (label 333) metadata parsed from the latest reference NFT (label 100) inline datum."
+    },
+    "GovActionProposal": {
+      "properties": {
+        "block_number": "Block number.",
+        "block_time": "Block time, Unix seconds.",
+        "tx_hash": "Hash of the transaction that submitted the proposal.",
+        "index": "Index of the proposal within the transaction (0-based).",
+        "tx_index": "Index of the transaction within its block.",
+        "slot": "Absolute slot.",
+        "deposit": "Proposal deposit, lovelace.",
+        "return_address": "Reward address (bech32) that receives the deposit refund.",
+        "type": "Governance action type.",
+        "details": "Governance action body as JSON; for parameter changes, the non-null protocol parameter updates.",
+        "anchor_url": "Anchor URL.",
+        "anchor_hash": "Anchor data hash (hex).",
+        "epoch": "Epoch in which the proposal was submitted.",
+        "gov_action_id": "CIP-129 bech32 governance action ID (`gov_action1...`), derived from `tx_hash` and `index`."
+      }
+    },
+    "GovernanceStatsDto": {
+      "properties": {
+        "epoch": "Epoch the statistics refer to.",
+        "drep_stats": "DRep counts and voting power.",
+        "proposal_stats": "Proposal counts by status.",
+        "committee_stats": "Committee member counts.",
+        "vote_stats": "Votes cast in the epoch by voter type."
+      }
+    },
+    "Item": {
+      "properties": {
+        "sequenceNumber": "Sequence number of the property.",
+        "value": "Property value as a string.",
+        "signatures": "Signatures over the value."
+      },
+      "description": "A signed property in a raw CIP-26 mapping."
+    },
+    "ItemMetrics": {
+      "properties": {
+        "totalItemsProcessed": "Items processed by the plugin since startup."
+      }
+    },
+    "LocalCommitteeDto": {
+      "properties": {
+        "threshold": "Committee quorum threshold as a decimal ratio.",
+        "members": "Committee members from the node state."
+      }
+    },
+    "LocalCommitteeMemberDto": {
+      "properties": {
+        "hash": "Cold credential hash (hex).",
+        "cred_type": "Credential type: `ADDR_KEYHASH` or `SCRIPTHASH`.",
+        "expired_epoch": "Last epoch of the member's term."
+      }
+    },
+    "LocalConstitution": {
+      "properties": {
+        "epoch": "Epoch in which the node state was captured.",
+        "anchor_url": "Constitution document URL.",
+        "anchor_hash": "Constitution document hash (hex).",
+        "script": "Guardrail script hash (hex), if any.",
+        "slot": "Tip slot at capture time."
+      }
+    },
+    "LocalDRepStakeDto": {
+      "properties": {
+        "drep_hash": "DRep credential hash (hex), or `ABSTAIN` / `NO_CONFIDENCE`.",
+        "drep_type": "`ADDR_KEYHASH`, `SCRIPTHASH`, `ABSTAIN` or `NO_CONFIDENCE`.",
+        "amount": "Delegated stake, lovelace.",
+        "epoch": "Epoch in which the distribution was captured."
+      }
+    },
+    "LogoProperty": {
+      "properties": {
+        "signatures": "Signatures from the registry entry; null when the entry has none.",
+        "sequenceNumber": "Sequence number of the property in the registry; null when absent.",
+        "value": "Base64-encoded PNG."
+      }
+    },
+    "LongProperty": {
+      "properties": {
+        "value": "Property value.",
+        "source": "Standard the value was taken from: `CIP_26` or `CIP_68`."
+      }
+    },
+    "Mapping": {
+      "properties": {
+        "subject": "Policy ID + asset name, hex.",
+        "url": "URL item.",
+        "name": "Name item.",
+        "ticker": "Ticker item.",
+        "decimals": "Decimals item (value as string).",
+        "logo": "Logo item.",
+        "policy": "CBOR-encoded native monetary script, hex.",
+        "description": "Description item."
+      },
+      "description": "Raw CIP-26 mapping file content from the token registry."
+    },
+    "Metadata": {
+      "properties": {
+        "name": "Token name.",
+        "description": "Token description.",
+        "ticker": "Ticker.",
+        "decimals": "Number of decimal places.",
+        "logo": "Logo: base64 PNG from CIP-26, or the datum's `logo` value from CIP-68.",
+        "url": "Project URL.",
+        "version": "CIP-68 datum version; only from CIP-68.",
+        "empty": "True when no property was found.",
+        "valid": "True when both `name` and `description` are present."
+      },
+      "description": "Merged metadata; each property records its source standard."
+    },
+    "NameProperty": {
+      "properties": {
+        "signatures": "Signatures from the registry entry; null when the entry has none.",
+        "sequenceNumber": "Sequence number of the property in the registry; null when absent.",
+        "value": "Token name (max 50 characters)."
+      }
+    },
+    "NetworkInfoDto": {
+      "properties": {
+        "supply": "Supply figures, lovelace.",
+        "stake": "Stake figures, lovelace."
+      }
+    },
+    "PluginDetailResponse": {
+      "properties": {
+        "name": "Plugin name.",
+        "type": "Plugin type, e.g. `FILTER`, `PRE_ACTION`, `POST_ACTION`, `EVENT_HANDLER`.",
+        "language": "Plugin language (the plugin's `lang` setting).",
+        "executionMetrics": "Execution counts and success rate.",
+        "itemMetrics": "Items processed.",
+        "durationMetrics": "Execution durations."
+      }
+    },
+    "PluginListResponse": {
+      "properties": {
+        "pluginType": "Plugin type of this list.",
+        "totalPlugins": "Plugins of this type.",
+        "totalExecutions": "Executions of all plugins of this type since startup.",
+        "totalErrors": "Failed executions of all plugins of this type.",
+        "plugins": "Per-plugin summaries."
+      }
+    },
+    "PluginOverviewResponse": {
+      "properties": {
+        "totalPlugins": "Plugins with recorded metrics.",
+        "activePlugins": "Plugins executed at least once.",
+        "filters": "Filter plugin statistics.",
+        "preActions": "Pre-action plugin statistics.",
+        "postActions": "Post-action plugin statistics.",
+        "eventHandlers": "Event handler plugin statistics.",
+        "schedulers": "Scheduler plugin statistics.",
+        "initPlugins": "Init plugin statistics."
+      }
+    },
+    "PluginSummary": {
+      "properties": {
+        "name": "Plugin name.",
+        "language": "Plugin language (the plugin's `lang` setting).",
+        "executionCount": "Executions since startup.",
+        "successCount": "Successful executions.",
+        "errorCount": "Failed executions.",
+        "lastExecutionTime": "Start time of the last execution, ISO-8601 UTC; null if never run.",
+        "lastDuration": "Duration of the last execution, milliseconds; null if never run.",
+        "itemsProcessed": "Items processed; null when zero."
+      }
+    },
+    "PluginTypeStats": {
+      "properties": {
+        "count": "Plugins of this type.",
+        "totalExecutions": "Executions since startup.",
+        "totalErrors": "Failed executions.",
+        "totalItemsProcessed": "Items processed; null for scheduler and init plugins or when zero."
+      }
+    },
+    "ProposalDto": {
+      "properties": {
+        "tx_hash": "Hash of the transaction that submitted the proposal.",
+        "index": "Index of the proposal within the transaction (0-based).",
+        "slot": "Absolute slot.",
+        "deposit": "Proposal deposit, lovelace.",
+        "return_address": "Reward address (bech32) that receives the deposit refund.",
+        "gov_action": "Governance action body as JSON.",
+        "anchor_url": "Anchor URL.",
+        "anchor_hash": "Anchor data hash (hex).",
+        "status": "`LIVE`, `RATIFIED`, `EXPIRED`, `DROPPED` or `ENACTED`; see the endpoint description for how it is derived.",
+        "voting_stats": "Vote tallies from the latest status computation; zero values when none exists.",
+        "epoch": "Epoch in which the proposal was submitted.",
+        "block_number": "Block number.",
+        "block_time": "Block time, Unix seconds.",
+        "gov_action_id": "CIP-129 bech32 governance action ID (`gov_action1...`)."
+      }
+    },
+    "ProposalStatsDto": {
+      "properties": {
+        "active_proposals": "Proposals with status `ACTIVE` in the epoch plus proposals submitted in the epoch.",
+        "ratified_proposals": "Proposals with status `RATIFIED` in the epoch.",
+        "expired_proposals": "Proposals with status `EXPIRED` in the epoch."
+      }
+    },
+    "ProposalVotingStats": {
+      "properties": {
+        "spo_total_yes_stake": "SPO stake counted as yes after applying the ratification rules for the action type, lovelace.",
+        "spo_total_no_stake": "SPO stake counted as no after applying the ratification rules for the action type, lovelace.",
+        "spo_total_abstain_stake": "SPO stake counted as abstain after applying the ratification rules for the action type, lovelace.",
+        "spo_yes_vote_stake": "Stake of pools that voted yes, lovelace.",
+        "spo_no_vote_stake": "Stake of pools that voted no, lovelace.",
+        "spo_abstain_vote_stake": "Stake of pools that voted abstain, lovelace.",
+        "spo_do_not_vote_stake": "Stake of pools that did not vote, lovelace.",
+        "spo_approval_ratio": "`spo_total_yes_stake / (spo_total_yes_stake + spo_total_no_stake)`, 4 decimals; 0 when there is no yes stake.",
+        "drep_total_yes_stake": "DRep stake counted as yes after applying the ratification rules for the action type, lovelace.",
+        "drep_total_no_stake": "DRep stake counted as no after applying the ratification rules for the action type, lovelace.",
+        "drep_total_abstain_stake": "DRep abstain votes plus stake delegated to the `ABSTAIN` DRep, lovelace.",
+        "drep_yes_vote_stake": "Stake of DReps that voted yes, lovelace.",
+        "drep_no_vote_stake": "Stake of DReps that voted no, lovelace.",
+        "drep_abstain_vote_stake": "Stake of DReps that voted abstain, lovelace.",
+        "drep_no_confidence_stake": "Stake delegated to the `NO_CONFIDENCE` DRep, lovelace.",
+        "drep_auto_abstain_stake": "Stake delegated to the `ABSTAIN` DRep, lovelace.",
+        "drep_do_not_vote_stake": "Stake of DReps that did not vote, lovelace.",
+        "drep_approval_ratio": "`drep_total_yes_stake / (drep_total_yes_stake + drep_total_no_stake)`, 4 decimals; 0 when there is no yes stake.",
+        "cc_yes": "Committee members that voted yes.",
+        "cc_no": "Committee members that voted no.",
+        "cc_do_not_vote": "Committee members that did not vote.",
+        "cc_abstain": "Committee members that voted abstain.",
+        "cc_approval_ratio": "`cc_yes / (cc_yes + cc_no + cc_do_not_vote)`, 4 decimals; 0 when there are no yes votes."
+      },
+      "description": "Vote tallies of a proposal at the latest status computation."
+    },
+    "RewardInfoDto": {
+      "properties": {
+        "address": "Stake address, bech32.",
+        "earned_epoch": "Epoch in which the reward was earned.",
+        "spendable_epoch": "Epoch from which the reward can be withdrawn.",
+        "amount": "Amount, lovelace.",
+        "pool_id": "Pool hash (hex) for pool rewards; null otherwise.",
+        "reward_type": "Reward source: pool rewards (`pool_member`, `pool_leader`, `pool_deposit_refund`), MIR (`treasury`, `reserves`) or reward rest (`treasury_withdrawal`, `proposal_deposit_refund`)."
+      },
+      "description": "A reward recorded after the address's last withdrawal (it may not be spendable yet)."
+    },
+    "SchedulerListResponse": {
+      "properties": {
+        "totalSchedulers": "Registered schedulers.",
+        "runningSchedulers": "Schedulers in `SCHEDULED`, `RUNNING` or `COMPLETED` state.",
+        "failedSchedulers": "Schedulers whose last execution failed.",
+        "schedulers": "Per-scheduler summaries."
+      }
+    },
+    "SchedulerStatistics": {
+      "properties": {
+        "totalExecutions": "Executions since startup.",
+        "successfulExecutions": "Successful executions.",
+        "failedExecutions": "Failed executions.",
+        "lastExecutionTime": "Start time of the last execution, Unix milliseconds; null if never run.",
+        "lastExecutionDuration": "Duration of the last successful execution, milliseconds.",
+        "averageExecutionDuration": "Average duration of successful executions, milliseconds.",
+        "lastError": "Error message of the last failed execution."
+      }
+    },
+    "SchedulerStatusResponse": {
+      "properties": {
+        "name": "Scheduler plugin name.",
+        "status": "Current state: `SCHEDULED`, `RUNNING`, `COMPLETED`, `FAILED` or `CANCELLED`.",
+        "scheduleType": "`INTERVAL` or `CRON`.",
+        "scheduleValue": "Interval in seconds (`INTERVAL`) or cron expression (`CRON`).",
+        "statistics": "Execution statistics."
+      }
+    },
+    "SchedulerSummary": {
+      "properties": {
+        "name": "Scheduler plugin name.",
+        "status": "Current state.",
+        "scheduleType": "`INTERVAL`, `CRON` or `UNKNOWN`.",
+        "scheduleValue": "Interval in seconds or cron expression.",
+        "totalExecutions": "Executions since startup.",
+        "lastExecutionTime": "Start time of the last execution, Unix milliseconds; null if never run."
+      }
+    },
+    "Signature": {
+      "properties": {
+        "signature": "Signature over the property value (hex).",
+        "publicKey": "Public key that made the signature (hex)."
+      }
+    },
+    "SpecialDRepDto": {
+      "properties": {
+        "epoch": "Epoch of the DRep distribution used.",
+        "voting_power": "Stake delegated to this predefined DRep, lovelace.",
+        "drep_type": "`ABSTAIN` or `NO_CONFIDENCE`."
+      }
+    },
+    "Stake": {
+      "properties": {
+        "active": "Total active stake of the epoch (sum of the stake snapshot from epoch - 2), lovelace; null if not available."
+      }
+    },
+    "StakeAccountInfo": {
+      "properties": {
+        "stake_address": "Stake address, bech32.",
+        "controlled_amount": "Lovelace held under the stake credential plus withdrawable rewards.",
+        "withdrawable_amount": "Withdrawable rewards from the connected node (n2c) or the AdaPot reward data; 0 if neither is available.",
+        "pool_id": "Delegated pool, bech32 (`pool1...`); null if unknown or not delegated."
+      }
+    },
+    "StakeAddressBalance": {
+      "properties": {
+        "block_number": "Block of the last balance change.",
+        "block_time": "Block time of the last balance change, Unix seconds.",
+        "address": "Stake address, bech32.",
+        "slot": "Slot of the last balance change.",
+        "quantity": "Lovelace held under the stake credential, excluding rewards.",
+        "epoch": "Epoch of the last balance change."
+      }
+    },
+    "Standards": {
+      "properties": {
+        "cip26": "CIP-26 metadata in the CF registry V2 shape; null if none.",
+        "cip68": "CIP-68 fungible token metadata; null if none."
+      },
+      "description": "Raw per-standard metadata; returned only when `show_cips_details=true`."
+    },
+    "StringProperty": {
+      "properties": {
+        "value": "Property value.",
+        "source": "Standard the value was taken from: `CIP_26` or `CIP_68`."
+      }
+    },
+    "Subject": {
+      "properties": {
+        "subject": "Policy ID + asset name, hex.",
+        "metadata": "Merged metadata by query priority.",
+        "standards": "Raw per-standard metadata; only when `show_cips_details=true`."
+      }
+    },
+    "SubjectBatchResponse": {
+      "properties": {
+        "subjects": "Subjects with valid metadata (name and description present); others are left out.",
+        "queryPriority": "Priority order used for this query."
+      }
+    },
+    "SubjectResponse": {
+      "properties": {
+        "subject": "The subject with merged metadata.",
+        "queryPriority": "Priority order used for this query."
+      }
+    },
+    "Supply": {
+      "properties": {
+        "max": "Maximum supply from genesis (`maxLovelaceSupply`), lovelace.",
+        "circulating": "Ada in circulation from the epoch's AdaPot, lovelace; null if not available.",
+        "treasury": "Treasury from the epoch's AdaPot, lovelace; null if not available.",
+        "reserves": "Reserves from the epoch's AdaPot, lovelace; null if not available."
+      }
+    },
+    "TickerProperty": {
+      "properties": {
+        "signatures": "Signatures from the registry entry; null when the entry has none.",
+        "sequenceNumber": "Sequence number of the property in the registry; null when absent.",
+        "value": "Ticker."
+      }
+    },
+    "TokenMetadataPropertyObject": {
+      "properties": {
+        "signatures": "Signatures from the registry entry; null when the entry has none.",
+        "sequenceNumber": "Sequence number of the property in the registry; null when absent.",
+        "value": "Property value."
+      }
+    },
+    "UrlProperty": {
+      "properties": {
+        "signatures": "Signatures from the registry entry; null when the entry has none.",
+        "sequenceNumber": "Sequence number of the property in the registry; null when absent.",
+        "value": "Project URL."
+      }
+    },
+    "VoteStatsDto": {
+      "properties": {
+        "total_votes_current_epoch": "Votes cast in the epoch (sum of the three counts below).",
+        "drep_votes": "Votes cast by DReps (key or script).",
+        "spo_votes": "Votes cast by stake pools.",
+        "committee_votes": "Votes cast by committee hot credentials."
+      }
+    },
+    "VotingProcedure": {
+      "properties": {
+        "block_number": "Block number.",
+        "block_time": "Block time, Unix seconds.",
+        "id": "Internal UUID of the vote record.",
+        "tx_hash": "Hash of the transaction that cast the vote.",
+        "index": "Position of the vote within the voting transaction (0-based).",
+        "tx_index": "Index of the transaction within its block.",
+        "slot": "Absolute slot.",
+        "voter_type": "Voter role and credential type.",
+        "voter_hash": "Voter credential hash (hex): DRep, pool or committee hot credential.",
+        "gov_action_tx_hash": "Transaction hash of the proposal voted on.",
+        "gov_action_index": "Index of the proposal within its transaction.",
+        "vote": "`YES`, `NO` or `ABSTAIN`.",
+        "anchor_url": "Vote rationale anchor URL, if any.",
+        "anchor_hash": "Vote rationale anchor hash (hex), if any.",
+        "epoch": "Epoch in which the vote was cast.",
+        "gov_action_id": "CIP-129 bech32 ID (`gov_action1...`) of the proposal voted on."
+      }
+    },
+    "VotingProcedureDto": {
+      "properties": {
+        "block_number": "Block number.",
+        "block_time": "Block time, Unix seconds.",
+        "id": "Internal UUID of the vote record.",
+        "tx_hash": "Hash of the transaction that cast the vote.",
+        "index": "Position of the vote within the voting transaction (0-based).",
+        "slot": "Absolute slot.",
+        "voter_type": "Voter role and credential type.",
+        "voter_hash": "Voter credential hash (hex): DRep, pool or committee hot credential.",
+        "gov_action_tx_hash": "Transaction hash of the proposal voted on.",
+        "gov_action_index": "Index of the proposal within its transaction.",
+        "vote": "`YES`, `NO` or `ABSTAIN`.",
+        "anchor_url": "Vote rationale anchor URL, if any.",
+        "anchor_hash": "Vote rationale anchor hash (hex), if any.",
+        "epoch": "Epoch in which the vote was cast.",
+        "drep_id": "Voter's CIP-129 DRep ID (bech32); set only for DRep voters."
+      }
+    },
+    "WithdrawableRewardDto": {
+      "properties": {
+        "address": "Stake address, bech32.",
+        "withdrawable_amount": "Sum of rewards recorded after the last withdrawal whose spendable epoch is at or before the current epoch, lovelace.",
+        "epoch": "Current epoch (highest epoch in `epoch_param`).",
+        "slot": "Slot of the latest stored block."
+      }
+    }
+  }
+}

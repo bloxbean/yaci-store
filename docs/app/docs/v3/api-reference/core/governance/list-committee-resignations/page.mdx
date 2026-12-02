@@ -1,0 +1,42 @@
+---
+title: "List committee resignations"
+description: "RESIGN_COMMITTEE_COLD_CERT certificates sorted by slot."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List committee resignations
+
+<ApiEndpoint api="core" op="getCommitteeDeRegistrations" />
+
+<ApiDescription api="core" op="getCommitteeDeRegistrations" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/committees/deregistrations'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/committees/deregistrations', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="core" op="getCommitteeDeRegistrations" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getCommitteeDeRegistrations" status="200" />

@@ -1,0 +1,1229 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Yaci Store API",
+    "license": {
+      "name": "MIT",
+      "url": "https://github.com/bloxbean/yaci-store"
+    },
+    "version": "1.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local Yaci Store"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Analytics Query API",
+      "description": "Read-only analytics over the exported blockchain data (DuckLake/Parquet exports of the yaci-store tables, queried in-process with DuckDB). Start with GET /schema to discover the available tables and columns, use the pre-built endpoints for common statistics, or run ad-hoc SELECT queries with POST /sql. Data is as of the last completed export (see 'dataAsOf' in /schema) unless live PostgreSQL federation is enabled. Requires yaci.store.analytics.query.enabled=true and yaci.store.analytics.query.rest-api-enabled=true."
+    },
+    {
+      "name": "Analytics Admin API",
+      "description": "Operations API for the analytics export pipeline: manual exports, export state and sync status"
+    }
+  ],
+  "paths": {
+    "/api/v1/analytics/query/sql": {
+      "post": {
+        "tags": [
+          "Analytics Query API"
+        ],
+        "summary": "Run a read-only SQL query",
+        "description": "Executes a single SELECT/WITH statement (DuckDB SQL, PostgreSQL-compatible: CTEs, window functions, QUALIFY, list/struct functions) against the analytics tables listed by GET /schema. Rows are returned as JSON objects keyed by column label (duplicate labels are suffixed: hash, hash_1; DATE/TIMESTAMP values as ISO-8601 strings, timestamps in UTC; binary as Base64). The result is limited to 'maxRows' — when omitted, the server default applies (yaci.store.analytics.query.default-max-rows, 100 unless configured); values above the server's hard limit (yaci.store.analytics.query.max-rows, 10,000 by default) are reduced to it. The statement runs as SELECT * FROM (<sql>) LIMIT maxRows+1, so DuckDB stops at the limit and an inner ORDER BY / LIMIT keeps its meaning (an inner LIMIT larger than maxRows is still cut to maxRows). Successful responses carry 'X-Analytics-Row-Limit' (the limit that was applied) and 'X-Analytics-Truncated' (true when more rows existed); see GET /schema 'queryHints.row_limit' for the effective values. Each query is subject to a timeout. Filter on the partition column ('date' or 'epoch') for fast responses. Statements other than SELECT/WITH, multiple statements, file/URL access, extension management, catalog/metadata functions and access to the attached PostgreSQL database are rejected with 400.",
+        "operationId": "executeSql",
+        "requestBody": {
+          "description": "The SQL statement to run and, optionally, the row limit",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlQueryRequest"
+              },
+              "example": {
+                "sql": "SELECT epoch, count(*) AS blocks FROM block WHERE epoch >= 306 GROUP BY epoch ORDER BY epoch",
+                "maxRows": 100
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Analytics query capacity is temporarily full",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Result rows",
+            "headers": {
+              "X-Analytics-Truncated": {
+                "description": "true when more rows existed than were returned",
+                "style": "simple",
+                "schema": {
+                  "type": "boolean",
+                  "example": false
+                }
+              },
+              "X-Analytics-Row-Limit": {
+                "description": "The row limit that was applied",
+                "style": "simple",
+                "schema": {
+                  "type": "integer",
+                  "example": 100
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "example": [
+                  {
+                    "epoch": 306,
+                    "blocks": 19342
+                  },
+                  {
+                    "epoch": 307,
+                    "blocks": 15583
+                  }
+                ]
+              }
+            }
+          },
+          "408": {
+            "description": "Query execution timed out",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body, rejected by the validator, or invalid DuckDB SQL (unknown table/column or syntax error). No X-Analytics-* headers on error responses.",
+            "content": {
+              "*/*": {
+                "example": {
+                  "error": "Blocked SQL token 'SHOW' is not allowed in ad-hoc queries"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/sync/trigger": {
+      "post": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "Trigger a sync check now",
+        "description": "Runs the continuous-sync check immediately instead of waiting for the next scheduled run: finds missing daily/epoch partitions and exports them.",
+        "operationId": "triggerSync",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/export/table/{tableName}/range": {
+      "post": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "Backfill one table over a date range",
+        "description": "Exports every day between startDate and endDate (inclusive, yyyy-MM-dd) for a DAILY-partitioned table, skipping partitions that are already exported. Returns the number of successful days.",
+        "operationId": "exportTableRange",
+        "parameters": [
+          {
+            "name": "tableName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackfillResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/export/table/{tableName}/epoch/{epoch}": {
+      "post": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "Export one table for one epoch",
+        "description": "Runs the export of a single EPOCH-partitioned table for the given epoch. Skipped if that partition is already exported.",
+        "operationId": "exportTableEpoch",
+        "parameters": [
+          {
+            "name": "tableName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "epoch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/export/table/{tableName}/epoch-range": {
+      "post": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "Backfill one table over an epoch range",
+        "description": "Exports every epoch between startEpoch and endEpoch (inclusive) for an EPOCH-partitioned table, skipping partitions that are already exported.",
+        "operationId": "exportTableEpochRange",
+        "parameters": [
+          {
+            "name": "tableName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startEpoch",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "endEpoch",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpochBackfillResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/export/table/{tableName}/date/{date}": {
+      "post": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "Export one table for one day",
+        "description": "Runs the export of a single DAILY-partitioned table for the given date (yyyy-MM-dd). Skipped if that partition is already exported.",
+        "operationId": "exportTableDate",
+        "parameters": [
+          {
+            "name": "tableName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/export/date/{date}": {
+      "post": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "Export all daily tables for one day",
+        "description": "Runs the export of every enabled DAILY-partitioned table for the given date (yyyy-MM-dd). Partitions that are already exported are skipped. Note: the DuckLake writer is append-only — reset the partition state first if you intend to re-export.",
+        "operationId": "exportDate",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/query/transactions/fee-distribution": {
+      "get": {
+        "tags": [
+          "Analytics Query API"
+        ],
+        "summary": "Transaction fee distribution per epoch",
+        "description": "Fee percentiles per epoch (lovelace): min_fee, max_fee, avg_fee, median_fee, p25_fee, p75_fee, p90_fee, p95_fee, p99_fee plus tx_count and total_fees. Epochs are inclusive on both ends; keep ranges small (a few epochs) for fast responses.",
+        "operationId": "getFeeDistribution",
+        "parameters": [
+          {
+            "name": "startEpoch",
+            "in": "query",
+            "description": "First epoch (inclusive)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 300
+          },
+          {
+            "name": "endEpoch",
+            "in": "query",
+            "description": "Last epoch (inclusive)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 301
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One row per epoch, ordered by epoch",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/query/transactions/epoch-stats": {
+      "get": {
+        "tags": [
+          "Analytics Query API"
+        ],
+        "summary": "Transaction statistics per epoch",
+        "description": "For each epoch in the range: tx_count, total_fees and avg_fee (lovelace), block_count, valid_tx_count and invalid_tx_count (phase-2 validation failures). Epochs are inclusive on both ends; keep ranges small (a few epochs) for fast responses.",
+        "operationId": "getEpochTxStats",
+        "parameters": [
+          {
+            "name": "startEpoch",
+            "in": "query",
+            "description": "First epoch (inclusive)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 300
+          },
+          {
+            "name": "endEpoch",
+            "in": "query",
+            "description": "Last epoch (inclusive)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 302
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One row per epoch, ordered by epoch",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/query/transactions/count": {
+      "get": {
+        "tags": [
+          "Analytics Query API"
+        ],
+        "summary": "Transaction count",
+        "description": "Number of transactions, either overall (no parameters) or within an inclusive day range on the export 'date' partition (UTC). Give startDate and endDate together; use the same value for a single day. Counts only cover exported data (see 'dataAsOf' in /schema).",
+        "operationId": "getTransactionCount",
+        "parameters": [
+          {
+            "name": "startDate",
+            "in": "query",
+            "description": "First day (inclusive), yyyy-MM-dd; requires endDate",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2025-06-01"
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "description": "Last day (inclusive), yyyy-MM-dd; requires startDate. Same as startDate for one day",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2025-06-07"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Only one of the two dates given, or endDate before startDate",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The count, echoing the range when one was given",
+            "content": {
+              "*/*": {
+                "example": {
+                  "count": 54943,
+                  "startDate": "2025-06-01",
+                  "endDate": "2025-06-07"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/query/transactions/block-stats": {
+      "get": {
+        "tags": [
+          "Analytics Query API"
+        ],
+        "summary": "Per-block transaction statistics",
+        "description": "Blocks in the epoch range with their transaction load: block_number, block_hash, epoch, slot, tx_count, total_fees, avg_fee, valid_tx_count, invalid_tx_count. Use minTxCount to keep only busy blocks. Results are capped at the server's hard row limit (yaci.store.analytics.query.max-rows, 10,000 by default) without further notice; narrow the epoch range if you hit it. Epochs are inclusive on both ends; keep ranges small (a few epochs) for fast responses.",
+        "operationId": "getBlockTxStats",
+        "parameters": [
+          {
+            "name": "startEpoch",
+            "in": "query",
+            "description": "First epoch (inclusive)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 300
+          },
+          {
+            "name": "endEpoch",
+            "in": "query",
+            "description": "Last epoch (inclusive)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 300
+          },
+          {
+            "name": "minTxCount",
+            "in": "query",
+            "description": "Only blocks with at least this many transactions (default 0 = all)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            },
+            "example": 50
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One row per block",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/query/schema": {
+      "get": {
+        "tags": [
+          "Analytics Query API"
+        ],
+        "summary": "List analytics tables",
+        "description": "Overview of every table available to the analytics SQL engine: name, description, row count, partitioning (DAILY on 'date' or EPOCH on 'epoch') and covered date range, plus global context (SQL dialect, data freshness 'dataAsOf', query hints). Table names mirror the yaci-store PostgreSQL tables (block, transaction, address_utxo, tx_input, epoch_stake, ...). Use it as the entry point before writing SQL.",
+        "operationId": "listTables",
+        "responses": {
+          "200": {
+            "description": "Schema overview",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaOverview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/query/schema/{tableName}": {
+      "get": {
+        "tags": [
+          "Analytics Query API"
+        ],
+        "summary": "Describe an analytics table",
+        "description": "Columns and DuckDB types of one table, with row count, partition column and table-specific query hints (units such as lovelace, JSON columns to avoid, ...).",
+        "operationId": "describeTable",
+        "parameters": [
+          {
+            "name": "tableName",
+            "in": "path",
+            "description": "Table name as listed by GET /schema, e.g. 'transaction'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "transaction"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Table description",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableDescription"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown table",
+            "content": {
+              "*/*": {
+                "example": {
+                  "error": "Unknown table: transactions. Use analytics-list-tables to see available tables."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/query/blocks/pool-production": {
+      "get": {
+        "tags": [
+          "Analytics Query API"
+        ],
+        "summary": "Block production of one stake pool per epoch",
+        "description": "For the given pool and epoch range: blocks_produced, total_transactions, total_fees (lovelace) and avg_txs_per_block per epoch. The pool is identified by its pool id hash (56 hex characters, as stored in block.slot_leader), not the bech32 'pool1...' form. Epochs are inclusive on both ends; keep ranges small (a few epochs) for fast responses.",
+        "operationId": "getPoolBlockProduction",
+        "parameters": [
+          {
+            "name": "poolId",
+            "in": "query",
+            "description": "Pool id hash (hex, 56 chars) as in block.slot_leader",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "85eb86b47f9f8e736e729c0176ba45cf9778e238b4452b7a6428a6e9"
+          },
+          {
+            "name": "startEpoch",
+            "in": "query",
+            "description": "First epoch (inclusive)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 300
+          },
+          {
+            "name": "endEpoch",
+            "in": "query",
+            "description": "Last epoch (inclusive)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 302
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One row per epoch in which the pool produced blocks (may be empty)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/query/blocks/epoch-stats": {
+      "get": {
+        "tags": [
+          "Analytics Query API"
+        ],
+        "summary": "Block statistics per epoch",
+        "description": "Network-wide block statistics for each epoch in the range: block_count, total_transactions, total_fees (lovelace), avg_txs_per_block, avg_block_size (bytes) and unique_pool_count. Epochs are inclusive on both ends; keep ranges small (a few epochs) for fast responses.",
+        "operationId": "getEpochBlockStats",
+        "parameters": [
+          {
+            "name": "startEpoch",
+            "in": "query",
+            "description": "First epoch (inclusive)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 300
+          },
+          {
+            "name": "endEpoch",
+            "in": "query",
+            "description": "Last epoch (inclusive)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 302
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One row per epoch, ordered by epoch",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/tables": {
+      "get": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "List table exporters",
+        "description": "All registered analytics table exporters with their partition strategy (DAILY / EPOCH / NONE) and whether the exporter is enabled.",
+        "operationId": "listTables_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TableInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/status": {
+      "get": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "Export pipeline status",
+        "description": "Continuous-sync status: genesis and latest synced dates, the export end date (latest synced date minus the buffer), buffer days, number of missing daily/epoch exports, whether exports are deferred until the node reaches the chain tip, and whether everything is fully exported.",
+        "operationId": "getStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/statistics/{tableName}": {
+      "get": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "Export statistics of one table",
+        "description": "Counts of completed / failed / in-progress partitions and rows for the given table.",
+        "operationId": "getStatistics",
+        "parameters": [
+          {
+            "name": "tableName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportStatistics"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/state/{tableName}/{partitionValue}": {
+      "delete": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "Reset the export state of one partition",
+        "description": "Deletes the export-state record of one partition (e.g. 'date=2024-01-15' or 'epoch=450') so that the scheduler or a manual export runs it again. Does not delete already exported data — with the append-only DuckLake writer a re-export appends rows.",
+        "operationId": "resetState",
+        "parameters": [
+          {
+            "name": "tableName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partitionValue",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/admin/state/{tableName}/range": {
+      "delete": {
+        "tags": [
+          "Analytics Admin API"
+        ],
+        "summary": "Reset the export state of a date range",
+        "description": "Deletes the export-state records of every day between startDate and endDate (inclusive, yyyy-MM-dd) for the given table. Same caveats as the single-partition reset.",
+        "operationId": "resetStateRange",
+        "parameters": [
+          {
+            "name": "tableName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SqlQueryRequest": {
+        "type": "object",
+        "properties": {
+          "sql": {
+            "type": "string",
+            "description": "A single SELECT or WITH statement over the analytics tables",
+            "example": "SELECT count(*) AS txs FROM transaction WHERE date = DATE '2025-06-01'"
+          },
+          "maxRows": {
+            "type": "integer",
+            "description": "Maximum rows to return. Omitted, 0 or negative: the server default (yaci.store.analytics.query.default-max-rows, 100 unless configured); values above the server's hard limit (yaci.store.analytics.query.max-rows) are reduced to it. Must be an integer.",
+            "format": "int32",
+            "nullable": true,
+            "example": 100
+          }
+        },
+        "description": "Ad-hoc SQL request"
+      },
+      "BackfillResult": {
+        "type": "object",
+        "properties": {
+          "tableName": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "successCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ExportResult": {
+        "type": "object",
+        "properties": {
+          "tableName": {
+            "type": "string"
+          },
+          "partition": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "EpochBackfillResult": {
+        "type": "object",
+        "properties": {
+          "tableName": {
+            "type": "string"
+          },
+          "startEpoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "endEpoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "successCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalEpochs": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DateRange": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "type": "string"
+          },
+          "max": {
+            "type": "string"
+          }
+        }
+      },
+      "SchemaOverview": {
+        "type": "object",
+        "properties": {
+          "engine": {
+            "type": "string"
+          },
+          "sqlDialect": {
+            "type": "string"
+          },
+          "dataStalnessDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dataAsOf": {
+            "type": "string"
+          },
+          "liveDataActive": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableInfo"
+            }
+          },
+          "queryHints": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TableInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "rowCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partitionStrategy": {
+            "type": "string"
+          },
+          "partitionColumn": {
+            "type": "string"
+          },
+          "dateRange": {
+            "$ref": "#/components/schemas/DateRange"
+          },
+          "dataScope": {
+            "type": "string"
+          }
+        }
+      },
+      "ColumnSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "TableDescription": {
+        "type": "object",
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "rowCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partitionStrategy": {
+            "type": "string"
+          },
+          "partitionColumn": {
+            "type": "string"
+          },
+          "dataScope": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColumnSchema"
+            }
+          },
+          "queryHints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SyncStatus": {
+        "type": "object",
+        "properties": {
+          "genesisDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "latestSyncedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "exportEndDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "bufferDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "finalityWindowHours": {
+            "type": "number",
+            "format": "double"
+          },
+          "missingExportCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabledTableCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingEpochExportCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabledEpochTableCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "exportDeferred": {
+            "type": "boolean"
+          },
+          "fullySynced": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ExportStatistics": {
+        "type": "object",
+        "properties": {
+          "tableName": {
+            "type": "string"
+          },
+          "totalPartitions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inProgressCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalRowsExported": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalBytesExported": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    }
+  }
+}

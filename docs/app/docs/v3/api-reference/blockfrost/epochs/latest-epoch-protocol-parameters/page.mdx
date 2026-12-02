@@ -1,0 +1,36 @@
+---
+title: "Latest epoch protocol parameters"
+description: "Returns the protocol parameters of the highest epoch recorded in the epoch parameter store."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Latest epoch protocol parameters
+
+<ApiEndpoint api="blockfrost" op="getLatestProtocolParams" />
+
+<ApiDescription api="blockfrost" op="getLatestProtocolParams" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/epochs/latest/parameters'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/epochs/latest/parameters', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getLatestProtocolParams" status="200" />

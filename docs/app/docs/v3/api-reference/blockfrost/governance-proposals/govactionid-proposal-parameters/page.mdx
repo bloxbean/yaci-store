@@ -1,0 +1,42 @@
+---
+title: "GovActionID Proposal parameters"
+description: "Protocol parameter changes proposed by a parameter change proposal, using Blockfrost parameter names; parameters not changed are null."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# GovActionID Proposal parameters
+
+<ApiEndpoint api="blockfrost" op="getProposalParametersByGovActionId" />
+
+<ApiDescription api="blockfrost" op="getProposalParametersByGovActionId" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/governance/proposals/{gov_action_id}/parameters'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/governance/proposals/{gov_action_id}/parameters', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getProposalParametersByGovActionId" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getProposalParametersByGovActionId" status="200" />

@@ -1,0 +1,42 @@
+---
+title: "Block production of one stake pool per epoch"
+description: "For the given pool and epoch range: blocks_produced, total_transactions, total_fees (lovelace) and avg_txs_per_block per epoch."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Block production of one stake pool per epoch
+
+<ApiEndpoint api="analytics" op="getPoolBlockProduction" />
+
+<ApiDescription api="analytics" op="getPoolBlockProduction" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/analytics/query/blocks/pool-production?poolId=85eb86b47f9f8e736e729c0176ba45cf9778e238b4452b7a6428a6e9&startEpoch=300&endEpoch=302'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/query/blocks/pool-production?poolId=85eb86b47f9f8e736e729c0176ba45cf9778e238b4452b7a6428a6e9&startEpoch=300&endEpoch=302', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="analytics" op="getPoolBlockProduction" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="getPoolBlockProduction" status="200" />

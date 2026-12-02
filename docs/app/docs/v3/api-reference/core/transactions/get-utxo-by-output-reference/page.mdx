@@ -1,0 +1,42 @@
+---
+title: "Get UTxO by output reference"
+description: "Returns one transaction output, spent or unspent, with owner address, credentials, amounts, datum and reference script data."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get UTxO by output reference
+
+<ApiEndpoint api="core" op="getUtxo" />
+
+<ApiDescription api="core" op="getUtxo" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/utxos/{txHash}/{index}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/utxos/{txHash}/{index}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getUtxo" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getUtxo" status="200" />

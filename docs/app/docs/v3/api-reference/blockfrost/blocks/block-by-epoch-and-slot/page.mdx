@@ -1,0 +1,42 @@
+---
+title: "Block by epoch and slot"
+description: "Returns the block at the given slot within the given epoch (matched on the block's epoch and epoch_slot)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Block by epoch and slot
+
+<ApiEndpoint api="blockfrost" op="getBlockByEpochAndSlot" />
+
+<ApiDescription api="blockfrost" op="getBlockByEpochAndSlot" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/blocks/epoch/{epoch_number}/slot/{slot_number}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/blocks/epoch/{epoch_number}/slot/{slot_number}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getBlockByEpochAndSlot" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getBlockByEpochAndSlot" status="200" />

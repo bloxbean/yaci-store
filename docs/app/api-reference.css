@@ -1,0 +1,238 @@
+/* API reference pages (components/api-reference). Light values first, dark under html.dark. */
+:root {
+  --api-border: rgb(229 231 235);
+  --api-muted: rgb(107 114 128);
+  --api-bg-soft: rgb(249 250 251);
+  --api-chip-bg: rgb(243 244 246);
+  --api-required: rgb(220 38 38);
+  --api-type: rgb(124 58 237);
+  --api-get: rgb(37 99 235);
+  --api-post: rgb(22 163 74);
+  --api-put: rgb(217 119 6);
+  --api-patch: rgb(147 51 234);
+  --api-delete: rgb(220 38 38);
+}
+
+html.dark {
+  --api-border: rgb(55 65 81);
+  --api-muted: rgb(156 163 175);
+  --api-bg-soft: rgb(255 255 255 / 0.03);
+  --api-chip-bg: rgb(255 255 255 / 0.08);
+  --api-required: rgb(248 113 113);
+  --api-type: rgb(196 181 253);
+  --api-get: rgb(96 165 250);
+  --api-post: rgb(74 222 128);
+  --api-put: rgb(251 191 36);
+  --api-patch: rgb(192 132 252);
+  --api-delete: rgb(248 113 113);
+}
+
+/* Method badges ------------------------------------------------------------------------------ */
+.api-method {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.6rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.375rem;
+  border: 1px solid currentColor;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+.api-method-sm { min-width: 3.4rem; font-size: 0.68rem; padding: 0.05rem 0.4rem; }
+.api-method-xs { min-width: 2.7rem; font-size: 0.6rem; padding: 0 0.25rem; border-radius: 0.25rem; line-height: 1.5; }
+.api-method-get { color: var(--api-get); }
+.api-method-post { color: var(--api-post); }
+.api-method-put { color: var(--api-put); }
+.api-method-patch { color: var(--api-patch); }
+.api-method-delete { color: var(--api-delete); }
+
+
+/* Endpoint line ------------------------------------------------------------------------------ */
+.api-endpoint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--api-border);
+  border-radius: 0.5rem;
+  background: var(--api-bg-soft);
+}
+.api-endpoint-path {
+  font-size: 0.95rem !important;
+  background: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  word-break: break-all;
+}
+.api-path-param { color: var(--api-type); }
+
+/* Text helpers -------------------------------------------------------------------------------- */
+.api-muted { color: var(--api-muted); font-size: 0.875rem; }
+.api-md p { margin: 0.35rem 0 !important; }
+.api-md ul { list-style: disc; padding-left: 1.25rem; margin: 0.35rem 0; }
+.api-description { margin-top: 1rem; }
+.api-description p { font-size: 1rem; }
+
+.api-chip {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 0.25rem;
+  background: var(--api-chip-bg);
+  color: var(--api-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.api-chip-warn { color: var(--api-put); }
+.api-required {
+  color: var(--api-required);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.api-type {
+  color: var(--api-type);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+.api-constraints { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; }
+
+/* Property / parameter lists ------------------------------------------------------------------ */
+.api-props {
+  list-style: none !important;
+  padding: 0 !important;
+  margin: 0.5rem 0 0 0 !important;
+}
+.api-props .api-props {
+  margin-left: 0.4rem !important;
+  padding-left: 0.9rem !important;
+  border-left: 1px solid var(--api-border);
+}
+.api-prop {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--api-border);
+  margin: 0 !important;
+}
+.api-props > .api-prop:first-child { border-top: 0; }
+.api-prop-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.api-prop-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.api-prop-desc p { font-size: 0.9rem !important; line-height: 1.5 !important; }
+.api-enum, .api-example {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.3rem;
+  font-size: 0.85rem;
+}
+.api-enum code, .api-example code { font-size: 0.8rem; }
+
+details.api-collapse > summary {
+  cursor: pointer;
+  list-style: none;
+}
+details.api-collapse > summary::-webkit-details-marker { display: none; }
+details.api-collapse > summary::before {
+  content: '▸';
+  display: inline-block;
+  width: 0.8rem;
+  color: var(--api-muted);
+  transition: transform 0.15s ease;
+}
+details.api-collapse[open] > summary::before { transform: rotate(90deg); }
+
+/* Bodies ---------------------------------------------------------------------------------------- */
+.api-body { margin-top: 0.5rem; }
+.api-media { margin-top: 0.75rem; }
+.api-media-type { margin-bottom: 0.35rem; }
+.api-schema {
+  border: 1px solid var(--api-border);
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.9rem;
+}
+.api-schema-head { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+.api-variant { margin-top: 0.5rem; padding-left: 0.6rem; border-left: 2px solid var(--api-border); }
+
+/* Operation lists (overview + tag pages) ------------------------------------------------------- */
+.api-oplist { list-style: none !important; padding: 0 !important; margin: 0.5rem 0 !important; }
+.api-oplist li { margin: 0 !important; }
+.api-oplist-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.4rem;
+  text-decoration: none !important;
+}
+.api-oplist-link:hover { background: var(--api-bg-soft); }
+.api-oplist-text { display: flex; flex-direction: column; min-width: 0; }
+.api-oplist-summary { font-weight: 500; }
+.api-oplist-path {
+  font-size: 0.8rem !important;
+  color: var(--api-muted);
+  background: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  word-break: break-all;
+}
+.api-overview-group { margin-top: 1.5rem; }
+.api-overview-group-title { font-size: 1.1rem; font-weight: 600; }
+
+.api-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.api-info > div {
+  border: 1px solid var(--api-border);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+.api-info dt { font-size: 0.75rem; color: var(--api-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.api-info dd { margin: 0; font-weight: 600; }
+.api-endpoint-tag { margin-left: auto; font-size: 0.8rem; color: var(--api-muted); }
+.api-endpoint-tag a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Sidebar on API reference pages: operation entries nest four levels deep, so give the sidebar
+   a little more room and keep the entries compact. */
+@media (min-width: 768px) {
+  body:has(.api-endpoint, .api-oplist) .nextra-sidebar { width: 19rem; }
+}
+.api-nav-item { display: inline-flex; align-items: flex-start; gap: 0.4rem; font-size: 0.85rem; line-height: 1.3; }
+.api-nav-item::before {
+  content: attr(data-method);
+  flex-shrink: 0;
+  min-width: 2.6rem;
+  margin-top: 0.1rem;
+  padding: 0 0.25rem;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.55rem;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--api-get);
+}
+.api-nav-post::before { color: var(--api-post); }
+.api-nav-put::before { color: var(--api-put); }
+.api-nav-patch::before { color: var(--api-patch); }
+.api-nav-delete::before { color: var(--api-delete); }
+
+/* Headings inside operation pages are dense; tone down the h3 level. */
+article:has(.api-endpoint) h3 { font-size: 1.1rem !important; }
