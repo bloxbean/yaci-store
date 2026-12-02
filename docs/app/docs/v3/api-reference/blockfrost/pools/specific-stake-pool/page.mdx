@@ -1,0 +1,42 @@
+---
+title: "Specific stake pool"
+description: "Parameters from the pool's latest registration certificate, block counts and registration/retirement transaction hashes."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Specific stake pool
+
+<ApiEndpoint api="blockfrost" op="getPool" />
+
+<ApiDescription api="blockfrost" op="getPool" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/pools/{poolId}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/pools/{poolId}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getPool" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getPool" status="200" />

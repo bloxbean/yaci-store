@@ -1,0 +1,46 @@
+---
+title: "Account associated addresses"
+description: "Payment addresses associated with the stake address."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Account associated addresses
+
+<ApiEndpoint api="blockfrost" op="getAccountAddresses" />
+
+<ApiDescription api="blockfrost" op="getAccountAddresses" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/accounts/{stake_address}/addresses'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/accounts/{stake_address}/addresses', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAccountAddresses" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getAccountAddresses" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAccountAddresses" status="200" />

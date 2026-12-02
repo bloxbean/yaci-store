@@ -1,0 +1,42 @@
+---
+title: "MIR Information"
+description: "Returns the MIR entries of a transaction, one per rewarded stake credential, or a single entry without credential for a transfer between pots."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# MIR Information
+
+<ApiEndpoint api="core" op="getMIRByTxHash" />
+
+<ApiDescription api="core" op="getMIRByTxHash" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/mir/mir/txs/{txHash}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/mir/mir/txs/{txHash}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getMIRByTxHash" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getMIRByTxHash" status="200" />

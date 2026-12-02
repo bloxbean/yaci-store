@@ -1,0 +1,36 @@
+---
+title: "Latest Epoch's Protocol Parameters"
+description: "Get the protocol parameters of the latest epoch."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Latest Epoch's Protocol Parameters
+
+<ApiEndpoint api="core" op="getProtocolParams_1" />
+
+<ApiDescription api="core" op="getProtocolParams_1" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/epochs/parameters'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/epochs/parameters', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getProtocolParams_1" status="200" />

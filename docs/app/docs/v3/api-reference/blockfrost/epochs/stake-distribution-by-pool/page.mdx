@@ -1,0 +1,46 @@
+---
+title: "Stake distribution by pool"
+description: "Returns the stake addresses delegated to the given pool in the stake snapshot active in the epoch, sorted by stake address."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Stake distribution by pool
+
+<ApiEndpoint api="blockfrost" op="getEpochStakesByPool" />
+
+<ApiDescription api="blockfrost" op="getEpochStakesByPool" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/epochs/{number}/stakes/{pool_id}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/epochs/{number}/stakes/{pool_id}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getEpochStakesByPool" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getEpochStakesByPool" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getEpochStakesByPool" status="200" />

@@ -1,0 +1,47 @@
+---
+title: "Analytics APIs"
+description: "Yaci Store Analytics APIs reference"
+---
+
+import { ApiOperationList } from '@/components/api-reference'
+import { Callout } from 'nextra/components'
+
+# Analytics APIs
+
+The Analytics APIs expose the [Analytics Store](/docs/v3/analytics/overview): the **query** endpoints
+run read-only DuckDB queries over the exported Parquet / DuckLake data, and the **admin** endpoints
+inspect and drive the export process. This reference covers **Yaci Store 3.0.0-beta5**.
+
+<Callout type="info">
+Generated from the OpenAPI spec of a beta5 instance (Swagger UI definition **Analytics APIs**, raw
+spec at `/v3/api-docs/analytics`). See [Query API & Unified Views](/docs/v3/analytics/query-api) for
+how the query layer works.
+</Callout>
+
+## Base URL
+
+All paths start with `/api/v1/analytics`. With the default port the base URL is
+`http://localhost:8080`.
+
+## Enabling
+
+```properties
+yaci.store.analytics.enabled=true
+
+# Query endpoints (/api/v1/analytics/query/**)
+yaci.store.analytics.query.enabled=true
+yaci.store.analytics.query.rest-api-enabled=true
+
+# Admin endpoints (/api/v1/analytics/admin/**)
+yaci.store.analytics.admin.enabled=true
+```
+
+<Callout type="warning">
+These endpoints have no authentication. `POST /api/v1/analytics/query/sql` runs ad-hoc SQL and the
+admin endpoints start exports and delete export state, so only expose them on networks you control
+or behind an authenticating proxy.
+</Callout>
+
+## Operations
+
+<ApiOperationList api="analytics" />

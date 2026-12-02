@@ -1,0 +1,42 @@
+---
+title: "Datum CBOR value"
+description: "Return the CBOR of a datum as hex, as indexed by the script store."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Datum CBOR value
+
+<ApiEndpoint api="blockfrost" op="getDatumCbor" />
+
+<ApiDescription api="blockfrost" op="getDatumCbor" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/scripts/datum/{datum_hash}/cbor'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/scripts/datum/{datum_hash}/cbor', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getDatumCbor" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getDatumCbor" status="200" />

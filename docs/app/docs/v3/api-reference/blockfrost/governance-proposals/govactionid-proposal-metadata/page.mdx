@@ -1,0 +1,42 @@
+---
+title: "GovActionID proposal metadata"
+description: "Anchor URL and hash of the proposal."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# GovActionID proposal metadata
+
+<ApiEndpoint api="blockfrost" op="getProposalMetadataByGovActionId" />
+
+<ApiDescription api="blockfrost" op="getProposalMetadataByGovActionId" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/governance/proposals/{gov_action_id}/metadata'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/governance/proposals/{gov_action_id}/metadata', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getProposalMetadataByGovActionId" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getProposalMetadataByGovActionId" status="200" />

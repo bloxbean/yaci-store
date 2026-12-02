@@ -1,0 +1,42 @@
+---
+title: "Script CBOR"
+description: "CBOR of a Plutus script as hex (the serialised script, with the outer CBOR byte-string wrapper removed)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Script CBOR
+
+<ApiEndpoint api="blockfrost" op="getScriptCbor" />
+
+<ApiDescription api="blockfrost" op="getScriptCbor" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/scripts/{script_hash}/cbor'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/scripts/{script_hash}/cbor', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getScriptCbor" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getScriptCbor" status="200" />

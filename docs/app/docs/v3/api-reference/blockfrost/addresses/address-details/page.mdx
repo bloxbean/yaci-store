@@ -1,0 +1,42 @@
+---
+title: "Address details"
+description: "Sum of all amounts ever received by the address (all its outputs) and sent from it (its outputs that have been spent), plus the number of distinct transactions involving it."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Address details
+
+<ApiEndpoint api="blockfrost" op="getAddressTotal" />
+
+<ApiDescription api="blockfrost" op="getAddressTotal" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/addresses/{address}/total'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/addresses/{address}/total', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAddressTotal" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAddressTotal" status="200" />

@@ -1,0 +1,42 @@
+---
+title: "Assets"
+description: "Returns every native asset unit that has at least one mint record, with its net quantity (sum of all mints and burns)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Assets
+
+<ApiEndpoint api="blockfrost" op="getAssets" />
+
+<ApiDescription api="blockfrost" op="getAssets" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/assets'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/assets', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getAssets" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAssets" status="200" />

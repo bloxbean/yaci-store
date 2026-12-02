@@ -1,0 +1,42 @@
+---
+title: "List of registered stake pools with additional information"
+description: "Same pool set and order as /pools, with pledge, cost, margin, block count and metadata anchor from the latest registration."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List of registered stake pools with additional information
+
+<ApiEndpoint api="blockfrost" op="getExtendedPools" />
+
+<ApiDescription api="blockfrost" op="getExtendedPools" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/pools/extended'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/pools/extended', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getExtendedPools" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getExtendedPools" status="200" />

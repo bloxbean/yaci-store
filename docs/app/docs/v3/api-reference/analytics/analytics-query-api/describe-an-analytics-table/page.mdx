@@ -1,0 +1,46 @@
+---
+title: "Describe an analytics table"
+description: "Columns and DuckDB types of one table, with row count, partition column and table-specific query hints (units such as lovelace, JSON columns to avoid, ...)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Describe an analytics table
+
+<ApiEndpoint api="analytics" op="describeTable" />
+
+<ApiDescription api="analytics" op="describeTable" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/analytics/query/schema/transaction'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/query/schema/transaction', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="analytics" op="describeTable" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="describeTable" status="200" />
+
+### 400 Bad Request
+
+<ApiResponse api="analytics" op="describeTable" status="400" />

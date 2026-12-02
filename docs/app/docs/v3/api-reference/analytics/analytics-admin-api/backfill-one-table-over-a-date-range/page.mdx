@@ -1,0 +1,46 @@
+---
+title: "Backfill one table over a date range"
+description: "Exports every day between startDate and endDate (inclusive, yyyy-MM-dd) for a DAILY-partitioned table, skipping partitions that are already exported."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Backfill one table over a date range
+
+<ApiEndpoint api="analytics" op="exportTableRange" />
+
+<ApiDescription api="analytics" op="exportTableRange" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/analytics/admin/export/table/{tableName}/range?startDate=%7BstartDate%7D&endDate=%7BendDate%7D'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/admin/export/table/{tableName}/range?startDate=%7BstartDate%7D&endDate=%7BendDate%7D', {
+  method: 'POST'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="analytics" op="exportTableRange" location="path" />
+
+### Query parameters
+
+<ApiParameters api="analytics" op="exportTableRange" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="exportTableRange" status="200" />

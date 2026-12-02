@@ -1,0 +1,42 @@
+---
+title: "List votes"
+description: "Voting procedures (votes) of all voters, sorted by slot."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List votes
+
+<ApiEndpoint api="core" op="getVotingProcedureList" />
+
+<ApiDescription api="core" op="getVotingProcedureList" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/votes'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/votes', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="core" op="getVotingProcedureList" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getVotingProcedureList" status="200" />

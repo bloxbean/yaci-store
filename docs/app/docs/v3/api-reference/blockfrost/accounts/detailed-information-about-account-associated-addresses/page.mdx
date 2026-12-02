@@ -1,0 +1,42 @@
+---
+title: "Detailed information about account associated addresses"
+description: "Sums of everything received by and sent from the addresses associated with the stake address, based on all outputs in address_utxo and the inputs that spent them."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Detailed information about account associated addresses
+
+<ApiEndpoint api="blockfrost" op="getAccountAddressesTotal" />
+
+<ApiDescription api="blockfrost" op="getAccountAddressesTotal" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/accounts/{stake_address}/addresses/total'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/accounts/{stake_address}/addresses/total', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAccountAddressesTotal" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAccountAddressesTotal" status="200" />

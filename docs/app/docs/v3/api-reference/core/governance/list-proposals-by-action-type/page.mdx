@@ -1,0 +1,46 @@
+---
+title: "List proposals by action type"
+description: "Get governance action proposal list by governance action type"
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List proposals by action type
+
+<ApiEndpoint api="core" op="getGovActionProposalByGovActionType" />
+
+<ApiDescription api="core" op="getGovActionProposalByGovActionType" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/proposals/gov-action-type/PARAMETER_CHANGE_ACTION'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/proposals/gov-action-type/PARAMETER_CHANGE_ACTION', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getGovActionProposalByGovActionType" location="path" />
+
+### Query parameters
+
+<ApiParameters api="core" op="getGovActionProposalByGovActionType" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getGovActionProposalByGovActionType" status="200" />

@@ -1,0 +1,42 @@
+---
+title: "Get historical address balance for an asset"
+description: "Returns the historical balance for a single asset unit at or before timeInSec."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get historical address balance for an asset
+
+<ApiEndpoint api="core" op="getAddressBalanceAtTime" />
+
+<ApiDescription api="core" op="getAddressBalanceAtTime" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/addresses/{address}/{unit}/{timeInSec}/balance'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/addresses/{address}/{unit}/{timeInSec}/balance', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getAddressBalanceAtTime" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getAddressBalanceAtTime" status="200" />

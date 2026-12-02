@@ -1,0 +1,42 @@
+---
+title: "Transaction pool registration and update certificates"
+description: "Obtain stake pool registration and update certificates of a transaction, ordered by certificate index."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction pool registration and update certificates
+
+<ApiEndpoint api="blockfrost" op="getTxPoolUpdates" />
+
+<ApiDescription api="blockfrost" op="getTxPoolUpdates" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/txs/{hash}/pool_updates'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/txs/{hash}/pool_updates', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getTxPoolUpdates" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getTxPoolUpdates" status="200" />

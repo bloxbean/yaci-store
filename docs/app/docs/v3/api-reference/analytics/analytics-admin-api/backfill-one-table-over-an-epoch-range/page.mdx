@@ -1,0 +1,46 @@
+---
+title: "Backfill one table over an epoch range"
+description: "Exports every epoch between startEpoch and endEpoch (inclusive) for an EPOCH-partitioned table, skipping partitions that are already exported."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Backfill one table over an epoch range
+
+<ApiEndpoint api="analytics" op="exportTableEpochRange" />
+
+<ApiDescription api="analytics" op="exportTableEpochRange" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/analytics/admin/export/table/{tableName}/epoch-range?startEpoch=%7BstartEpoch%7D&endEpoch=%7BendEpoch%7D'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/admin/export/table/{tableName}/epoch-range?startEpoch=%7BstartEpoch%7D&endEpoch=%7BendEpoch%7D', {
+  method: 'POST'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="analytics" op="exportTableEpochRange" location="path" />
+
+### Query parameters
+
+<ApiParameters api="analytics" op="exportTableEpochRange" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="exportTableEpochRange" status="200" />

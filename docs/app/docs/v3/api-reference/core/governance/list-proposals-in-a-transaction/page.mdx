@@ -1,0 +1,42 @@
+---
+title: "List proposals in a transaction"
+description: "All proposals submitted in the transaction (empty list if none)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List proposals in a transaction
+
+<ApiEndpoint api="core" op="getGovActionProposalByTx" />
+
+<ApiDescription api="core" op="getGovActionProposalByTx" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/proposals/{txHash}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/proposals/{txHash}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getGovActionProposalByTx" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getGovActionProposalByTx" status="200" />

@@ -1,0 +1,42 @@
+---
+title: "Stake pool relays"
+description: "Relays from the pool's latest registration certificate, sorted by ipv4, ipv6, dns, dns_srv, port."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Stake pool relays
+
+<ApiEndpoint api="blockfrost" op="getPoolRelays" />
+
+<ApiDescription api="blockfrost" op="getPoolRelays" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/pools/{poolId}/relays'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/pools/{poolId}/relays', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getPoolRelays" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getPoolRelays" status="200" />

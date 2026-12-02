@@ -1,0 +1,200 @@
+{
+  "tags": {
+    "Analytics Query API": "Read-only DuckDB queries over the exported analytics tables. Requires `yaci.store.analytics.query.enabled=true` and `yaci.store.analytics.query.rest-api-enabled=true`.",
+    "Analytics Admin API": "Manual exports, export-state resets and status of the analytics export pipeline. Requires `yaci.store.analytics.admin.enabled=true`; exports run synchronously in the request."
+  },
+  "operations": {
+    "POST /api/v1/analytics/admin/export/table/{tableName}/range": {
+      "parameters": {
+        "tableName": "Exporter table name as listed by `GET /api/v1/analytics/admin/tables` (e.g. `transaction`). An unknown name fails with a server error. Must be a DAILY-partitioned table.",
+        "startDate": "First day to export (inclusive), `yyyy-MM-dd`.",
+        "endDate": "Last day to export (inclusive), `yyyy-MM-dd`."
+      }
+    },
+    "POST /api/v1/analytics/admin/export/table/{tableName}/epoch/{epoch}": {
+      "parameters": {
+        "tableName": "Exporter table name as listed by `GET /api/v1/analytics/admin/tables` (e.g. `transaction`). An unknown name fails with a server error. Should be an EPOCH-partitioned table.",
+        "epoch": "Epoch number to export."
+      }
+    },
+    "POST /api/v1/analytics/admin/export/table/{tableName}/epoch-range": {
+      "parameters": {
+        "tableName": "Exporter table name as listed by `GET /api/v1/analytics/admin/tables` (e.g. `transaction`). An unknown name fails with a server error. Must be an EPOCH-partitioned table.",
+        "startEpoch": "First epoch to export (inclusive).",
+        "endEpoch": "Last epoch to export (inclusive)."
+      }
+    },
+    "POST /api/v1/analytics/admin/export/table/{tableName}/date/{date}": {
+      "parameters": {
+        "tableName": "Exporter table name as listed by `GET /api/v1/analytics/admin/tables` (e.g. `transaction`). An unknown name fails with a server error. Should be a DAILY-partitioned table.",
+        "date": "Date in `yyyy-MM-dd` format (UTC day)."
+      }
+    },
+    "POST /api/v1/analytics/admin/export/date/{date}": {
+      "parameters": {
+        "date": "Date in `yyyy-MM-dd` format (UTC day)."
+      }
+    },
+    "GET /api/v1/analytics/admin/statistics/{tableName}": {
+      "parameters": {
+        "tableName": "Exporter table name, e.g. `transaction`. Unknown names return zero counts."
+      }
+    },
+    "DELETE /api/v1/analytics/admin/state/{tableName}/{partitionValue}": {
+      "parameters": {
+        "tableName": "Exporter table name, e.g. `transaction`.",
+        "partitionValue": "Partition key exactly as stored in the export state: `date=yyyy-MM-dd` for DAILY tables or `epoch=N` for EPOCH tables. A key with no state record is ignored and the call still succeeds."
+      }
+    },
+    "DELETE /api/v1/analytics/admin/state/{tableName}/range": {
+      "parameters": {
+        "tableName": "Exporter table name, e.g. `transaction`.",
+        "startDate": "Start of the range (inclusive). Compared as a plain string with the stored partition keys, which have the form `date=yyyy-MM-dd`; in this version a bare `yyyy-MM-dd` matches nothing, so pass `date=yyyy-MM-dd`.",
+        "endDate": "End of the range (inclusive). Compared as a plain string with the stored partition keys, which have the form `date=yyyy-MM-dd`; in this version a bare `yyyy-MM-dd` matches nothing, so pass `date=yyyy-MM-dd`."
+      }
+    },
+    "GET /api/v1/analytics/admin/tables": {
+      "description": "All registered analytics table exporters with their partition strategy (`DAILY`, `EPOCH` or `MONTHLY`) and whether each exporter is enabled.",
+      "responseSchemas": {
+        "200": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AdminTableInfo"
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "BackfillResult": {
+      "properties": {
+        "tableName": "Exported table.",
+        "startDate": "First day of the range.",
+        "endDate": "Last day of the range.",
+        "successCount": "Days exported successfully (including already exported days).",
+        "totalDays": "Days in the range."
+      }
+    },
+    "ColumnSchema": {
+      "properties": {
+        "name": "Column name.",
+        "type": "DuckDB column type."
+      }
+    },
+    "DateRange": {
+      "properties": {
+        "min": "Lowest value of the partition column (`date` or `epoch`) in the table.",
+        "max": "Highest value of the partition column in the table."
+      }
+    },
+    "EpochBackfillResult": {
+      "properties": {
+        "tableName": "Exported table.",
+        "startEpoch": "First epoch of the range.",
+        "endEpoch": "Last epoch of the range.",
+        "successCount": "Epochs exported successfully (including already exported epochs).",
+        "totalEpochs": "Epochs in the range."
+      }
+    },
+    "ExportResult": {
+      "properties": {
+        "tableName": "Exported table, or `all_daily_tables` for the per-date export.",
+        "partition": "Requested partition: the date, or `epoch=N`.",
+        "message": "Outcome message."
+      }
+    },
+    "ExportStatistics": {
+      "properties": {
+        "tableName": "Table name.",
+        "totalPartitions": "Partitions with an export-state record.",
+        "completedCount": "Partitions in `COMPLETED` state.",
+        "failedCount": "Partitions in `FAILED` state.",
+        "inProgressCount": "Partitions in `IN_PROGRESS` state.",
+        "totalRowsExported": "Sum of recorded row counts.",
+        "totalBytesExported": "Sum of recorded file sizes, bytes (where recorded)."
+      }
+    },
+    "SchemaOverview": {
+      "properties": {
+        "engine": "Query engine.",
+        "sqlDialect": "SQL dialect accepted by `POST /sql`.",
+        "dataStalnessDays": "Configured finality buffer in days (`buffer-days`) behind the chain tip for exported data.",
+        "dataAsOf": "Latest exported day common to all DAILY tables (`yyyy-MM-dd`), or `unknown`.",
+        "liveDataActive": "True when live PostgreSQL federation is active.",
+        "note": "Human-readable note on data freshness.",
+        "tables": "Available tables, largest first.",
+        "queryHints": "Query hints keyed by topic."
+      }
+    },
+    "SqlQueryRequest": {
+      "properties": {
+        "sql": "A single SELECT or WITH statement over the analytics tables.",
+        "maxRows": "Maximum rows to return; omitted or <= 0 uses the server default, larger values are capped at the hard limit."
+      }
+    },
+    "SyncStatus": {
+      "properties": {
+        "genesisDate": "UTC date of the network genesis.",
+        "latestSyncedDate": "UTC date of the latest synced block (genesis date if none).",
+        "exportEndDate": "Last date eligible for export: latest block time minus the finality window, minus `bufferDays`.",
+        "bufferDays": "Configured buffer days.",
+        "finalityWindowHours": "Finality window including margin, hours.",
+        "missingExportCount": "Distinct dates missing an export in at least one enabled DAILY table.",
+        "enabledTableCount": "Enabled DAILY tables.",
+        "missingEpochExportCount": "Distinct epochs missing an export in at least one enabled EPOCH table.",
+        "enabledEpochTableCount": "Enabled EPOCH tables.",
+        "exportDeferred": "True when exports wait until sync reaches the chain tip.",
+        "fullySynced": "True when no daily or epoch exports are missing."
+      }
+    },
+    "TableDescription": {
+      "properties": {
+        "table": "Table name.",
+        "engine": "Query engine.",
+        "description": "Table description.",
+        "rowCount": "Row count (cached); -1 if it could not be computed.",
+        "partitionStrategy": "`DAILY`, `EPOCH` or `UNKNOWN`.",
+        "partitionColumn": "Partition column (`date` or `epoch`).",
+        "dataScope": "`historical` (exported data only) or `historical+live` (unioned with live PostgreSQL).",
+        "columns": "Columns and DuckDB types.",
+        "queryHints": "Table-specific query hints."
+      }
+    },
+    "TableInfo": {
+      "properties": {
+        "name": "Table name.",
+        "description": "Table description.",
+        "rowCount": "Row count (cached); -1 if it could not be computed.",
+        "partitionStrategy": "`DAILY`, `EPOCH` or `UNKNOWN`.",
+        "partitionColumn": "Partition column (`date` or `epoch`).",
+        "dateRange": "Min and max of the partition column; null if unavailable.",
+        "dataScope": "`historical` or `historical+live`."
+      }
+    }
+  },
+  "addSchemas": {
+    "AdminTableInfo": {
+      "type": "object",
+      "description": "A registered analytics table exporter.",
+      "properties": {
+        "tableName": {
+          "type": "string",
+          "description": "Name of the exported table, e.g. `transaction` or `address_utxo`."
+        },
+        "partitionStrategy": {
+          "type": "string",
+          "enum": [
+            "DAILY",
+            "EPOCH",
+            "MONTHLY"
+          ],
+          "description": "How the exporter partitions the table: by date (`date=yyyy-MM-dd`), by epoch (`epoch=N`) or by month."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the exporter is enabled in the current configuration."
+        }
+      }
+    }
+  }
+}

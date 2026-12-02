@@ -1,0 +1,42 @@
+---
+title: "Transaction MIRs"
+description: "Obtain Move Instantaneous Rewards (MIR) of a specific transaction."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction MIRs
+
+<ApiEndpoint api="blockfrost" op="getTxMirs" />
+
+<ApiDescription api="blockfrost" op="getTxMirs" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/txs/{hash}/mirs'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/txs/{hash}/mirs', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getTxMirs" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getTxMirs" status="200" />

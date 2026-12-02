@@ -1,0 +1,42 @@
+---
+title: "Assets History by Tx Hash"
+description: "Returns the Mint / Burn History for all assets included in a transaction."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Assets History by Tx Hash
+
+<ApiEndpoint api="core" op="getAssetTxsByTx" />
+
+<ApiDescription api="core" op="getAssetTxsByTx" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/assets/txs/{txHash}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/assets/txs/{txHash}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getAssetTxsByTx" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getAssetTxsByTx" status="200" />

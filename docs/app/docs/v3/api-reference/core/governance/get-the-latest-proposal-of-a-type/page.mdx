@@ -1,0 +1,42 @@
+---
+title: "Get the latest proposal of a type"
+description: "The proposal of the given type with the highest slot; 404 if there is none."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get the latest proposal of a type
+
+<ApiEndpoint api="core" op="getMostRecentGovActionProposalByGovActionType" />
+
+<ApiDescription api="core" op="getMostRecentGovActionProposalByGovActionType" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/proposals/latest/gov-action-type/PARAMETER_CHANGE_ACTION'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/proposals/latest/gov-action-type/PARAMETER_CHANGE_ACTION', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getMostRecentGovActionProposalByGovActionType" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getMostRecentGovActionProposalByGovActionType" status="200" />

@@ -1,0 +1,46 @@
+---
+title: "Get CIP-68 fungible token metadata by policy ID and asset name"
+description: "The asset name is the raw token name (hex) WITHOUT the CIP-68 label prefix."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get CIP-68 fungible token metadata by policy ID and asset name
+
+<ApiEndpoint api="core" op="getCip68FungibleTokenMetadata" />
+
+<ApiDescription api="core" op="getCip68FungibleTokenMetadata" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/tokens/cip68/ft/{policyId}/{rawAssetName}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/tokens/cip68/ft/{policyId}/{rawAssetName}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getCip68FungibleTokenMetadata" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getCip68FungibleTokenMetadata" status="200" />
+
+### 404 Not Found
+
+<ApiResponse api="core" op="getCip68FungibleTokenMetadata" status="404" />

@@ -1,0 +1,46 @@
+---
+title: "GovActionID Proposal withdrawals"
+description: "Withdrawals requested by a treasury withdrawal proposal, read from the stored proposal details."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# GovActionID Proposal withdrawals
+
+<ApiEndpoint api="blockfrost" op="getProposalWithdrawalsByGovActionId" />
+
+<ApiDescription api="blockfrost" op="getProposalWithdrawalsByGovActionId" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/governance/proposals/{gov_action_id}/withdrawals'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/governance/proposals/{gov_action_id}/withdrawals', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getProposalWithdrawalsByGovActionId" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getProposalWithdrawalsByGovActionId" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getProposalWithdrawalsByGovActionId" status="200" />

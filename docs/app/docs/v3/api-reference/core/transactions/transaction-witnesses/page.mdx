@@ -1,0 +1,42 @@
+---
+title: "Transaction Witnesses"
+description: "Returns the vkey and bootstrap witnesses of a transaction."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction Witnesses
+
+<ApiEndpoint api="core" op="getTransactionWitnesses" />
+
+<ApiDescription api="core" op="getTransactionWitnesses" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/txs/{txHash}/witnesses'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/txs/{txHash}/witnesses', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getTransactionWitnesses" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getTransactionWitnesses" status="200" />

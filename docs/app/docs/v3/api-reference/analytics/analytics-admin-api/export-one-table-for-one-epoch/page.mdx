@@ -1,0 +1,42 @@
+---
+title: "Export one table for one epoch"
+description: "Runs the export of a single EPOCH-partitioned table for the given epoch."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Export one table for one epoch
+
+<ApiEndpoint api="analytics" op="exportTableEpoch" />
+
+<ApiDescription api="analytics" op="exportTableEpoch" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/analytics/admin/export/table/{tableName}/epoch/{epoch}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/admin/export/table/{tableName}/epoch/{epoch}', {
+  method: 'POST'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="analytics" op="exportTableEpoch" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="exportTableEpoch" status="200" />

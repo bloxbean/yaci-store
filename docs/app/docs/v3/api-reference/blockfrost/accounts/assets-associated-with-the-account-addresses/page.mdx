@@ -1,0 +1,46 @@
+---
+title: "Assets associated with the account addresses"
+description: "Native assets (excluding lovelace) held in unspent outputs of all addresses associated with the stake address, summed per unit."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Assets associated with the account addresses
+
+<ApiEndpoint api="blockfrost" op="getAccountAddressAssets" />
+
+<ApiDescription api="blockfrost" op="getAccountAddressAssets" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/accounts/{stake_address}/addresses/assets'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/accounts/{stake_address}/addresses/assets', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAccountAddressAssets" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getAccountAddressAssets" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAccountAddressAssets" status="200" />

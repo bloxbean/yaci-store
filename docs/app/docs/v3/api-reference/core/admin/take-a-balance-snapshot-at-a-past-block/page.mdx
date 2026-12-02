@@ -1,0 +1,42 @@
+---
+title: "Take a balance snapshot at a past block"
+description: "Runs the balance snapshot batch job in the background for the given block without stopping sync."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Take a balance snapshot at a past block
+
+<ApiEndpoint api="core" op="takeBalanceSnapshotAtBlock" />
+
+<ApiDescription api="core" op="takeBalanceSnapshotAtBlock" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/admin/balance-snapshot/block/{block}/slot/{slot}/hash/{blockHash}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/admin/balance-snapshot/block/{block}/slot/{slot}/hash/{blockHash}', {
+  method: 'POST'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="takeBalanceSnapshotAtBlock" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="takeBalanceSnapshotAtBlock" status="200" />

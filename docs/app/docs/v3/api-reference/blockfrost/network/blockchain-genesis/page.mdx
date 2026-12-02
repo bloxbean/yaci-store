@@ -1,0 +1,36 @@
+---
+title: "Blockchain genesis"
+description: "Returns genesis parameters read from the configured Byron and Shelley genesis files (or built-in defaults for known networks)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Blockchain genesis
+
+<ApiEndpoint api="blockfrost" op="getGenesis" />
+
+<ApiDescription api="blockfrost" op="getGenesis" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/genesis'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/genesis', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getGenesis" status="200" />

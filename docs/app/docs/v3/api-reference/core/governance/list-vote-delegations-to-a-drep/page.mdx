@@ -1,0 +1,46 @@
+---
+title: "List vote delegations to a DRep"
+description: "Get delegations by DRep ID"
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List vote delegations to a DRep
+
+<ApiEndpoint api="core" op="getDelegationsOfDRep" />
+
+<ApiDescription api="core" op="getDelegationsOfDRep" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/delegation-votes/drep/{dRepId}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/delegation-votes/drep/{dRepId}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getDelegationsOfDRep" location="path" />
+
+### Query parameters
+
+<ApiParameters api="core" op="getDelegationsOfDRep" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getDelegationsOfDRep" status="200" />

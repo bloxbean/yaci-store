@@ -1,0 +1,36 @@
+---
+title: "Get indexer sync status"
+description: "Get indexer sync status: store tip vs node tip."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get indexer sync status
+
+<ApiEndpoint api="core" op="getSyncStatus" />
+
+<ApiDescription api="core" op="getSyncStatus" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/sync/status'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/sync/status', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getSyncStatus" status="200" />

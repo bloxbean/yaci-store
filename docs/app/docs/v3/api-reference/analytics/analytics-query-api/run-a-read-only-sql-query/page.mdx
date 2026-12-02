@@ -1,0 +1,62 @@
+---
+title: "Run a read-only SQL query"
+description: "Executes a single SELECT/WITH statement (DuckDB SQL, PostgreSQL-compatible: CTEs, window functions, QUALIFY, list/struct functions) against the analytics tables listed by GET /schema."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Run a read-only SQL query
+
+<ApiEndpoint api="analytics" op="executeSql" />
+
+<ApiDescription api="analytics" op="executeSql" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/analytics/query/sql' \
+  --header 'Content-Type: application/json' \
+  --data '{
+  "sql": "SELECT count(*) AS txs FROM transaction WHERE date = DATE '\''2025-06-01'\''",
+  "maxRows": 100
+}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/query/sql', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    "sql": "SELECT count(*) AS txs FROM transaction WHERE date = DATE '2025-06-01'",
+    "maxRows": 100
+  })
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Request body
+
+<ApiRequestBody api="analytics" op="executeSql" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="executeSql" status="200" />
+
+### 400 Bad Request
+
+<ApiResponse api="analytics" op="executeSql" status="400" />
+
+### 408 Request Timeout
+
+<ApiResponse api="analytics" op="executeSql" status="408" />
+
+### 503 Service Unavailable
+
+<ApiResponse api="analytics" op="executeSql" status="503" />

@@ -1,0 +1,46 @@
+---
+title: "Account history"
+description: "Active stake of the account per epoch, read from the adapot epoch_stake snapshot table."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Account history
+
+<ApiEndpoint api="blockfrost" op="getAccountHistory" />
+
+<ApiDescription api="blockfrost" op="getAccountHistory" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/accounts/{stake_address}/history'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/accounts/{stake_address}/history', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAccountHistory" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getAccountHistory" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAccountHistory" status="200" />

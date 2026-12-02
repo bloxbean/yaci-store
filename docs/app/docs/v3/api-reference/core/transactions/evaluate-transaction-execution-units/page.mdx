@@ -1,0 +1,50 @@
+---
+title: "Evaluate transaction execution units"
+description: "Evaluates the Plutus scripts of a transaction and returns the execution units per redeemer."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Evaluate transaction execution units
+
+<ApiEndpoint api="core" op="evaluateTx" />
+
+<ApiDescription api="core" op="evaluateTx" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/utils/txs/evaluate' \
+  --header 'Content-Type: application/cbor' \
+  --data '<hex-encoded CBOR>'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/utils/txs/evaluate', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/cbor' },
+  body: '<hex-encoded CBOR>'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="core" op="evaluateTx" location="query" />
+
+## Request body
+
+<ApiRequestBody api="core" op="evaluateTx" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="evaluateTx" status="200" />

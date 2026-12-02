@@ -1,0 +1,42 @@
+---
+title: "Transaction Information"
+description: "Returns a transaction with inputs, outputs, collateral and reference inputs resolved from the UTXO store; inputs whose output is not stored contain only tx_hash and output_index."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction Information
+
+<ApiEndpoint api="core" op="getTransaction" />
+
+<ApiDescription api="core" op="getTransaction" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/txs/{txHash}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/txs/{txHash}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getTransaction" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getTransaction" status="200" />

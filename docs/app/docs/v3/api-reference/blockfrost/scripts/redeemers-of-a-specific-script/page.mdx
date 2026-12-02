@@ -1,0 +1,46 @@
+---
+title: "Redeemers of a specific script"
+description: "List of redeemers that executed a specific script."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Redeemers of a specific script
+
+<ApiEndpoint api="blockfrost" op="getScriptRedeemers" />
+
+<ApiDescription api="blockfrost" op="getScriptRedeemers" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/scripts/{script_hash}/redeemers'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/scripts/{script_hash}/redeemers', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getScriptRedeemers" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getScriptRedeemers" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getScriptRedeemers" status="200" />

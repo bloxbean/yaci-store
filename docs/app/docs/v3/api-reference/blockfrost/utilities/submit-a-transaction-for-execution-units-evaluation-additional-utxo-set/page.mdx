@@ -1,0 +1,56 @@
+---
+title: "Submit a transaction for execution units evaluation (additional UTXO set)"
+description: "Evaluate execution units for a JSON body with cbor (hex or base64 transaction) and an optional additionalUtxoSet of [TxIn, TxOut] pairs for inputs not yet on chain."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Submit a transaction for execution units evaluation (additional UTXO set)
+
+<ApiEndpoint api="blockfrost" op="evaluateTxWithUtxos" />
+
+<ApiDescription api="blockfrost" op="evaluateTxWithUtxos" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/blockfrost/utils/txs/evaluate/utxos' \
+  --header 'Content-Type: application/json' \
+  --data '{
+  "cbor": "string",
+  "additionalUtxoSet": {}
+}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/utils/txs/evaluate/utxos', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    "cbor": "string",
+    "additionalUtxoSet": {}
+  })
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="evaluateTxWithUtxos" location="query" />
+
+## Request body
+
+<ApiRequestBody api="blockfrost" op="evaluateTxWithUtxos" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="evaluateTxWithUtxos" status="200" />

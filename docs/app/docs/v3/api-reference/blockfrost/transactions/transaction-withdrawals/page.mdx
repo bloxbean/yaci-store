@@ -1,0 +1,42 @@
+---
+title: "Transaction withdrawals"
+description: "Obtain information about withdrawals of a specific transaction."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction withdrawals
+
+<ApiEndpoint api="blockfrost" op="getTxWithdrawals" />
+
+<ApiDescription api="blockfrost" op="getTxWithdrawals" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/txs/{hash}/withdrawals'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/txs/{hash}/withdrawals', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getTxWithdrawals" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getTxWithdrawals" status="200" />

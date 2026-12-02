@@ -1,0 +1,1653 @@
+{
+  "tags": {
+    "Blockfrost Accounts": "Blockfrost-compatible stake account endpoints, available when `store.extensions.blockfrost.enabled=true` (the `blockfrost` profile) and `store.extensions.blockfrost.account.enabled` is not `false` (default `true`). Data comes from the utxo, staking, transaction, MIR and governance stores; rewards, stake history and the `active` flag need the adapot aggregate (`ledger-state` profile).",
+    "Blockfrost Addresses": "Blockfrost-compatible address endpoints, available when `store.extensions.blockfrost.enabled=true` (the `blockfrost` profile) and `store.extensions.blockfrost.address.enabled` is not `false` (default `true`). Data comes from the utxo and transaction stores; `/addresses/{address}` uses the account store's current balance table when `store.account.current-balance-enabled=true`.",
+    "Blockfrost Assets": "Blockfrost-compatible native asset endpoints, built from the `assets` mint/burn table and `address_utxo`. Enabled with `store.extensions.blockfrost.enabled=true` (the `blockfrost` profile); can be turned off with `store.extensions.blockfrost.asset.enabled=false`.",
+    "Blockfrost Blocks": "Blockfrost-compatible block endpoints served from the `block` and `transaction` tables. Enabled with `store.extensions.blockfrost.enabled=true` (the `blockfrost` profile); can be turned off with `store.extensions.blockfrost.blocks.enabled=false`. The CBOR endpoints also need `store.transaction.save-cbor=true`.",
+    "Blockfrost Epochs": "Blockfrost-compatible epoch and protocol parameter endpoints. Enabled with `store.extensions.blockfrost.enabled=true` (`blockfrost` profile) and `store.extensions.blockfrost.epoch.enabled` (default `true`); epoch content needs the epoch aggregation (`store.epoch-aggr.enabled`), and active stake data needs the adapot aggregate (`ledger-state` profile).",
+    "Blockfrost Network": "Blockfrost-compatible root, network, era and genesis endpoints. Enabled with `store.extensions.blockfrost.enabled=true` (`blockfrost` profile) and `store.extensions.blockfrost.network.enabled` (default `true`); `/network` needs the adapot aggregate (`ledger-state` profile).",
+    "Blockfrost Metadata": "Blockfrost-compatible transaction metadata endpoints served from the metadata store (`transaction_metadata`). Enabled with `store.extensions.blockfrost.enabled=true` (`blockfrost` profile); can be turned off with `store.extensions.blockfrost.metadata.enabled=false`.",
+    "Blockfrost Governance - DReps": "Blockfrost-compatible DRep endpoints backed by the governance store and the governance-aggr aggregate (`drep`, `drep_dist`). Enabled by `store.extensions.blockfrost.governance.enabled` (default `true`) when `store.extensions.blockfrost.enabled=true` (the `blockfrost` profile); delegator amounts also need the account and adapot aggregates (`ledger-state` profile).",
+    "Blockfrost Governance - Proposals": "Blockfrost-compatible governance proposal endpoints backed by the governance store, with ratified/expired epochs from the governance-aggr aggregate. Enabled by `store.extensions.blockfrost.governance.enabled` (default `true`) when `store.extensions.blockfrost.enabled=true` (the `blockfrost` profile).",
+    "Blockfrost Pools": "Blockfrost-compatible stake pool endpoints backed by the staking and blocks stores. Enabled by `store.extensions.blockfrost.pools.enabled` (default `true`) when `store.extensions.blockfrost.enabled=true`; live/active stake, saturation, delegator stake and full history need the adapot aggregate (`store.adapot.enabled=true`, `ledger-state` profile) and are zero or null without it.",
+    "Blockfrost Transactions": "Blockfrost-compatible transaction lookup and submission. Enabled when `store.extensions.blockfrost.enabled=true` (for example the `blockfrost` profile) and `store.extensions.blockfrost.transaction.enabled` is not `false`; data comes from the transaction, UTXO, staking, script, MIR and metadata stores, and `/tx/submit` needs a submit API, Ogmios or N2C node connection.",
+    "Blockfrost Scripts": "Blockfrost-compatible script, redeemer and datum queries backed by the script store. Enabled when `store.extensions.blockfrost.enabled=true` and `store.extensions.blockfrost.scripts.enabled` is not `false`.",
+    "Blockfrost Utilities": "Blockfrost-compatible utilities: execution-unit evaluation and xpub address derivation. Enabled when `store.extensions.blockfrost.enabled=true` and `store.extensions.blockfrost.util.enabled` is not `false`; evaluation uses the built-in Scalus evaluator unless `store.submit.tx-evaluator-mode=OGMIOS`."
+  },
+  "operations": {
+    "GET /api/v1/blockfrost/accounts/{stake_address}": {
+      "description": "Returns the current state of a stake account. Returns 404 when the stake address has no registration or deregistration certificate in the staking store. `rewards_sum`, `withdrawable_amount` and `active` depend on the adapot aggregate (`ledger-state` profile); without it they are `0` / derived from delegation only.",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/rewards": {
+      "description": "Rewards earned by the account, one row per reward record of the adapot `reward` table (member, leader and pool deposit refund rewards). Instant rewards (MIR) and `reward_rest` rows are not listed here, although they are counted in `rewards_sum` of the account endpoint. Returns an empty list when the adapot aggregate is not enabled.",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted. An unknown stake address returns an empty list, not 404.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by earned epoch (`epoch`)."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/history": {
+      "description": "Active stake of the account per epoch, read from the adapot `epoch_stake` snapshot table. Returns an empty list when the adapot aggregate is not enabled.",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted. An unknown stake address returns an empty list, not 404.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by `active_epoch`."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/delegations": {
+      "description": "Pool delegation certificates of the account. `active_epoch` is the certificate's epoch plus 2, and `amount` is the lovelace in the delegation transaction's outputs that belong to this stake address (all outputs of the transaction when none can be attributed).",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted. An unknown stake address returns an empty list, not 404.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by slot, transaction index and certificate index."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/registrations": {
+      "description": "Stake registration and deregistration certificates of the account. `deposit` is `null` for deregistrations; for registrations it is the deposit stored with the certificate or, when none is stored, the current `key_deposit` protocol parameter (Shelley genesis value if no epoch parameters are available).",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted. An unknown stake address returns an empty list, not 404.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by slot, transaction index and certificate index."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/withdrawals": {
+      "description": "Reward withdrawals made from the account, read from the transaction store's `withdrawal` table.",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted. An unknown stake address returns an empty list, not 404.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by slot."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/mirs": {
+      "description": "Move Instantaneous Rewards (MIR) certificates paying to the account, with amounts summed per transaction. Returns an empty list when the MIR store is not available.",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted. An unknown stake address returns an empty list, not 404.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by slot."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/addresses": {
+      "description": "Payment addresses associated with the stake address. Uses the utxo store's `address` table when `store.utxo.save-address=true` and it has rows for the account; otherwise returns the distinct owner addresses of outputs in `address_utxo` (spent or unspent).",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted. An unknown stake address returns an empty list, not 404.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by the address string."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/addresses/assets": {
+      "description": "Native assets (excluding lovelace) held in unspent outputs of all addresses associated with the stake address, summed per unit. Results are always sorted by `unit` ascending; the `order` parameter has no effect.",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted. An unknown stake address returns an empty list, not 404.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Accepted for compatibility (`asc` or `desc`, default `asc`; other values return HTTP 400) but ignored: results are always sorted by `unit` ascending."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/addresses/total": {
+      "description": "Sums of everything received by and sent from the addresses associated with the stake address, based on all outputs in `address_utxo` and the inputs that spent them. Never returns 404; an unknown stake address yields empty sums and `tx_count` `0`.",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/utxos": {
+      "description": "Unspent outputs of all addresses associated with the stake address. `tx_index` repeats `output_index`, and `data_hash` is returned as stored (it is not derived for inline datums).",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted. An unknown stake address returns an empty list, not 404.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by slot, then output index."
+      }
+    },
+    "GET /api/v1/blockfrost/accounts/{stake_address}/transactions": {
+      "description": "Transactions that created or spent outputs of addresses associated with the stake address. A transaction can appear once per involved account address (`address` field), with a few Blockfrost-style collapsing rules for single-address patterns.",
+      "parameters": {
+        "stake_address": "Bech32 stake address (`stake1...` on mainnet, `stake_test1...` on testnets). It is matched exactly against stored stake addresses; hex stake credentials are not accepted. An unknown stake address returns an empty list, not 404.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by slot, then transaction hash.",
+        "from": "Lower bound block height (inclusive). The `height:index` form is accepted but only the height before `:` is used; a non-numeric value is ignored (no filter).",
+        "to": "Upper bound block height (inclusive). The `height:index` form is accepted but only the height before `:` is used; a non-numeric value is ignored (no filter)."
+      }
+    },
+    "GET /api/v1/blockfrost/addresses/{address}": {
+      "description": "Current balance and type of an address. The balance comes from `address_balance_current` when `store.account.current-balance-enabled=true`, otherwise it is summed from unspent outputs in `address_utxo`. Unknown addresses are not rejected: the response has an empty `amount` list instead of 404.",
+      "parameters": {
+        "address": "Bech32 Shelley address or Base58 Byron address. Long Byron addresses are matched on the full address."
+      }
+    },
+    "GET /api/v1/blockfrost/addresses/{address}/extended": {
+      "description": "Returns exactly the same response as `/addresses/{address}`. The extended per-asset fields of official Blockfrost (`decimals`, `has_nft_onchain_metadata`) are not implemented.",
+      "parameters": {
+        "address": "Bech32 Shelley address or Base58 Byron address. Long Byron addresses are matched on the full address."
+      }
+    },
+    "GET /api/v1/blockfrost/addresses/{address}/total": {
+      "description": "Sum of all amounts ever received by the address (all its outputs) and sent from it (its outputs that have been spent), plus the number of distinct transactions involving it. Never returns 404; an unknown address yields empty sums and `tx_count` `0`.",
+      "parameters": {
+        "address": "Bech32 Shelley address or Base58 Byron address. Long Byron addresses are matched on the full address."
+      }
+    },
+    "GET /api/v1/blockfrost/addresses/{address}/utxos": {
+      "description": "Unspent outputs of the address. An unknown address returns an empty list. `tx_index` repeats `output_index`, and `data_hash` is computed (Blake2b-256) from the inline datum when the output only carries an inline datum.",
+      "parameters": {
+        "address": "Bech32 Shelley address or Base58 Byron address. Long Byron addresses are matched on the full address.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by slot, transaction hash and output index."
+      }
+    },
+    "GET /api/v1/blockfrost/addresses/{address}/utxos/{asset}": {
+      "description": "Unspent outputs of the address that contain the given asset. An unknown address or asset returns an empty list.",
+      "parameters": {
+        "address": "Bech32 Shelley address or Base58 Byron address. Long Byron addresses are matched on the full address.",
+        "asset": "Asset unit: policy ID (56 hex characters) concatenated with the hex-encoded asset name.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by slot, transaction hash and output index."
+      }
+    },
+    "GET /api/v1/blockfrost/addresses/{address}/transactions": {
+      "description": "Transactions that created outputs at the address or spent its outputs. An unknown address returns an empty list. A malformed `from`/`to` value makes the request fail with a server error rather than HTTP 400.",
+      "parameters": {
+        "address": "Bech32 Shelley address or Base58 Byron address. Long Byron addresses are matched on the full address.",
+        "count": "Number of results per page, `1` to `100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Results are ordered by block height, then transaction index within the block.",
+        "from": "Inclusive lower bound as `block_height` or `block_height:tx_index`. Paging is applied by block height first and the `tx_index` part is applied afterwards, so a page can hold fewer than `count` items.",
+        "to": "Inclusive upper bound as `block_height` or `block_height:tx_index`. Paging is applied by block height first and the `tx_index` part is applied afterwards, so a page can hold fewer than `count` items."
+      }
+    },
+    "GET /api/v1/blockfrost": {
+      "description": "Returns the API root: `url` is the `blockfrost.hostname` property concatenated with `blockfrost.apiPrefix`, and `version` is a fixed Blockfrost API version string (`0.1.30`)."
+    },
+    "GET /api/v1/blockfrost/": {
+      "description": "Same as the root endpoint without trailing slash: returns `url` (`blockfrost.hostname` + `blockfrost.apiPrefix`) and the fixed `version` string `0.1.30`."
+    },
+    "GET /api/v1/blockfrost/network": {
+      "description": "Returns supply and stake figures for the latest epoch with protocol parameters. Requires the adapot aggregate (`store.adapot.enabled`, part of the `ledger-state` profile); returns 503 when it is not enabled. `supply.locked` and `stake.live` are always `\"0\"` in this implementation, and `supply.circulating` is computed from unspent UTxOs plus spendable rewards minus withdrawals."
+    },
+    "GET /api/v1/blockfrost/network/eras": {
+      "description": "Returns era summaries built from the eras recorded by the store and the genesis configuration. Eras never observed on chain (e.g. Shelley–Alonzo on preview) are returned as zero-length entries, `time` values are seconds relative to the system start, and the current era's `end` is a projection one or two epochs ahead of the latest block. Returns 503 if no block is available yet."
+    },
+    "GET /api/v1/blockfrost/genesis": {
+      "description": "Returns genesis parameters read from the configured Byron and Shelley genesis files (or built-in defaults for known networks)."
+    },
+    "GET /api/v1/blockfrost/blocks/latest": {
+      "description": "Returns the block with the highest block number in the store. Returns 404 if no block has been stored yet."
+    },
+    "GET /api/v1/blockfrost/blocks/latest/txs": {
+      "parameters": {
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by the transaction's index within the block (`tx_index`), then transaction hash."
+      }
+    },
+    "GET /api/v1/blockfrost/blocks/latest/txs/cbor": {
+      "description": "Returns transaction hashes and hex-encoded CBOR for the latest block. Requires `store.transaction.save-cbor=true`; otherwise returns 404. Transactions without a stored CBOR row are omitted.",
+      "parameters": {
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by `tx_index` within the block, then transaction hash."
+      }
+    },
+    "GET /api/v1/blockfrost/blocks/slot/{slot_number}": {
+      "parameters": {
+        "slot_number": "Absolute slot number. Returns 404 if no block exists at that slot."
+      }
+    },
+    "GET /api/v1/blockfrost/blocks/epoch/{epoch_number}/slot/{slot_number}": {
+      "description": "Returns the block at the given slot within the given epoch (matched on the block's `epoch` and `epoch_slot`). Returns 404 if no block exists at that position.",
+      "parameters": {
+        "epoch_number": "Epoch number.",
+        "slot_number": "Slot number relative to the start of the epoch (`epoch_slot`), not the absolute slot."
+      }
+    },
+    "GET /api/v1/blockfrost/blocks/{hash_or_number}": {
+      "parameters": {
+        "hash_or_number": "Block hash (64 hex characters) or block number (height). A 64-character value is always looked up as a hash, an all-digit value as a block number; anything else is tried as a hash. Unknown blocks return 404."
+      }
+    },
+    "GET /api/v1/blockfrost/blocks/{hash_or_number}/next": {
+      "description": "Returns blocks with a higher block number than the specified block, in ascending block-number order. Returns 404 if the reference block is not found.",
+      "parameters": {
+        "hash_or_number": "Block hash (64 hex characters) or block number (height). A 64-character value is always looked up as a hash, an all-digit value as a block number; anything else is tried as a hash. Unknown blocks return 404.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/blocks/{hash_or_number}/previous": {
+      "description": "Returns blocks with a lower block number than the specified block. Page 1 holds the nearest predecessors; each page is returned in ascending block-number order. Returns 404 if the reference block is not found.",
+      "parameters": {
+        "hash_or_number": "Block hash (64 hex characters) or block number (height). A 64-character value is always looked up as a hash, an all-digit value as a block number; anything else is tried as a hash. Unknown blocks return 404.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/blocks/{hash_or_number}/txs": {
+      "parameters": {
+        "hash_or_number": "Block hash (64 hex characters) or block number (height). A 64-character value is always looked up as a hash, an all-digit value as a block number; anything else is tried as a hash. Unknown blocks return 404.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by `tx_index` within the block, then transaction hash."
+      }
+    },
+    "GET /api/v1/blockfrost/blocks/{hash_or_number}/txs/cbor": {
+      "description": "Returns transaction hashes and hex-encoded CBOR for the specified block. Requires `store.transaction.save-cbor=true`; otherwise returns 404. Transactions without a stored CBOR row are omitted.",
+      "parameters": {
+        "hash_or_number": "Block hash (64 hex characters) or block number (height). A 64-character value is always looked up as a hash, an all-digit value as a block number; anything else is tried as a hash. Unknown blocks return 404.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by `tx_index` within the block, then transaction hash."
+      }
+    },
+    "GET /api/v1/blockfrost/blocks/{hash_or_number}/addresses": {
+      "parameters": {
+        "hash_or_number": "Block hash (64 hex characters) or block number (height). A 64-character value is always looked up as a hash, an all-digit value as a block number; anything else is tried as a hash. Unknown blocks return 404.",
+        "count": "Number of addresses per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped). Pagination applies to distinct addresses, ordered alphabetically.",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/epochs/latest": {
+      "description": "Returns the highest-numbered epoch in the epoch aggregation table (`store.epoch-aggr`), which is refreshed periodically, so counts for the current epoch can lag the chain tip. `active_stake` is null unless the adapot aggregate is enabled. Returns 404 if no epoch has been aggregated."
+    },
+    "GET /api/v1/blockfrost/epochs/latest/parameters": {
+      "description": "Returns the protocol parameters of the highest epoch recorded in the epoch parameter store. Returns 404 if none are available."
+    },
+    "GET /api/v1/blockfrost/epochs/{number}": {
+      "description": "Returns the aggregated content of the requested epoch. `active_stake` is null unless the adapot aggregate is enabled. Returns 404 if the epoch is not in the epoch aggregation table.",
+      "parameters": {
+        "number": "Epoch number. Returns 404 if the epoch is not in the epoch aggregation table (`store.epoch-aggr`)."
+      }
+    },
+    "GET /api/v1/blockfrost/epochs/{number}/next": {
+      "description": "Returns epochs with a higher number than the given epoch, in ascending order. Returns 404 if the reference epoch is not in the epoch aggregation table.",
+      "parameters": {
+        "number": "Epoch number. Returns 404 if the epoch is not in the epoch aggregation table (`store.epoch-aggr`).",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/epochs/{number}/previous": {
+      "description": "Returns epochs with a lower number than the given epoch. Page 1 holds the nearest predecessors; each page is returned in ascending epoch order. Returns 404 if the reference epoch is not in the epoch aggregation table.",
+      "parameters": {
+        "number": "Epoch number. Returns 404 if the epoch is not in the epoch aggregation table (`store.epoch-aggr`).",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/epochs/{number}/parameters": {
+      "parameters": {
+        "number": "Epoch number. Returns 404 if the epoch parameter store has no parameters for it."
+      }
+    },
+    "GET /api/v1/blockfrost/epochs/{number}/stakes": {
+      "description": "Returns the stake snapshot that is active in the given epoch (taken at the end of epoch `number - 2`), sorted by stake address. Requires the adapot aggregate (`ledger-state` profile); without it an empty list is returned. Returns 404 if the epoch is not in the epoch aggregation table.",
+      "parameters": {
+        "number": "Epoch number. Returns 404 if the epoch is not in the epoch aggregation table (`store.epoch-aggr`).",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/epochs/{number}/stakes/{pool_id}": {
+      "description": "Returns the stake addresses delegated to the given pool in the stake snapshot active in the epoch, sorted by stake address. Requires the adapot aggregate (`ledger-state` profile); without it an empty list is returned. Returns 404 if the epoch is not in the epoch aggregation table.",
+      "parameters": {
+        "number": "Epoch number. Returns 404 if the epoch is not in the epoch aggregation table (`store.epoch-aggr`).",
+        "pool_id": "Pool id, either bech32 (`pool1...`) or 28-byte hex hash. Bech32 ids are converted to hex; any other value is used as-is and simply matches nothing.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/epochs/{number}/blocks": {
+      "parameters": {
+        "number": "Epoch number. Returns 404 if the epoch is not in the epoch aggregation table (`store.epoch-aggr`).",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by block slot."
+      }
+    },
+    "GET /api/v1/blockfrost/epochs/{number}/blocks/{pool_id}": {
+      "parameters": {
+        "number": "Epoch number. Returns 404 if the epoch is not in the epoch aggregation table (`store.epoch-aggr`).",
+        "pool_id": "Pool id, either bech32 (`pool1...`) or 28-byte hex hash. Bech32 ids are converted to hex; any other value is used as-is and simply matches nothing. Matched against the block's slot leader.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by block slot."
+      }
+    },
+    "GET /api/v1/blockfrost/assets": {
+      "summary": "Assets",
+      "description": "Returns every native asset unit that has at least one mint record, with its net quantity (sum of all mints and burns). Ordered by the unit's first mint (slot, then transaction index, then unit).",
+      "parameters": {
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by the unit's first mint: slot, then `tx_index`, then unit."
+      }
+    },
+    "GET /api/v1/blockfrost/assets/{asset}": {
+      "description": "Returns policy id, asset name, fingerprint, net quantity, first mint transaction and mint/burn count for an asset, built from the `assets` mint/burn table. `onchain_metadata`, `onchain_metadata_standard`, `onchain_metadata_extra` and `metadata` are always null. Returns 404 if the unit has never been minted or burned.",
+      "parameters": {
+        "asset": "Asset unit: the 56-hex-character policy id followed by the hex-encoded asset name (no separator). Returns 404 if the unit has no mint or burn record in the `assets` table."
+      }
+    },
+    "GET /api/v1/blockfrost/assets/{asset}/history": {
+      "description": "Returns the mint and burn events of an asset. Burn events carry a negative `amount`. Returns 404 for an unknown unit.",
+      "parameters": {
+        "asset": "Asset unit: the 56-hex-character policy id followed by the hex-encoded asset name (no separator). Returns 404 if the unit has no mint or burn record in the `assets` table.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by slot, then `tx_index`."
+      }
+    },
+    "GET /api/v1/blockfrost/assets/{asset}/txs": {
+      "description": "Returns hashes of transactions that created an output holding the asset, based on `address_utxo`. Transactions that only burn or spend the asset without an output containing it are not listed. Returns 404 for an unknown unit.",
+      "parameters": {
+        "asset": "Asset unit: the 56-hex-character policy id followed by the hex-encoded asset name (no separator). Returns 404 if the unit has no mint or burn record in the `assets` table.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by slot, then `tx_index`."
+      }
+    },
+    "GET /api/v1/blockfrost/assets/{asset}/transactions": {
+      "description": "Returns transactions (hash, index, block height, block time) that created an output holding the asset, based on `address_utxo`. Transactions that only burn or spend the asset without an output containing it are not listed. Returns 404 for an unknown unit.",
+      "parameters": {
+        "asset": "Asset unit: the 56-hex-character policy id followed by the hex-encoded asset name (no separator). Returns 404 if the unit has no mint or burn record in the `assets` table.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by slot, then `tx_index`."
+      }
+    },
+    "GET /api/v1/blockfrost/assets/{asset}/addresses": {
+      "description": "Returns current holders of the asset with the summed quantity over their unspent outputs. The full address is used when stored (`owner_addr_full`). This scans every unspent output holding the unit and can be slow for widely held assets. Returns 404 for an unknown unit.",
+      "parameters": {
+        "asset": "Asset unit: the 56-hex-character policy id followed by the hex-encoded asset name (no separator). Returns 404 if the unit has no mint or burn record in the `assets` table.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. With `asc`, holders are ordered by their earliest unspent output (slot, `tx_index`, output index); with `desc`, by their latest one, so `desc` is not simply `asc` reversed. Address is the final tie-break."
+      }
+    },
+    "GET /api/v1/blockfrost/assets/policy/{policy_id}": {
+      "description": "Returns the units minted under a policy with their net quantity. Returns an empty list (not 404) for an unknown policy.",
+      "parameters": {
+        "policy_id": "Policy id, 56 hex characters.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by the unit's first mint: slot, then `tx_index`, then unit."
+      }
+    },
+    "GET /api/v1/blockfrost/metadata/txs/labels": {
+      "description": "Returns each metadata label found in `transaction_metadata` with the number of transaction metadata entries using it. `cip10` is always null.",
+      "parameters": {
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by label, compared numerically."
+      }
+    },
+    "GET /api/v1/blockfrost/metadata/txs/labels/{label}": {
+      "description": "Returns the JSON metadata value stored under the label for each transaction. Returns 404 when the requested page is empty, including an unused label or a page past the end.",
+      "parameters": {
+        "label": "Metadata label (unsigned integer key, e.g. `721`). A blank value returns 400.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by slot, then transaction hash."
+      }
+    },
+    "GET /api/v1/blockfrost/metadata/txs/labels/{label}/cbor": {
+      "description": "Returns the CBOR of the metadata value stored under the label for each transaction. Returns 404 when the requested page is empty, including an unused label or a page past the end.",
+      "parameters": {
+        "label": "Metadata label (unsigned integer key, e.g. `721`). A blank value returns 400.",
+        "count": "Number of results per page, from `1` to `100`. Default `100`; values outside this range are rejected with HTTP 400 (not clamped).",
+        "page": "1-based page number. Default `1`; values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`; any other value is rejected with HTTP 400. Orders by slot, then transaction hash."
+      }
+    },
+    "GET /api/v1/blockfrost/pools": {
+      "description": "Bech32 IDs of pools whose latest certificate is a registration or update, ordered by first registration slot. Pools with an announced retirement (`RETIRING`) and retired pools are not included.",
+      "parameters": {
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction over the pool's first registration slot (ties broken by latest certificate slot). `desc` (case-insensitive) sorts descending; any other value, including the default `asc`, sorts ascending."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/extended": {
+      "description": "Same pool set and order as `/pools`, with pledge, cost, margin, block count and metadata anchor from the latest registration. `active_stake`, `live_stake` and `live_saturation` come from the adapot aggregate (`store.adapot.enabled=true`, set by the `ledger-state` profile) and are `0` without it; metadata `ticker`, `name`, `description` and `homepage` are always null because off-chain pool metadata is not fetched.",
+      "parameters": {
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction over the pool's first registration slot (ties broken by latest certificate slot). `desc` (case-insensitive) sorts descending; any other value, including the default `asc`, sorts ascending."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/retired": {
+      "description": "Pools whose latest state is `RETIRED` (retirement epoch reached), with the retirement epoch.",
+      "parameters": {
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction over retirement epoch, then the slot of the retirement certificate. `desc` (case-insensitive) sorts descending; any other value, including the default `asc`, sorts ascending."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/retiring": {
+      "description": "Pools with an announced retirement that has not taken effect yet (latest state `RETIRING`), with the epoch in which they retire.",
+      "parameters": {
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction over retirement epoch, then the slot of the retirement certificate. `desc` (case-insensitive) sorts descending; any other value, including the default `asc`, sorts ascending."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/{poolId}": {
+      "description": "Parameters from the pool's latest registration certificate, block counts and registration/retirement transaction hashes. Returns 404 if the pool was never registered. Live and active stake fields and `live_pledge` are filled from the adapot aggregate (`store.adapot.enabled=true`, set by the `ledger-state` profile) and stay `0` without it; `calidus_key` is always null.",
+      "parameters": {
+        "poolId": "Stake pool ID: bech32 (`pool1...`) or the 56-character hex pool key hash. Any other format returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/{poolId}/metadata": {
+      "description": "Metadata URL and hash from the pool's latest registration certificate, plus `pool_id` and `hex`. `ticker`, `name`, `description` and `homepage` are always null because off-chain metadata is not fetched. Returns `{}` when the certificate has no metadata anchor and 404 when the pool is unknown.",
+      "parameters": {
+        "poolId": "Stake pool ID: bech32 (`pool1...`) or the 56-character hex pool key hash. Any other format returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/{poolId}/relays": {
+      "description": "Relays from the pool's latest registration certificate, sorted by `ipv4`, `ipv6`, `dns`, `dns_srv`, `port`. A DNS relay without a port is reported in `dns_srv`. Returns 404 if the pool is unknown.",
+      "parameters": {
+        "poolId": "Stake pool ID: bech32 (`pool1...`) or the 56-character hex pool key hash. Any other format returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/{poolId}/blocks": {
+      "description": "Hashes of blocks produced by the pool. Returns 404 if the pool was never registered.",
+      "parameters": {
+        "poolId": "Stake pool ID: bech32 (`pool1...`) or the 56-character hex pool key hash. Any other format returns HTTP 400.",
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction over block height. `desc` (case-insensitive) sorts descending; any other value, including the default `asc`, sorts ascending."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/{poolId}/updates": {
+      "description": "Registration and update certificates (`registered`) and retirement certificates (`deregistered`) of the pool. An unknown pool returns an empty list, not 404.",
+      "parameters": {
+        "poolId": "Stake pool ID: bech32 (`pool1...`) or the 56-character hex pool key hash. Any other format returns HTTP 400.",
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction over certificate slot, then certificate index. `desc` (case-insensitive) sorts descending; any other value, including the default `asc`, sorts ascending."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/{poolId}/votes": {
+      "description": "Governance votes cast by the pool as an SPO voter. An unknown pool returns an empty list, not 404.",
+      "parameters": {
+        "poolId": "Stake pool ID: bech32 (`pool1...`) or the 56-character hex pool key hash. Any other format returns HTTP 400.",
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction over vote slot, then voting procedure index. `desc` (case-insensitive) sorts descending; any other value, including the default `asc`, sorts ascending."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/{poolId}/history": {
+      "parameters": {
+        "poolId": "Stake pool ID: bech32 (`pool1...`) or the 56-character hex pool key hash. Any other format returns HTTP 400.",
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction over epoch. `desc` (case-insensitive) sorts descending; any other value, including the default `asc`, sorts ascending."
+      }
+    },
+    "GET /api/v1/blockfrost/pools/{poolId}/delegators": {
+      "parameters": {
+        "poolId": "Stake pool ID: bech32 (`pool1...`) or the 56-character hex pool key hash. Any other format returns HTTP 400.",
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction over the slot and certificate index of each delegator's current delegation certificate (then address) when adapot is enabled, or the stake address string when it is not. `desc` (case-insensitive) sorts descending; any other value, including the default `asc`, sorts ascending."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/dreps": {
+      "description": "Registered DReps plus the protocol-defined `drep_always_abstain` and `drep_always_no_confidence`, with voting power from the latest DRep distribution snapshot.",
+      "parameters": {
+        "page": "1-based page number (default `1`). Values below `1` fail validation (returned as HTTP 500 in this release).",
+        "count": "Number of results per page, `1`-`100` (default `100`). Out-of-range values fail validation; in this release the failure is returned as HTTP 500, not 400.",
+        "order": "`asc` (default) or `desc`, applied to the DRep's first registration (slot, transaction index, certificate index); the two protocol-defined DReps are placed by their first vote delegation. Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/dreps/{drep_id}": {
+      "description": "Current state of a DRep. Returns 404 if no DRep with this ID is stored; the two protocol-defined DReps always return a synthesised record with their voting power.",
+      "parameters": {
+        "drep_id": "DRep identifier: a CIP-129 bech32 ID (`drep1...`), the 56-character hex credential hash, or `drep_always_abstain` / `drep_always_no_confidence`. A hex hash shared by a key and a script DRep, legacy CIP-105 bech32 IDs and malformed values return HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/dreps/{drep_id}/delegators": {
+      "description": "Stake addresses whose current vote delegation points to the DRep. A delegation counts only if the stake address is still registered and the DRep has not deregistered since. Amounts need the account and adapot aggregates. An unknown DRep returns an empty list.",
+      "parameters": {
+        "drep_id": "DRep identifier: a CIP-129 bech32 ID (`drep1...`), the 56-character hex credential hash, or `drep_always_abstain` / `drep_always_no_confidence`. A hex hash shared by a key and a script DRep, legacy CIP-105 bech32 IDs and malformed values return HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` fail validation (returned as HTTP 500 in this release).",
+        "count": "Number of results per page, `1`-`100` (default `100`). Out-of-range values fail validation; in this release the failure is returned as HTTP 500, not 400.",
+        "order": "`asc` (default) or `desc`, applied to the position (slot, transaction index, certificate index) of each delegator's current vote-delegation certificate. Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/dreps/{drep_id}/metadata": {
+      "description": "Anchor URL and hash from the DRep's latest certificate that carries an anchor. `json_metadata` and `bytes` are always null because off-chain metadata is not fetched. Returns 404 when no anchored certificate exists.",
+      "parameters": {
+        "drep_id": "DRep identifier: a CIP-129 bech32 ID (`drep1...`), the 56-character hex credential hash, or `drep_always_abstain` / `drep_always_no_confidence`. A hex hash shared by a key and a script DRep, legacy CIP-105 bech32 IDs and malformed values return HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/dreps/{drep_id}/updates": {
+      "description": "DRep registration, update and deregistration certificates. An unknown DRep returns an empty list.",
+      "parameters": {
+        "drep_id": "DRep identifier: a CIP-129 bech32 ID (`drep1...`), the 56-character hex credential hash, or `drep_always_abstain` / `drep_always_no_confidence`. A hex hash shared by a key and a script DRep, legacy CIP-105 bech32 IDs and malformed values return HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` fail validation (returned as HTTP 500 in this release).",
+        "count": "Number of results per page, `1`-`100` (default `100`). Out-of-range values fail validation; in this release the failure is returned as HTTP 500, not 400.",
+        "order": "`asc` (default) or `desc`, applied to certificate slot. Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/dreps/{drep_id}/votes": {
+      "description": "Votes cast by the DRep. An unknown DRep, or a protocol-defined DRep, returns an empty list.",
+      "parameters": {
+        "drep_id": "DRep identifier: a CIP-129 bech32 ID (`drep1...`), the 56-character hex credential hash, or `drep_always_abstain` / `drep_always_no_confidence`. A hex hash shared by a key and a script DRep, legacy CIP-105 bech32 IDs and malformed values return HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` fail validation (returned as HTTP 500 in this release).",
+        "count": "Number of results per page, `1`-`100` (default `100`). Out-of-range values fail validation; in this release the failure is returned as HTTP 500, not 400.",
+        "order": "`asc` (default) or `desc`, applied to vote slot. Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals": {
+      "description": "Governance action proposals with their CIP-129 ID and type.",
+      "parameters": {
+        "page": "1-based page number (default `1`). Values below `1` fail validation (returned as HTTP 500 in this release).",
+        "count": "Number of results per page, `1`-`100` (default `100`). Out-of-range values fail validation; in this release the failure is returned as HTTP 500, not 400.",
+        "order": "`asc` (default) or `desc`, applied to proposal submission position (slot, transaction index, proposal index). Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}": {
+      "description": "Proposal details including `governance_description` in the cardano-ledger JSON encoding. Ratified and expired epochs come from the governance-aggr proposal status table. Returns 404 if the proposal is not found.",
+      "parameters": {
+        "tx_hash": "Hash (64-character hex) of the transaction that submitted the proposal.",
+        "cert_index": "Index of the proposal within that transaction (0-based integer). A non-integer value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals/{gov_action_id}": {
+      "description": "Proposal details including `governance_description` in the cardano-ledger JSON encoding. Ratified and expired epochs come from the governance-aggr proposal status table. Returns 404 if the proposal is not found.",
+      "parameters": {
+        "gov_action_id": "CIP-129 bech32 governance action ID (`gov_action1...`), which encodes the proposal transaction hash and index. An undecodable value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}/withdrawals": {
+      "description": "Withdrawals requested by a treasury withdrawal proposal, read from the stored proposal details. Returns 404 if the proposal does not exist or is not a treasury withdrawal.",
+      "parameters": {
+        "tx_hash": "Hash (64-character hex) of the transaction that submitted the proposal.",
+        "cert_index": "Index of the proposal within that transaction (0-based integer). A non-integer value returns HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` fail validation (returned as HTTP 500 in this release).",
+        "count": "Number of results per page, `1`-`100` (default `100`). Out-of-range values fail validation; in this release the failure is returned as HTTP 500, not 400.",
+        "order": "`asc` (default) or `desc`, applied to the order of withdrawals as stored in the proposal; `desc` reverses it. Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals/{gov_action_id}/withdrawals": {
+      "description": "Withdrawals requested by a treasury withdrawal proposal, read from the stored proposal details. Returns 404 if the proposal does not exist or is not a treasury withdrawal.",
+      "parameters": {
+        "gov_action_id": "CIP-129 bech32 governance action ID (`gov_action1...`), which encodes the proposal transaction hash and index. An undecodable value returns HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` fail validation (returned as HTTP 500 in this release).",
+        "count": "Number of results per page, `1`-`100` (default `100`). Out-of-range values fail validation; in this release the failure is returned as HTTP 500, not 400.",
+        "order": "`asc` (default) or `desc`, applied to the order of withdrawals as stored in the proposal; `desc` reverses it. Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}/votes": {
+      "description": "Votes cast on the proposal by DReps, SPOs and constitutional committee members. A proposal with no votes, or an unknown one, returns an empty list.",
+      "parameters": {
+        "tx_hash": "Hash (64-character hex) of the transaction that submitted the proposal.",
+        "cert_index": "Index of the proposal within that transaction (0-based integer). A non-integer value returns HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` fail validation (returned as HTTP 500 in this release).",
+        "count": "Number of results per page, `1`-`100` (default `100`). Out-of-range values fail validation; in this release the failure is returned as HTTP 500, not 400.",
+        "order": "`asc` (default) or `desc`, applied to vote slot (ties broken by voting procedure index, ascending). Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals/{gov_action_id}/votes": {
+      "description": "Votes cast on the proposal by DReps, SPOs and constitutional committee members. A proposal with no votes, or an unknown one, returns an empty list.",
+      "parameters": {
+        "gov_action_id": "CIP-129 bech32 governance action ID (`gov_action1...`), which encodes the proposal transaction hash and index. An undecodable value returns HTTP 400.",
+        "page": "1-based page number (default `1`). Values below `1` fail validation (returned as HTTP 500 in this release).",
+        "count": "Number of results per page, `1`-`100` (default `100`). Out-of-range values fail validation; in this release the failure is returned as HTTP 500, not 400.",
+        "order": "`asc` (default) or `desc`, applied to vote slot (ties broken by voting procedure index, ascending). Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}/parameters": {
+      "description": "Protocol parameter changes proposed by a parameter change proposal, using Blockfrost parameter names; parameters not changed are null. Returns 404 if the proposal does not exist or is not a parameter change.",
+      "parameters": {
+        "tx_hash": "Hash (64-character hex) of the transaction that submitted the proposal.",
+        "cert_index": "Index of the proposal within that transaction (0-based integer). A non-integer value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals/{gov_action_id}/parameters": {
+      "description": "Protocol parameter changes proposed by a parameter change proposal, using Blockfrost parameter names; parameters not changed are null. Returns 404 if the proposal does not exist or is not a parameter change.",
+      "parameters": {
+        "gov_action_id": "CIP-129 bech32 governance action ID (`gov_action1...`), which encodes the proposal transaction hash and index. An undecodable value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}/metadata": {
+      "description": "Anchor URL and hash of the proposal. `json_metadata` and `bytes` are always null because off-chain metadata is not fetched. Returns 404 if the proposal is not found or has no anchor.",
+      "parameters": {
+        "tx_hash": "Hash (64-character hex) of the transaction that submitted the proposal.",
+        "cert_index": "Index of the proposal within that transaction (0-based integer). A non-integer value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/governance/proposals/{gov_action_id}/metadata": {
+      "description": "Anchor URL and hash of the proposal. `json_metadata` and `bytes` are always null because off-chain metadata is not fetched. Returns 404 if the proposal is not found or has no anchor.",
+      "parameters": {
+        "gov_action_id": "CIP-129 bech32 governance action ID (`gov_action1...`), which encodes the proposal transaction hash and index. An undecodable value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/txs/{hash}": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "Return content of a specific transaction. `size` is only filled when transaction CBOR is stored (`store.transaction.save-cbor` or `save-full-tx-cbor`), `treasury_donation` is always `\"0\"`, and `deposit` is computed from stake, pool and DRep certificates (proposal deposits are not included). Returns 404 if the transaction is not indexed."
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/utxos": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "Return inputs and outputs of a specific transaction, including collateral and reference inputs. Inputs are resolved from `address_utxo`, so they may be missing when UTXO pruning is enabled. For a failed (script-invalid) transaction only the consumed collateral inputs and the collateral return output are listed, and they are not flagged with `collateral: true`."
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/cbor": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "Return the CBOR of a specific transaction as hex. Needs `store.transaction.save-cbor=true` (body-only CBOR) or `store.transaction.save-full-tx-cbor=true` (full signed transaction); otherwise, or if the CBOR was pruned, returns 404."
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/metadata": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "Obtain the transaction metadata, one entry per label. Returns an empty list when the metadata store is not enabled; 404 if the transaction is not indexed."
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/metadata/cbor": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "Obtain the transaction metadata in CBOR, one hex-encoded entry per label. Returns an empty list when the metadata store is not enabled; 404 if the transaction is not indexed."
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/redeemers": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "Obtain the transaction redeemers from the script store, ordered by redeemer index and purpose. `fee` is computed from the execution units and the `price_mem`/`price_step` of the transaction's epoch."
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/stakes": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "Obtain stake address registration and deregistration certificates of a transaction, ordered by certificate index. Conway `reg`/`unreg` and combined registration-delegation certificates are reported as registrations or deregistrations."
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/delegations": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "Obtain stake pool delegation certificates of a transaction, ordered by certificate index. `active_epoch` is the transaction's epoch + 2."
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/withdrawals": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      }
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/mirs": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "Obtain Move Instantaneous Rewards (MIR) of a specific transaction. Returns an empty list when the MIR store is not enabled."
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/pool_updates": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "Obtain stake pool registration and update certificates of a transaction, ordered by certificate index. Off-chain metadata is not fetched, so `metadata` only carries `url` and `hash`."
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/pool_retires": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      }
+    },
+    "GET /api/v1/blockfrost/txs/{hash}/required_signers": {
+      "parameters": {
+        "hash": "Transaction hash (64-character hex). Returns 404 if the transaction is not indexed."
+      },
+      "description": "List the required signers (`required_signers` field of the transaction body) as objects with a `witness_hash` key holding the hex key hash. Returns an empty list when the transaction has none."
+    },
+    "POST /api/v1/blockfrost/tx/submit": {
+      "description": "Submit a signed transaction as raw CBOR bytes (`Content-Type: application/cbor`) and return its hash. The first configured backend is used: `store.cardano.submit-api-url`, then Ogmios (`store.cardano.ogmios-url`), then a local node over N2C (`store.cardano.n2c-node-socket-path` or `n2c-host`); with none configured it returns HTTP 500. A rejected transaction returns HTTP 400 with the node or Ogmios error."
+    },
+    "POST /api/v1/blockfrost/utils/txs/evaluate": {
+      "description": "Evaluate the execution units of a transaction sent as raw CBOR bytes (`Content-Type: application/cbor`). Evaluation uses the built-in Scalus evaluator by default, or Ogmios when `store.submit.tx-evaluator-mode=OGMIOS`. Any evaluator failure returns HTTP 400 \"Transaction evaluation failed.\".",
+      "parameters": {
+        "version": "Response format. `6` returns the evaluator's native JSON result unchanged; any other value (default `5`) converts it to the Blockfrost v5 Ogmios-style envelope (`servicename: \"ogmios\"`)."
+      }
+    },
+    "POST /api/v1/blockfrost/utils/txs/evaluate/utxos": {
+      "description": "Evaluate execution units for a JSON body with `cbor` (hex or base64 transaction) and an optional `additionalUtxoSet` of `[TxIn, TxOut]` pairs for inputs not yet on chain. The additional UTXOs are only used by the default Scalus evaluator; in Ogmios mode they are ignored. Evaluation errors return HTTP 400.",
+      "parameters": {
+        "version": "Response format. `6` returns the evaluator's native JSON result unchanged; any other value (default `5`) converts it to the Blockfrost v5 Ogmios-style envelope (`servicename: \"ogmios\"`)."
+      }
+    },
+    "GET /api/v1/blockfrost/utils/addresses/xpub/{xpub}/{role}/{index}": {
+      "description": "Derive a CIP-1852 base address from an account-level extended public key: the payment key at `role`/`index` combined with the stake key at role `2`, index `0`. Uses the mainnet network id when the configured protocol magic is mainnet, otherwise testnet.",
+      "parameters": {
+        "xpub": "Account extended public key as hex: 64 bytes (32-byte public key followed by 32-byte chain code). Any other length returns HTTP 400.",
+        "role": "CIP-1852 derivation role of the payment key: `0` external (receive) or `1` internal (change).",
+        "index": "Address index within the role (non-hardened)."
+      }
+    },
+    "GET /api/v1/blockfrost/scripts": {
+      "description": "List the hashes of all scripts (native and Plutus) indexed by the script store.",
+      "parameters": {
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`. Scripts are sorted by the slot at which they were stored, then by `script_hash`. Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/scripts/{script_hash}": {
+      "description": "Information about a specific script: its type and, for Plutus scripts, the serialised size. Returns 400 for a malformed hash and 404 if the script is not indexed.",
+      "parameters": {
+        "script_hash": "Script hash, exactly 56 hex characters; any other format returns HTTP 400. Returns 404 if the script is not indexed."
+      }
+    },
+    "GET /api/v1/blockfrost/scripts/{script_hash}/redeemers": {
+      "description": "List of redeemers that executed a specific script. `fee` is computed from the execution units using the `price_mem`/`price_step` of the latest epoch, not of the transaction's epoch.",
+      "parameters": {
+        "script_hash": "Script hash, exactly 56 hex characters; any other format returns HTTP 400. An unknown script returns an empty list.",
+        "count": "Number of results per page, `1`-`100` (default `100`). Values outside this range are rejected with HTTP 400; they are not clamped.",
+        "page": "1-based page number (default `1`). Values below `1` are rejected with HTTP 400.",
+        "order": "Sort direction, `asc` (default) or `desc`. Redeemers are sorted by slot, then transaction hash, redeemer index and purpose. Any other value returns HTTP 400."
+      }
+    },
+    "GET /api/v1/blockfrost/scripts/{script_hash}/json": {
+      "description": "JSON representation of a native (timelock) script. For a Plutus script `json` is `null`. Returns 404 if the script is not indexed.",
+      "parameters": {
+        "script_hash": "Script hash, exactly 56 hex characters; any other format returns HTTP 400. Returns 404 if the script is not indexed."
+      }
+    },
+    "GET /api/v1/blockfrost/scripts/{script_hash}/cbor": {
+      "description": "CBOR of a Plutus script as hex (the serialised script, with the outer CBOR byte-string wrapper removed). For a native script `cbor` is `null`. Returns 404 if the script is not indexed.",
+      "parameters": {
+        "script_hash": "Script hash, exactly 56 hex characters; any other format returns HTTP 400. Returns 404 if the script is not indexed."
+      }
+    },
+    "GET /api/v1/blockfrost/scripts/datum/{datum_hash}": {
+      "description": "Return a datum, decoded from its stored CBOR into Plutus data JSON. Datums come from the script store (witness-set, redeemer and output datums). Returns 404 if the hash is not indexed.",
+      "parameters": {
+        "datum_hash": "Datum hash, exactly 64 hex characters; any other format returns HTTP 400. Returns 404 if the datum is not indexed."
+      }
+    },
+    "GET /api/v1/blockfrost/scripts/datum/{datum_hash}/cbor": {
+      "description": "Return the CBOR of a datum as hex, as indexed by the script store. Returns 404 if the hash is not indexed.",
+      "parameters": {
+        "datum_hash": "Datum hash, exactly 64 hex characters; any other format returns HTTP 400. Returns 404 if the datum is not indexed."
+      }
+    }
+  },
+  "schemas": {
+    "Amount": {
+      "description": "A quantity of one unit (lovelace or a native asset). Shared by several Blockfrost endpoints; `quantity` is serialized as a string even though the schema says integer.",
+      "properties": {
+        "unit": "`lovelace` or the asset unit: policy ID concatenated with the hex-encoded asset name.",
+        "quantity": "Amount of the unit, serialized as a decimal string."
+      }
+    },
+    "BFAccountAddressAssetDto": {
+      "properties": {
+        "unit": "Asset unit: policy ID concatenated with the hex-encoded asset name. Lovelace is never included.",
+        "quantity": "Total quantity of the asset across unspent outputs of the account's addresses, as a string."
+      }
+    },
+    "BFAccountAddressDto": {
+      "properties": {
+        "address": "Payment address associated with the stake address (bech32)."
+      }
+    },
+    "BFAccountAddressesTotalDto": {
+      "properties": {
+        "stake_address": "Bech32 stake address, as given in the request.",
+        "received_sum": "Sum of all outputs ever received by the account's addresses, per unit.",
+        "sent_sum": "Sum of the account's outputs that have been spent, per unit.",
+        "tx_count": "Number of distinct transactions that created or spent outputs of the account's addresses."
+      }
+    },
+    "BFAccountContentDto": {
+      "properties": {
+        "stake_address": "Bech32 stake address.",
+        "active": "`true` when the account is registered and appears in an adapot `epoch_stake` snapshot at or after `active_epoch`. Without the `epoch_stake` table it falls back to registered and delegated to a pool.",
+        "registered": "`true` when the latest stake certificate of the account is a registration.",
+        "active_epoch": "Epoch of the most recent stake registration certificate (epoch of the first certificate if the account was never registered).",
+        "controlled_amount": "Lovelace in unspent outputs of the account's addresses plus `withdrawable_amount`, as a string.",
+        "rewards_sum": "Sum of all rewards (adapot `reward`, `reward_rest` and `instant_reward` tables) in lovelace, as a string. `0` without the adapot aggregate.",
+        "withdrawals_sum": "Sum of all reward withdrawals in lovelace, as a string.",
+        "reserves_sum": "Sum of MIR payments from the reserves in lovelace, as a string.",
+        "treasury_sum": "Sum of MIR payments from the treasury in lovelace, as a string.",
+        "withdrawable_amount": "`rewards_sum` minus `withdrawals_sum`, floored at `0`, in lovelace as a string. An approximation of the reward account balance.",
+        "pool_id": "Bech32 ID of the pool the account delegates to within its current registration; `null` when deregistered or not delegated.",
+        "drep_id": "CIP-129 bech32 ID of the DRep the account delegates its vote to within its current registration, or `drep_always_abstain` / `drep_always_no_confidence`; `null` when none."
+      }
+    },
+    "BFAccountDelegationDto": {
+      "properties": {
+        "active_epoch": "Epoch in which the delegation becomes active (certificate epoch plus 2).",
+        "tx_hash": "Hash of the transaction containing the delegation certificate.",
+        "amount": "Lovelace in the delegation transaction's outputs belonging to this stake address (all outputs of the transaction when none can be attributed), as a string.",
+        "pool_id": "Bech32 ID of the pool delegated to.",
+        "tx_slot": "Absolute slot of the delegation transaction.",
+        "block_time": "Block time of the delegation transaction, Unix time in seconds.",
+        "block_height": "Height of the block containing the delegation transaction."
+      }
+    },
+    "BFAccountHistoryDto": {
+      "properties": {
+        "active_epoch": "Epoch for which the stake snapshot is active.",
+        "amount": "Active stake of the account in that epoch, in lovelace as a string.",
+        "pool_id": "Bech32 ID of the pool the stake was delegated to in that epoch."
+      }
+    },
+    "BFAccountMirDto": {
+      "properties": {
+        "tx_hash": "Hash of the transaction containing the MIR certificate.",
+        "amount": "Total MIR amount paid to the account in that transaction, in lovelace as a string."
+      }
+    },
+    "BFAccountRegistrationDto": {
+      "properties": {
+        "tx_hash": "Hash of the transaction containing the certificate.",
+        "action": "`registered` or `deregistered`.",
+        "deposit": "Deposit paid in lovelace, as a string. `null` for deregistrations; when the certificate carries no deposit, the current `key_deposit` protocol parameter is used.",
+        "tx_slot": "Absolute slot of the transaction.",
+        "block_time": "Block time of the transaction, Unix time in seconds.",
+        "block_height": "Height of the block containing the transaction."
+      }
+    },
+    "BFAccountRewardDto": {
+      "properties": {
+        "epoch": "Epoch in which the reward was earned.",
+        "amount": "Reward amount in lovelace, as a string.",
+        "pool_id": "Bech32 ID of the pool that produced the reward.",
+        "type": "Reward type: `member`, `leader` or `pool_deposit_refund`."
+      }
+    },
+    "BFAccountTransactionDto": {
+      "properties": {
+        "address": "Address of the account involved in the transaction (as an output owner or as the owner of a spent input).",
+        "tx_hash": "Transaction hash.",
+        "tx_index": "Index of the transaction within its block.",
+        "block_height": "Height of the block containing the transaction.",
+        "block_time": "Block time, Unix time in seconds."
+      }
+    },
+    "BFAccountUtxoDto": {
+      "properties": {
+        "address": "Address holding the output.",
+        "tx_hash": "Hash of the transaction that created the output.",
+        "tx_index": "Same value as `output_index` (deprecated Blockfrost alias).",
+        "output_index": "Index of the output within the transaction.",
+        "amount": "Assets in the output: lovelace first, then other units sorted alphabetically.",
+        "block": "Hash of the block containing the transaction.",
+        "data_hash": "Datum hash of the output as stored; not derived for inline datums.",
+        "inline_datum": "Inline datum as CBOR hex, or `null`.",
+        "reference_script_hash": "Hash of the reference script attached to the output, or `null`."
+      }
+    },
+    "BFAccountWithdrawalDto": {
+      "properties": {
+        "tx_hash": "Hash of the withdrawal transaction.",
+        "amount": "Withdrawn amount in lovelace, as a string.",
+        "tx_slot": "Absolute slot of the transaction.",
+        "block_time": "Block time, Unix time in seconds.",
+        "block_height": "Height of the block containing the transaction."
+      }
+    },
+    "BFAddressDTO": {
+      "properties": {
+        "address": "The requested address.",
+        "amount": "Current balance per unit: lovelace first, then other units sorted alphabetically. Empty for unknown addresses.",
+        "stake_address": "Bech32 stake address for base addresses; `null` for enterprise, pointer, reward and Byron addresses.",
+        "type": "`byron` for Byron addresses, otherwise `shelley`; `null` if the address cannot be parsed.",
+        "script": "`true` when the payment credential is a script hash."
+      }
+    },
+    "BFAddressTotalDTO": {
+      "properties": {
+        "address": "The requested address.",
+        "received_sum": "Sum of all outputs ever received by the address, per unit.",
+        "sent_sum": "Sum of the address's outputs that have been spent, per unit.",
+        "tx_count": "Number of distinct transactions that created or spent outputs of the address."
+      }
+    },
+    "BFAddressTransactionDTO": {
+      "properties": {
+        "tx_hash": "Transaction hash.",
+        "tx_index": "Index of the transaction within its block.",
+        "block_height": "Height of the block containing the transaction.",
+        "block_time": "Block time, Unix time in seconds."
+      }
+    },
+    "BFAddressUtxoDTO": {
+      "properties": {
+        "address": "Address holding the output.",
+        "tx_hash": "Hash of the transaction that created the output.",
+        "tx_index": "Same value as `output_index` (deprecated Blockfrost alias).",
+        "output_index": "Index of the output within the transaction.",
+        "amount": "Assets in the output (`unit` and string `quantity`).",
+        "block": "Hash of the block containing the transaction.",
+        "data_hash": "Datum hash of the output; for inline datums it is computed as the Blake2b-256 hash of the datum bytes.",
+        "inline_datum": "Inline datum as CBOR hex, or `null`.",
+        "reference_script_hash": "Hash of the reference script attached to the output, or `null`."
+      }
+    },
+    "BFAssetDTO": {
+      "description": "Asset unit with its net quantity.",
+      "properties": {
+        "asset": "Asset unit: policy id concatenated with hex-encoded asset name.",
+        "quantity": "Net quantity (sum of all mints and burns), as a string."
+      }
+    },
+    "BFAssetAddressDTO": {
+      "properties": {
+        "address": "Holder address (full address when stored, otherwise the stored owner address).",
+        "quantity": "Sum of the asset quantity over the address's unspent outputs, as a string."
+      }
+    },
+    "BFAssetDetailDTO": {
+      "properties": {
+        "asset": "Asset unit: policy id concatenated with hex-encoded asset name.",
+        "policy_id": "Minting policy id (hex).",
+        "asset_name": "Hex-encoded asset name, taken from the unit after the 56-character policy id; empty string for an empty name.",
+        "fingerprint": "CIP-14 asset fingerprint (`asset1...`).",
+        "quantity": "Current net supply: sum of all mints minus burns, as a string.",
+        "initial_mint_tx_hash": "Hash of the earliest transaction (by slot) that minted or burned the asset.",
+        "mint_or_burn_count": "Number of mint and burn records for the asset.",
+        "onchain_metadata": "Always null in this implementation (CIP-25/CIP-68 metadata is not resolved).",
+        "onchain_metadata_standard": "Always null in this implementation.",
+        "onchain_metadata_extra": "Always null in this implementation.",
+        "metadata": "Off-chain registry metadata. Always null in this implementation."
+      }
+    },
+    "Metadata": {
+      "description": "Off-chain token registry metadata. Never populated by this implementation (the parent `metadata` field is always null).",
+      "properties": {
+        "name": "Asset name from the token registry.",
+        "description": "Asset description from the token registry.",
+        "ticker": "Ticker from the token registry.",
+        "url": "Project URL from the token registry.",
+        "logo": "Base64-encoded logo from the token registry.",
+        "decimals": "Number of decimal places from the token registry."
+      }
+    },
+    "BFAssetHistoryDTO": {
+      "properties": {
+        "tx_hash": "Hash of the minting or burning transaction.",
+        "action": "`minted` or `burned`.",
+        "amount": "Quantity minted or burned, as a string. Burn amounts are negative."
+      }
+    },
+    "BFAssetTransactionDTO": {
+      "properties": {
+        "tx_hash": "Transaction hash.",
+        "tx_index": "Index of the transaction within its block.",
+        "block_height": "Block number containing the transaction.",
+        "block_time": "Block time, Unix time in seconds."
+      }
+    },
+    "BFBlockDTO": {
+      "properties": {
+        "time": "Block time, Unix time in seconds.",
+        "height": "Block number.",
+        "hash": "Block hash (hex).",
+        "slot": "Absolute slot number.",
+        "epoch": "Epoch number.",
+        "epoch_slot": "Slot number within the epoch.",
+        "slot_leader": "Block producer: bech32 pool id (`pool1...`) when the stored slot leader is a 28-byte hash, otherwise the stored value unchanged (e.g. Byron-era descriptions).",
+        "size": "Block body size in bytes.",
+        "tx_count": "Number of transactions in the block.",
+        "output": "Sum of all transaction outputs in lovelace, as a string; null when the block has no transactions.",
+        "fees": "Sum of transaction fees in lovelace, as a string; null when the block has no transactions.",
+        "block_vrf": "VRF verification key, bech32 (`vrf_vk...`); null for blocks without one.",
+        "op_cert": "Operational certificate hot verification key (hex).",
+        "op_cert_counter": "Operational certificate sequence number, as a string.",
+        "previous_block": "Hash of the previous block.",
+        "next_block": "Hash of the next block in the store, or null for the latest block.",
+        "confirmations": "Number of blocks stored after this one (latest block number minus this block's number)."
+      }
+    },
+    "BFBlockTxCborDTO": {
+      "properties": {
+        "tx_hash": "Transaction hash.",
+        "cbor": "Hex-encoded CBOR of the transaction as stored in `transaction_cbor`."
+      }
+    },
+    "BFBlockAddressDTO": {
+      "properties": {
+        "address": "Address that received an output or had an output spent in the block (full address when stored).",
+        "transactions": "Transactions in the block that affect the address, ordered by `tx_index`."
+      }
+    },
+    "BFBlockAddressTxDTO": {
+      "properties": {
+        "tx_hash": "Transaction hash."
+      }
+    },
+    "BFEpochDto": {
+      "properties": {
+        "epoch": "Epoch number.",
+        "start_time": "Theoretical epoch start, Unix time in seconds, computed as genesis start time + `epoch` × epoch length.",
+        "end_time": "Theoretical epoch end, Unix time in seconds, computed as genesis start time + (`epoch` + 1) × epoch length.",
+        "first_block_time": "Time of the first block of the epoch, Unix time in seconds.",
+        "last_block_time": "Time of the last aggregated block of the epoch, Unix time in seconds.",
+        "block_count": "Number of blocks in the epoch at the last aggregation.",
+        "tx_count": "Number of transactions in the epoch at the last aggregation.",
+        "output": "Sum of all transaction outputs in the epoch, in lovelace, as a string.",
+        "fees": "Sum of transaction fees in the epoch, in lovelace, as a string.",
+        "active_stake": "Total stake active in this epoch (snapshot from epoch `epoch - 2`), in lovelace, as a string. Null when the adapot aggregate is not enabled or no snapshot exists."
+      }
+    },
+    "BFEpochStakeDto": {
+      "properties": {
+        "stake_address": "Stake address (bech32).",
+        "pool_id": "Pool the stake was delegated to at snapshot time, bech32 (`pool1...`).",
+        "amount": "Active stake of the address, in lovelace, as a string."
+      }
+    },
+    "BFEpochStakePoolDto": {
+      "properties": {
+        "stake_address": "Stake address (bech32).",
+        "amount": "Active stake of the address, in lovelace, as a string."
+      }
+    },
+    "BFProtocolParamsDto": {
+      "description": "Protocol parameters for one epoch, read from the epoch parameter store. Fields not defined in the epoch's era are null.",
+      "properties": {
+        "epoch": "Epoch number these parameters apply to.",
+        "min_fee_a": "Linear fee coefficient (lovelace per transaction byte).",
+        "min_fee_b": "Constant fee component, in lovelace.",
+        "max_block_size": "Maximum block body size in bytes.",
+        "max_tx_size": "Maximum transaction size in bytes.",
+        "max_block_header_size": "Maximum block header size in bytes.",
+        "key_deposit": "Stake address registration deposit, in lovelace, as a string.",
+        "pool_deposit": "Pool registration deposit, in lovelace, as a string.",
+        "a0": "Pool pledge influence.",
+        "rho": "Monetary expansion rate.",
+        "tau": "Treasury growth rate.",
+        "decentralisation_param": "Decentralisation parameter `d`; `0` when not set.",
+        "extra_entropy": "Extra entropy from a protocol update, if any; normally null.",
+        "protocol_major_ver": "Protocol major version.",
+        "protocol_minor_ver": "Protocol minor version.",
+        "min_utxo": "Minimum UTxO value. From Babbage onwards this is set to `coins_per_utxo_size` (lovelace per byte).",
+        "min_pool_cost": "Minimum fixed pool cost, in lovelace, as a string.",
+        "nonce": "Epoch nonce. Always null in this implementation.",
+        "cost_models": "Plutus cost models keyed by language (`PlutusV1`, `PlutusV2`, `PlutusV3`), each a map of operation name to cost; when the parameter count does not match the known operation list, keys are zero-padded indexes.",
+        "cost_models_raw": "Plutus cost models keyed by language, each as the raw ordered list of cost values.",
+        "price_mem": "Price per unit of script memory, in lovelace.",
+        "price_step": "Price per script CPU step, in lovelace.",
+        "max_tx_ex_mem": "Maximum script memory units per transaction, as a string.",
+        "max_tx_ex_steps": "Maximum script CPU steps per transaction, as a string.",
+        "max_block_ex_mem": "Maximum script memory units per block, as a string.",
+        "max_block_ex_steps": "Maximum script CPU steps per block, as a string.",
+        "max_val_size": "Maximum size of a serialised value in a transaction output, in bytes, as a string.",
+        "collateral_percent": "Required collateral as a percentage of the script fee.",
+        "max_collateral_inputs": "Maximum number of collateral inputs.",
+        "coins_per_utxo_size": "Lovelace per UTxO byte (Babbage and later), as a string.",
+        "coins_per_utxo_word": "Lovelace per UTxO word (Alonzo). From Babbage onwards this repeats `coins_per_utxo_size`.",
+        "pvt_motion_no_confidence": "Pool voting threshold for motions of no confidence.",
+        "pvt_committee_normal": "Pool voting threshold for updating the committee in a normal state.",
+        "pvt_committee_no_confidence": "Pool voting threshold for updating the committee in a state of no confidence.",
+        "pvt_hard_fork_initiation": "Pool voting threshold for hard fork initiation.",
+        "dvt_motion_no_confidence": "DRep voting threshold for motions of no confidence.",
+        "dvt_committee_normal": "DRep voting threshold for updating the committee in a normal state.",
+        "dvt_committee_no_confidence": "DRep voting threshold for updating the committee in a state of no confidence.",
+        "dvt_update_to_constitution": "DRep voting threshold for constitution updates.",
+        "dvt_hard_fork_initiation": "DRep voting threshold for hard fork initiation.",
+        "dvt_treasury_withdrawal": "DRep voting threshold for treasury withdrawals.",
+        "committee_min_size": "Minimum constitutional committee size, as a string.",
+        "committee_max_term_length": "Maximum committee member term length in epochs, as a string.",
+        "gov_action_lifetime": "Governance action lifetime in epochs, as a string.",
+        "gov_action_deposit": "Governance action deposit, in lovelace, as a string.",
+        "drep_deposit": "DRep registration deposit, in lovelace, as a string.",
+        "drep_activity": "DRep activity period in epochs, as a string.",
+        "min_fee_ref_script_cost_per_byte": "Fee per byte of reference scripts, in lovelace.",
+        "e_max": "Maximum epochs ahead a pool retirement can be scheduled.",
+        "n_opt": "Desired number of stake pools (`k`).",
+        "pvt_p_p_security_group": "Pool voting threshold for security-relevant parameter updates. Same value as `pvtpp_security_group`.",
+        "dvt_p_p_network_group": "DRep voting threshold for network group parameter updates.",
+        "dvt_p_p_economic_group": "DRep voting threshold for economic group parameter updates.",
+        "dvt_p_p_technical_group": "DRep voting threshold for technical group parameter updates.",
+        "dvt_p_p_gov_group": "DRep voting threshold for governance group parameter updates.",
+        "pvtpp_security_group": "Pool voting threshold for security-relevant parameter updates (Blockfrost field name). Same value as `pvt_p_p_security_group`."
+      }
+    },
+    "BFEraDto": {
+      "properties": {
+        "start": "Era start boundary.",
+        "end": "Era end boundary; for the current era a projected boundary one or two epochs after the latest block.",
+        "parameters": "Era parameters (epoch length, slot length, safe zone)."
+      }
+    },
+    "EraBoundary": {
+      "properties": {
+        "time": "Seconds since the system start (relative, not Unix time).",
+        "slot": "Absolute slot number of the boundary.",
+        "epoch": "Epoch number of the boundary."
+      }
+    },
+    "EraParameters": {
+      "properties": {
+        "epoch_length": "Epoch length in slots (Byron genesis value for Byron, Shelley genesis value for later eras).",
+        "slot_length": "Slot length in seconds.",
+        "safe_zone": "Safe zone in slots: `2k` for Byron, `3k/f` for later eras."
+      }
+    },
+    "BFGenesisDto": {
+      "properties": {
+        "active_slots_coefficient": "Active slot coefficient `f` from the Shelley genesis.",
+        "update_quorum": "Number of genesis delegate votes needed for a protocol update.",
+        "max_lovelace_supply": "Maximum lovelace supply, as a string.",
+        "network_magic": "Network magic (the configured protocol magic).",
+        "epoch_length": "Epoch length in slots (Shelley genesis).",
+        "system_start": "Network start time, Unix time in seconds.",
+        "slots_per_kes_period": "Number of slots in one KES period.",
+        "slot_length": "Shelley slot length in seconds.",
+        "max_kes_evolutions": "Maximum number of KES key evolutions.",
+        "security_param": "Security parameter `k`."
+      }
+    },
+    "BFNetworkDto": {
+      "properties": {
+        "supply": "Lovelace supply figures.",
+        "stake": "Stake figures."
+      }
+    },
+    "Supply": {
+      "properties": {
+        "max": "Maximum lovelace supply from genesis, as a string.",
+        "total": "Total supply, computed as `max` minus `reserves` from the latest ada pot, as a string.",
+        "circulating": "Circulating supply in lovelace: sum of unspent UTxO lovelace plus spendable rewards and reward_rest, minus all withdrawals.",
+        "locked": "Lovelace locked at script addresses. Always `\"0\"` in this implementation.",
+        "treasury": "Treasury balance from the ada pot of the latest epoch, in lovelace, as a string; null if not yet computed.",
+        "reserves": "Reserves balance from the ada pot of the latest epoch, in lovelace, as a string; null if not yet computed."
+      }
+    },
+    "Stake": {
+      "properties": {
+        "live": "Live stake. Always `\"0\"` in this implementation (not derivable from the database).",
+        "active": "Total active stake for the latest epoch (snapshot from two epochs earlier), in lovelace, as a string; null if no snapshot exists."
+      }
+    },
+    "BFRootDto": {
+      "properties": {
+        "url": "`blockfrost.hostname` concatenated with `blockfrost.apiPrefix`.",
+        "version": "Fixed Blockfrost API version string (`0.1.30`)."
+      }
+    },
+    "BFMetadataLabelDto": {
+      "properties": {
+        "label": "Metadata label.",
+        "cip10": "CIP-10 label description. Always null in this implementation.",
+        "count": "Number of transaction metadata entries using this label, as a string."
+      }
+    },
+    "BFMetadataJsonDto": {
+      "properties": {
+        "tx_hash": "Transaction hash.",
+        "json_metadata": "Metadata value under the label, emitted as raw JSON (an object, array, string or number) rather than a quoted string."
+      }
+    },
+    "BFMetadataCborDto": {
+      "properties": {
+        "tx_hash": "Transaction hash.",
+        "cbor_metadata": "CBOR of the metadata value under the label, as hex prefixed with `\\x`.",
+        "metadata": "CBOR of the metadata value under the label, as plain hex."
+      }
+    },
+    "BFPoolDto": {
+      "description": "Stake pool details built from the latest registration certificate, block counts and, when adapot is enabled, epoch stake data.",
+      "properties": {
+        "pool_id": "Bech32 pool ID (`pool1...`).",
+        "hex": "Pool key hash, 56-character hex.",
+        "vrf_key": "VRF key hash from the latest registration certificate, hex.",
+        "blocks_minted": "Total number of blocks produced by the pool.",
+        "blocks_epoch": "Number of blocks produced by the pool in the latest epoch present in the block table.",
+        "live_stake": "Current stake delegated to the pool in lovelace, as a string, estimated from current stake balances and the latest epoch stake snapshot. `0` without adapot.",
+        "live_size": "Pool live stake divided by the total stake of the latest epoch stake snapshot. The denominator excludes unclaimed rewards, so values run roughly twice Blockfrost's. `0` without adapot.",
+        "live_saturation": "`live_stake` divided by (circulating supply / `n_opt`), using adapot circulation and the protocol `n_opt`. `0` without adapot.",
+        "live_delegators": "Number of stake addresses currently delegated to the pool. `0` without adapot.",
+        "active_stake": "Stake in lovelace, as a string from the epoch stake snapshot active in the current epoch. `0` without adapot.",
+        "active_size": "`active_stake` divided by the total active stake of the same snapshot. `0` without adapot.",
+        "declared_pledge": "Pledge declared in the latest registration certificate, in lovelace, as a string.",
+        "live_pledge": "Sum of the live stake of pool owner accounts delegated to this pool, in lovelace, as a string. `0` without adapot.",
+        "margin_cost": "Pool margin as a decimal fraction between 0 and 1.",
+        "fixed_cost": "Fixed cost per epoch, in lovelace, as a string.",
+        "reward_account": "Bech32 reward (stake) address of the pool.",
+        "owners": "Bech32 stake addresses of the pool owners, derived from the owner key hashes of the latest registration.",
+        "registration": "Hashes of transactions with a registration or update certificate for the pool, oldest first.",
+        "retirement": "Hashes of transactions with a retirement certificate for the pool, oldest first.",
+        "calidus_key": "Always null; Calidus keys are not supported."
+      }
+    },
+    "BFPoolListItemDto": {
+      "description": "Pool entry of `/pools/extended`.",
+      "properties": {
+        "pool_id": "Bech32 pool ID (`pool1...`).",
+        "hex": "Pool key hash, 56-character hex.",
+        "active_stake": "Stake in lovelace, as a string from the epoch stake snapshot active in the current epoch. `0` without adapot.",
+        "live_stake": "Current stake delegated to the pool in lovelace, as a string. `0` without adapot.",
+        "live_saturation": "`live_stake` divided by (circulating supply / `n_opt`). `0` without adapot.",
+        "blocks_minted": "Total number of blocks produced by the pool.",
+        "declared_pledge": "Pledge from the latest registration certificate, in lovelace, as a string.",
+        "margin_cost": "Pool margin as a decimal fraction between 0 and 1.",
+        "fixed_cost": "Fixed cost per epoch, in lovelace, as a string.",
+        "metadata": "Metadata anchor from the latest registration certificate; only `url` and `hash` are filled."
+      }
+    },
+    "BFPoolMetadataEmbedDto": {
+      "description": "On-chain metadata anchor of a pool. Off-chain metadata is not fetched.",
+      "properties": {
+        "url": "Metadata URL from the registration certificate, or null.",
+        "hash": "Metadata hash from the registration certificate (hex), or null.",
+        "ticker": "Always null; off-chain metadata is not fetched.",
+        "name": "Always null; off-chain metadata is not fetched.",
+        "description": "Always null; off-chain metadata is not fetched.",
+        "homepage": "Always null; off-chain metadata is not fetched."
+      }
+    },
+    "BFPoolRelayDto": {
+      "description": "A relay from the pool's latest registration certificate.",
+      "properties": {
+        "ipv4": "IPv4 address of the relay, or null.",
+        "ipv6": "IPv6 address of the relay, or null.",
+        "dns": "DNS name of a relay that has a port, or null.",
+        "dns_srv": "DNS name of a relay without a port (reported as an SRV name), or null.",
+        "port": "Relay port, or null."
+      }
+    },
+    "BFPoolRetireItemDto": {
+      "properties": {
+        "pool_id": "Bech32 pool ID (`pool1...`).",
+        "epoch": "Epoch in which the retirement takes (or took) effect."
+      }
+    },
+    "BFPoolUpdateDto": {
+      "properties": {
+        "tx_hash": "Hash of the transaction containing the certificate.",
+        "cert_index": "Index of the certificate within the transaction.",
+        "action": "`registered` for a registration or update certificate, `deregistered` for a retirement certificate."
+      }
+    },
+    "BFPoolVoteDto": {
+      "properties": {
+        "tx_hash": "Hash of the transaction containing the vote.",
+        "cert_index": "Index of the voting procedure within the transaction.",
+        "vote": "`yes`, `no` or `abstain`."
+      }
+    },
+    "BFPoolDelegatorDto": {
+      "properties": {
+        "address": "Bech32 stake address of the delegator.",
+        "live_stake": "Current stake of the delegator in lovelace, as a string (stake address balance plus available rewards, falling back to the latest epoch stake amount). Null when adapot is not enabled."
+      }
+    },
+    "BFPoolHistoryDto": {
+      "description": "Per-epoch pool history. With adapot one row per epoch stake snapshot; without adapot one row per epoch in which the pool produced blocks.",
+      "properties": {
+        "epoch": "Epoch number. With adapot, the epoch in which the stake snapshot is active (snapshot epoch + 2), listing only completed epochs.",
+        "blocks": "Number of blocks produced by the pool in the epoch.",
+        "fees": "With adapot, the operator's share of the epoch's pool rewards (fixed cost plus margin), in lovelace, as a string. Without adapot, the sum of transaction fees in blocks the pool produced in the epoch.",
+        "active_stake": "Stake delegated to the pool in the snapshot, in lovelace, as a string. Null without adapot.",
+        "active_size": "`active_stake` divided by the total stake of the snapshot. Null without adapot.",
+        "delegators_count": "Number of delegators in the snapshot. Null without adapot.",
+        "rewards": "Total member and leader rewards earned through the pool for the epoch (refunds excluded), in lovelace, as a string. Null without adapot."
+      }
+    },
+    "BFDRepDto": {
+      "properties": {
+        "drep_id": "CIP-129 bech32 DRep ID (`drep1...`), or `drep_always_abstain` / `drep_always_no_confidence`.",
+        "hex": "CIP-129 hex: header byte (`22` key hash, `23` script hash) followed by the 28-byte credential hash. Empty string for protocol-defined DReps.",
+        "amount": "Voting power in lovelace (string) from the latest `drep_dist` epoch (governance-aggr), falling back to the latest local DRep distribution; `0` when neither has a value.",
+        "active": "`false` only when the DRep's latest certificate is a deregistration.",
+        "active_epoch": "Epoch of the DRep's first registration certificate. Null when retired and for protocol-defined DReps.",
+        "has_script": "`true` when the DRep credential is a script hash.",
+        "retired": "`true` when the DRep's latest certificate is a deregistration.",
+        "expired": "`true` when not retired and the current epoch minus `last_active_epoch` exceeds the `drep_activity` protocol parameter.",
+        "last_active_epoch": "Later of the epoch of the DRep's latest certificate and the epoch of its latest vote. Null for protocol-defined DReps."
+      }
+    },
+    "BFDRepListItemDto": {
+      "properties": {
+        "drep_id": "CIP-129 bech32 DRep ID (`drep1...`), or `drep_always_abstain` / `drep_always_no_confidence`.",
+        "hex": "CIP-129 hex: header byte (`22` key hash, `23` script hash) followed by the 28-byte credential hash. Empty string for protocol-defined DReps.",
+        "amount": "Voting power in lovelace (string) from the latest `drep_dist` epoch (governance-aggr), falling back to the latest local DRep distribution; `0` when neither has a value.",
+        "has_script": "`true` when the DRep credential is a script hash.",
+        "retired": "`true` when the DRep's latest certificate is a deregistration.",
+        "expired": "`true` when not retired and the current epoch minus `last_active_epoch` exceeds the `drep_activity` protocol parameter.",
+        "last_active_epoch": "Later of the epoch of the DRep's latest certificate and the epoch of its latest vote. Null for protocol-defined DReps.",
+        "metadata": "Anchor of the DRep's latest certificate that has one, or null."
+      }
+    },
+    "BFDRepListMetadataDto": {
+      "properties": {
+        "url": "Anchor URL from the DRep certificate.",
+        "hash": "Anchor data hash (hex) from the DRep certificate.",
+        "json_metadata": "Always null; off-chain metadata is not fetched.",
+        "bytes": "Always null; off-chain metadata is not fetched."
+      }
+    },
+    "BFDRepMetadataDto": {
+      "properties": {
+        "drep_id": "CIP-129 bech32 DRep ID.",
+        "hex": "CIP-129 hex DRep ID (credential header byte followed by the hash).",
+        "url": "Anchor URL from the DRep's latest certificate with an anchor.",
+        "hash": "Anchor data hash (hex).",
+        "json_metadata": "Always null; off-chain metadata is not fetched.",
+        "bytes": "Always null; off-chain metadata is not fetched."
+      }
+    },
+    "BFDRepUpdateDto": {
+      "properties": {
+        "tx_hash": "Hash of the transaction containing the certificate.",
+        "cert_index": "Index of the certificate within the transaction.",
+        "action": "`registered`, `deregistered` or `updated`.",
+        "deposit": "Deposit in lovelace (string) for `registered` certificates; null for `deregistered` and `updated`."
+      }
+    },
+    "BFDRepVoteDto": {
+      "properties": {
+        "tx_hash": "Hash of the transaction containing the vote.",
+        "cert_index": "Index of the voting procedure within the transaction.",
+        "proposal_id": "CIP-129 bech32 ID (`gov_action1...`) of the voted proposal.",
+        "proposal_tx_hash": "Hash of the transaction that submitted the voted proposal.",
+        "proposal_cert_index": "Index of the voted proposal within its transaction.",
+        "vote": "`yes`, `no` or `abstain`."
+      }
+    },
+    "BFDRepDelegatorDto": {
+      "properties": {
+        "address": "Bech32 stake address delegating its vote to the DRep.",
+        "amount": "Lovelace (string): current stake address balance plus estimated withdrawable rewards, computed from the account aggregate's balances and the latest adapot stake snapshot."
+      }
+    },
+    "BFProposalListItemDto": {
+      "properties": {
+        "id": "CIP-129 bech32 governance action ID (`gov_action1...`).",
+        "tx_hash": "Hash of the transaction that submitted the proposal.",
+        "cert_index": "Index of the proposal within its transaction.",
+        "governance_type": "Action type: `parameter_change`, `hard_fork_initiation`, `treasury_withdrawals`, `no_confidence`, `new_committee`, `new_constitution` or `info_action`."
+      }
+    },
+    "BFProposalDto": {
+      "properties": {
+        "id": "CIP-129 bech32 governance action ID (`gov_action1...`).",
+        "tx_hash": "Hash of the transaction that submitted the proposal.",
+        "cert_index": "Index of the proposal within its transaction.",
+        "governance_type": "Action type: `parameter_change`, `hard_fork_initiation`, `treasury_withdrawals`, `no_confidence`, `new_committee`, `new_constitution` or `info_action`.",
+        "governance_description": "The governance action in the cardano-ledger JSON encoding (`tag` plus positional `contents`), converted from the stored action details.",
+        "deposit": "Proposal deposit in lovelace (string).",
+        "return_address": "Bech32 stake address that receives the deposit back.",
+        "ratified_epoch": "Earliest epoch with status `RATIFIED` in the governance-aggr proposal status table, or null.",
+        "enacted_epoch": "`ratified_epoch + 1` once the current epoch is past the ratification epoch; otherwise null.",
+        "dropped_epoch": "`expired_epoch + 1` when the proposal expired; otherwise null. Other ways of being dropped are not reflected.",
+        "expired_epoch": "Earliest epoch with status `EXPIRED` in the governance-aggr proposal status table, or null.",
+        "expiration": "Submission epoch + `gov_action_lifetime` (from the latest protocol parameters) + 1; null when the lifetime is unknown."
+      }
+    },
+    "BFProposalMetadataDto": {
+      "properties": {
+        "id": "CIP-129 bech32 governance action ID (`gov_action1...`).",
+        "tx_hash": "Hash of the transaction that submitted the proposal.",
+        "cert_index": "Index of the proposal within its transaction.",
+        "url": "Anchor URL of the proposal.",
+        "hash": "Anchor data hash (hex).",
+        "json_metadata": "Always null; off-chain metadata is not fetched.",
+        "bytes": "Always null; off-chain metadata is not fetched."
+      }
+    },
+    "BFProposalParametersDto": {
+      "properties": {
+        "id": "CIP-129 bech32 governance action ID (`gov_action1...`).",
+        "tx_hash": "Hash of the transaction that submitted the proposal.",
+        "cert_index": "Index of the proposal within its transaction.",
+        "parameters": "Proposed protocol parameter update keyed by Blockfrost parameter names. Parameters not changed by the proposal are null, numeric values are returned as strings and `epoch` is always null."
+      }
+    },
+    "BFProposalVoteDto": {
+      "properties": {
+        "tx_hash": "Hash of the transaction containing the vote.",
+        "cert_index": "Index of the voting procedure within the transaction.",
+        "voter_role": "`drep`, `spo` or `constitutional_committee`.",
+        "voter": "Voter ID: bech32 DRep ID for DReps, bech32 pool ID for SPOs, hex credential hash for committee members.",
+        "vote": "`yes`, `no` or `abstain`."
+      }
+    },
+    "BFProposalWithdrawalDto": {
+      "properties": {
+        "stake_address": "Bech32 stake address receiving the withdrawal.",
+        "amount": "Requested amount in lovelace (string)."
+      }
+    },
+    "BFAmountDto": {
+      "description": "Amount of one asset.",
+      "properties": {
+        "unit": "Asset unit: `lovelace`, or policy id followed by the hex asset name.",
+        "quantity": "Quantity of the unit as a string (lovelace for `lovelace`)."
+      }
+    },
+    "BFTransactionDto": {
+      "properties": {
+        "hash": "Transaction hash (hex).",
+        "block": "Hash of the block containing the transaction.",
+        "block_height": "Height (block number) of the containing block.",
+        "block_time": "Block creation time as Unix time in seconds.",
+        "slot": "Absolute slot of the containing block.",
+        "index": "Position of the transaction within the block (0-based).",
+        "output_amount": "Sum of all outputs per asset, `lovelace` first. Excludes the collateral return for valid transactions; for a failed transaction it is the collateral return.",
+        "fees": "Transaction fee in lovelace.",
+        "deposit": "Net deposit in lovelace: stake key registrations minus deregistrations times the epoch `key_deposit`, plus `pool_deposit` per pool registration certificate (updates included), plus DRep registration/deregistration deposits. Proposal deposits are not included.",
+        "size": "Size of the stored transaction CBOR in bytes; `null` unless transaction CBOR saving is enabled. With `save-cbor` alone this is the body-only CBOR size.",
+        "invalid_before": "Validity interval start slot as a string, or `null` if not set.",
+        "invalid_hereafter": "TTL slot as a string, or `null` if not set.",
+        "utxo_count": "Number of inputs plus outputs (for a failed transaction, the consumed collateral inputs plus the collateral return).",
+        "withdrawal_count": "Number of reward withdrawals.",
+        "mir_cert_count": "Number of MIR certificates; `0` when the MIR store is not enabled.",
+        "delegation_count": "Number of stake delegation certificates.",
+        "stake_cert_count": "Number of stake registration and deregistration certificates.",
+        "pool_update_count": "Number of pool registration and update certificates.",
+        "pool_retire_count": "Number of pool retirement certificates.",
+        "asset_mint_or_burn_count": "Number of asset mint or burn entries in the transaction.",
+        "redeemer_count": "Number of redeemers (script executions) recorded by the script store.",
+        "valid_contract": "`false` if the transaction failed phase-2 script validation (collateral was taken), otherwise `true`.",
+        "treasury_donation": "Always `\"0\"` in this implementation; treasury donations are not read."
+      }
+    },
+    "BFTxCborDto": {
+      "properties": {
+        "cbor": "Transaction CBOR as hex; body-only or full signed transaction depending on the transaction store CBOR setting."
+      }
+    },
+    "BFTxDelegationDto": {
+      "properties": {
+        "index": "Certificate index within the transaction (same value as `cert_index`).",
+        "cert_index": "Certificate index within the transaction.",
+        "address": "Delegating stake address (bech32).",
+        "pool_id": "Pool delegated to (bech32 `pool1...`).",
+        "active_epoch": "Epoch in which the delegation becomes active (transaction epoch + 2)."
+      }
+    },
+    "BFTxInputDto": {
+      "properties": {
+        "address": "Address that owned the spent output (bech32, or Base58 for Byron).",
+        "amount": "Value of the spent output per asset. Collateral inputs list only `lovelace`.",
+        "tx_hash": "Hash of the transaction that created the spent output.",
+        "output_index": "Index of the spent output in that transaction.",
+        "data_hash": "Datum hash on the spent output, if any.",
+        "inline_datum": "Inline datum CBOR (hex) on the spent output, if any.",
+        "reference_script_hash": "Hash of the reference script on the spent output, if any.",
+        "collateral": "`true` for a collateral input of a valid transaction. For a failed transaction the consumed collateral inputs are reported with `false`.",
+        "reference": "`true` for a reference input (read, not spent)."
+      }
+    },
+    "BFTxMetadataCborDto": {
+      "properties": {
+        "label": "Metadata label.",
+        "cbor_metadata": "CBOR of the metadata value under this label, as hex."
+      }
+    },
+    "BFTxMetadataDto": {
+      "properties": {
+        "label": "Metadata label.",
+        "json_metadata": "Metadata value under this label, emitted as raw JSON (not a quoted string)."
+      }
+    },
+    "BFTxMirDto": {
+      "properties": {
+        "pot": "Source pot: `reserve` or `treasury`.",
+        "cert_index": "Certificate index within the transaction.",
+        "address": "Stake address receiving the MIR (bech32).",
+        "amount": "MIR amount in lovelace."
+      }
+    },
+    "BFTxOutputDto": {
+      "properties": {
+        "address": "Output address (bech32, or Base58 for Byron).",
+        "amount": "Output value per asset, `lovelace` first.",
+        "output_index": "Index of the output in the transaction.",
+        "data_hash": "Datum hash, if any.",
+        "inline_datum": "Inline datum CBOR (hex), if any.",
+        "reference_script_hash": "Hash of the attached reference script, if any.",
+        "collateral": "`true` for the collateral return output of a valid transaction; the collateral return of a failed transaction is reported with `false`.",
+        "consumed_by_tx": "Hash of the transaction that spent this output, or `null` if unspent (or the spend is no longer stored)."
+      }
+    },
+    "BFTxPoolRelayDto": {
+      "properties": {
+        "ipv4": "IPv4 address of the relay, if given.",
+        "ipv6": "IPv6 address of the relay, if given.",
+        "dns": "DNS name of the relay (A/AAAA record), if given.",
+        "dns_srv": "DNS SRV name of the relay, if given.",
+        "port": "Relay port, or `null` if not given."
+      }
+    },
+    "BFTxPoolRetireDto": {
+      "properties": {
+        "cert_index": "Certificate index within the transaction.",
+        "pool_id": "Retiring pool (bech32 `pool1...`).",
+        "retiring_epoch": "Epoch in which the pool retires."
+      }
+    },
+    "BFTxPoolUpdateDto": {
+      "properties": {
+        "cert_index": "Certificate index within the transaction.",
+        "pool_id": "Pool id (bech32 `pool1...`).",
+        "vrf_key": "VRF key hash (hex).",
+        "pledge": "Declared pledge in lovelace.",
+        "margin_cost": "Pool margin as a fraction (0-1).",
+        "fixed_cost": "Fixed cost per epoch in lovelace.",
+        "reward_account": "Pool reward account (bech32 stake address).",
+        "owners": "Pool owners as bech32 stake addresses.",
+        "metadata": "Metadata anchor from the certificate. Only `url` and `hash` are filled.",
+        "relays": "Relays declared in the certificate.",
+        "active_epoch": "Epoch in which the certificate takes effect (transaction epoch + 2)."
+      }
+    },
+    "PoolMetadata": {
+      "description": "Pool metadata anchor from a pool registration certificate.",
+      "properties": {
+        "url": "Metadata URL from the certificate.",
+        "hash": "Metadata hash from the certificate (hex).",
+        "ticker": "Always `null`; off-chain metadata is not fetched for this endpoint.",
+        "name": "Always `null`; off-chain metadata is not fetched for this endpoint.",
+        "description": "Always `null`; off-chain metadata is not fetched for this endpoint.",
+        "homepage": "Always `null`; off-chain metadata is not fetched for this endpoint."
+      }
+    },
+    "BFTxRedeemerDto": {
+      "properties": {
+        "tx_index": "Redeemer index (pointer into the inputs, mints, certificates, withdrawals, votes or proposals of the transaction, depending on `purpose`).",
+        "purpose": "Redeemer purpose: `spend`, `mint`, `cert`, `reward`, `vote` or `proposing`.",
+        "script_hash": "Hash of the executed script.",
+        "redeemer_data_hash": "Hash of the redeemer data.",
+        "datum_hash": "Deprecated; same value as `redeemer_data_hash`.",
+        "unit_mem": "Memory execution units.",
+        "unit_steps": "CPU step execution units.",
+        "fee": "Script fee in lovelace, `ceil(unit_mem * price_mem + unit_steps * price_step)` with the prices of the transaction's epoch; `null` if prices are unavailable."
+      }
+    },
+    "BFTxStakeDto": {
+      "properties": {
+        "cert_index": "Certificate index within the transaction.",
+        "address": "Stake address (bech32).",
+        "registration": "`true` for a registration, `false` for a deregistration."
+      }
+    },
+    "BFTxUtxosDto": {
+      "properties": {
+        "hash": "Transaction hash.",
+        "inputs": "Transaction inputs, including collateral and reference inputs.",
+        "outputs": "Transaction outputs, including the collateral return."
+      }
+    },
+    "BFTxWithdrawalDto": {
+      "properties": {
+        "address": "Stake address withdrawn from (bech32).",
+        "amount": "Withdrawn amount in lovelace."
+      }
+    },
+    "BFScriptListItemDto": {
+      "properties": {
+        "script_hash": "Script hash (hex)."
+      }
+    },
+    "BFScriptDto": {
+      "properties": {
+        "script_hash": "Script hash (hex).",
+        "type": "Script type: `timelock` (native), `plutusV1`, `plutusV2` or `plutusV3`.",
+        "serialised_size": "Size of the serialised Plutus script in bytes; `null` for native scripts."
+      }
+    },
+    "BFScriptJsonDto": {
+      "properties": {
+        "json": "Native script as JSON; `null` for Plutus scripts."
+      }
+    },
+    "BFScriptCborDto": {
+      "properties": {
+        "cbor": "Serialised Plutus script as hex (outer CBOR byte-string wrapper removed); `null` for native scripts."
+      }
+    },
+    "BFScriptRedeemerDto": {
+      "properties": {
+        "tx_hash": "Hash of the transaction that executed the script.",
+        "tx_index": "Redeemer index within that transaction.",
+        "purpose": "Redeemer purpose, lower case: `spend`, `mint`, `cert`, `reward`, `voting` or `proposing`.",
+        "redeemer_data_hash": "Hash of the redeemer data.",
+        "datum_hash": "Hash of the datum supplied to the script, if any.",
+        "unit_mem": "Memory execution units.",
+        "unit_steps": "CPU step execution units.",
+        "fee": "Script fee in lovelace, computed with the latest epoch's `price_mem`/`price_step`."
+      }
+    },
+    "BFDatumDto": {
+      "properties": {
+        "json_value": "Datum as Plutus data JSON (`constructor`/`fields`, `int`, `bytes`, `list`, `map`); `null` if the CBOR cannot be decoded."
+      }
+    },
+    "BFDatumCborDto": {
+      "properties": {
+        "cbor": "Datum CBOR as hex."
+      }
+    },
+    "BFDeriveAddressDto": {
+      "properties": {
+        "xpub": "Extended public key from the request (hex).",
+        "role": "Derivation role from the request.",
+        "index": "Address index from the request.",
+        "address": "Derived base address (bech32)."
+      }
+    },
+    "BFEvaluateUtxosRequest": {
+      "description": "Request body for evaluation with additional UTXOs.",
+      "properties": {
+        "cbor": "Transaction CBOR, hex or base64 encoded. Required.",
+        "additionalUtxoSet": "Optional array of extra UTXOs as `[TxIn, TxOut]` pairs (Ogmios format); flat UTXO objects are also accepted. Used only by the Scalus evaluator."
+      }
+    }
+  }
+}

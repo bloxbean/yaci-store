@@ -1,0 +1,46 @@
+---
+title: "Asset addresses"
+description: "Returns current holders of the asset with the summed quantity over their unspent outputs."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Asset addresses
+
+<ApiEndpoint api="blockfrost" op="getAssetAddresses" />
+
+<ApiDescription api="blockfrost" op="getAssetAddresses" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/assets/{asset}/addresses'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/assets/{asset}/addresses', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAssetAddresses" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getAssetAddresses" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAssetAddresses" status="200" />

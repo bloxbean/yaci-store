@@ -1,0 +1,36 @@
+---
+title: "Trigger a sync check now"
+description: "Runs the continuous-sync check immediately instead of waiting for the next scheduled run: finds missing daily/epoch partitions and exports them."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Trigger a sync check now
+
+<ApiEndpoint api="analytics" op="triggerSync" />
+
+<ApiDescription api="analytics" op="triggerSync" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/analytics/admin/sync/trigger'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/admin/sync/trigger', {
+  method: 'POST'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="triggerSync" status="200" />

@@ -1,0 +1,54 @@
+---
+title: "Query either all or a subset of properties of a given subject"
+description: "Merges CIP-68 on-chain metadata (latest reference NFT datum for a 0014df10 fungible-token unit) and CIP-26 off-chain registry metadata into one metadata object; each property comes from the first stan"
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Query either all or a subset of properties of a given subject
+
+<ApiEndpoint api="core" op="getSubject" />
+
+<ApiDescription api="core" op="getSubject" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/tokens/subject/{subject}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/tokens/subject/{subject}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getSubject" location="path" />
+
+### Query parameters
+
+<ApiParameters api="core" op="getSubject" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getSubject" status="200" />
+
+### 400 Bad Request
+
+<ApiResponse api="core" op="getSubject" status="400" />
+
+### 404 Not Found
+
+<ApiResponse api="core" op="getSubject" status="404" />

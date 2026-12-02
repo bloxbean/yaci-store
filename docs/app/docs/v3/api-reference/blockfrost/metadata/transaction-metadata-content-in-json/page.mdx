@@ -1,0 +1,46 @@
+---
+title: "Transaction metadata content in JSON"
+description: "Returns the JSON metadata value stored under the label for each transaction."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction metadata content in JSON
+
+<ApiEndpoint api="blockfrost" op="getMetadataByLabel" />
+
+<ApiDescription api="blockfrost" op="getMetadataByLabel" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/metadata/txs/labels/{label}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/metadata/txs/labels/{label}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getMetadataByLabel" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getMetadataByLabel" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getMetadataByLabel" status="200" />

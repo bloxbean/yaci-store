@@ -1,0 +1,42 @@
+---
+title: "Block statistics per epoch"
+description: "Network-wide block statistics for each epoch in the range: block_count, total_transactions, total_fees (lovelace), avg_txs_per_block, avg_block_size (bytes) and unique_pool_count."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Block statistics per epoch
+
+<ApiEndpoint api="analytics" op="getEpochBlockStats" />
+
+<ApiDescription api="analytics" op="getEpochBlockStats" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/analytics/query/blocks/epoch-stats?startEpoch=300&endEpoch=302'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/query/blocks/epoch-stats?startEpoch=300&endEpoch=302', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="analytics" op="getEpochBlockStats" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="getEpochBlockStats" status="200" />

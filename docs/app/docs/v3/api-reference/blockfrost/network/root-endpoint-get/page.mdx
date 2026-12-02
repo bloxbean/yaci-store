@@ -1,0 +1,36 @@
+---
+title: "Root endpoint"
+description: "Same as the root endpoint without trailing slash: returns url (blockfrost.hostname + blockfrost.apiPrefix) and the fixed version string 0.1.30."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Root endpoint
+
+<ApiEndpoint api="blockfrost" op="getRoot_1" />
+
+<ApiDescription api="blockfrost" op="getRoot_1" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getRoot_1" status="200" />

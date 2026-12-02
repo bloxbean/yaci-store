@@ -1,0 +1,46 @@
+---
+title: "Account reward history"
+description: "Rewards earned by the account, one row per reward record of the adapot reward table (member, leader and pool deposit refund rewards)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Account reward history
+
+<ApiEndpoint api="blockfrost" op="getAccountRewards" />
+
+<ApiDescription api="blockfrost" op="getAccountRewards" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/accounts/{stake_address}/rewards'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/accounts/{stake_address}/rewards', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getAccountRewards" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getAccountRewards" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getAccountRewards" status="200" />

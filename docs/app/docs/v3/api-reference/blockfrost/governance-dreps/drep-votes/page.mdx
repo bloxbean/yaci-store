@@ -1,0 +1,46 @@
+---
+title: "DRep votes"
+description: "Votes cast by the DRep."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# DRep votes
+
+<ApiEndpoint api="blockfrost" op="getDRepVotes" />
+
+<ApiDescription api="blockfrost" op="getDRepVotes" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/governance/dreps/{drep_id}/votes'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/governance/dreps/{drep_id}/votes', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getDRepVotes" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getDRepVotes" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getDRepVotes" status="200" />

@@ -1,0 +1,42 @@
+---
+title: "Get pool details for an epoch"
+description: "Returns a pool's parameters and status from its latest registration, update or retirement record whose active epoch is at or before epoch."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get pool details for an epoch
+
+<ApiEndpoint api="core" op="getPoolDetails" />
+
+<ApiDescription api="core" op="getPoolDetails" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/pools/pools/{poolId}/epochs/{epoch}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/pools/pools/{poolId}/epochs/{epoch}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getPoolDetails" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getPoolDetails" status="200" />

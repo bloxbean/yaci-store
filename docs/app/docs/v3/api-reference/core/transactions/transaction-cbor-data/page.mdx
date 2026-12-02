@@ -1,0 +1,43 @@
+---
+title: "Transaction CBOR Data"
+description: "Get raw CBOR bytes of a transaction."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction CBOR Data
+
+<ApiEndpoint api="core" op="getTransactionCbor" />
+
+<ApiDescription api="core" op="getTransactionCbor" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/txs/{txHash}/cbor' \
+  --output response.cbor
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/txs/{txHash}/cbor', {
+  method: 'GET'
+})
+const bytes = new Uint8Array(await response.arrayBuffer())
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="core" op="getTransactionCbor" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getTransactionCbor" status="200" />

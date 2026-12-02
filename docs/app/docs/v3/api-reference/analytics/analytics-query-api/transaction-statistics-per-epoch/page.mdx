@@ -1,0 +1,42 @@
+---
+title: "Transaction statistics per epoch"
+description: "For each epoch in the range: tx_count, total_fees and avg_fee (lovelace), block_count, valid_tx_count and invalid_tx_count (phase-2 validation failures)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction statistics per epoch
+
+<ApiEndpoint api="analytics" op="getEpochTxStats" />
+
+<ApiDescription api="analytics" op="getEpochTxStats" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/analytics/query/transactions/epoch-stats?startEpoch=300&endEpoch=302'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/query/transactions/epoch-stats?startEpoch=300&endEpoch=302', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="analytics" op="getEpochTxStats" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="getEpochTxStats" status="200" />

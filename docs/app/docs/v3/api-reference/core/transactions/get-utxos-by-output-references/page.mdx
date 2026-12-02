@@ -1,0 +1,54 @@
+---
+title: "Get UTxOs by output references"
+description: "Looks up outputs by the tx_hash / output_index pairs in the JSON request body and returns the ones found, spent or unspent."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get UTxOs by output references
+
+<ApiEndpoint api="core" op="getUtxos" />
+
+<ApiDescription api="core" op="getUtxos" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/utxos' \
+  --header 'Content-Type: application/json' \
+  --data '[
+  {
+    "tx_hash": "string",
+    "output_index": 0
+  }
+]'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/utxos', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify([
+    {
+      "tx_hash": "string",
+      "output_index": 0
+    }
+  ])
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Request body
+
+<ApiRequestBody api="core" op="getUtxos" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="core" op="getUtxos" status="200" />

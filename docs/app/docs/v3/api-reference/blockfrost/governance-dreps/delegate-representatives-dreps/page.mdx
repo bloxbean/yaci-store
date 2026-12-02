@@ -1,0 +1,42 @@
+---
+title: "Delegate Representatives (DReps)"
+description: "Registered DReps plus the protocol-defined drep_always_abstain and drep_always_no_confidence, with voting power from the latest DRep distribution snapshot."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Delegate Representatives (DReps)
+
+<ApiEndpoint api="blockfrost" op="getDReps" />
+
+<ApiDescription api="blockfrost" op="getDReps" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/governance/dreps'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/governance/dreps', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getDReps" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getDReps" status="200" />

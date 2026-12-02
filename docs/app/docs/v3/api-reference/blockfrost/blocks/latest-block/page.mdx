@@ -1,0 +1,36 @@
+---
+title: "Latest block"
+description: "Returns the block with the highest block number in the store."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Latest block
+
+<ApiEndpoint api="blockfrost" op="getLatestBlock" />
+
+<ApiDescription api="blockfrost" op="getLatestBlock" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/blocks/latest'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/blocks/latest', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getLatestBlock" status="200" />

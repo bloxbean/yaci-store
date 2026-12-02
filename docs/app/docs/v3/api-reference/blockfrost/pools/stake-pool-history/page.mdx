@@ -1,0 +1,46 @@
+---
+title: "Stake pool history"
+description: "History of stake pool parameters over epochs."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Stake pool history
+
+<ApiEndpoint api="blockfrost" op="getPoolHistory" />
+
+<ApiDescription api="blockfrost" op="getPoolHistory" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/pools/{poolId}/history'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/pools/{poolId}/history', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getPoolHistory" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getPoolHistory" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getPoolHistory" status="200" />

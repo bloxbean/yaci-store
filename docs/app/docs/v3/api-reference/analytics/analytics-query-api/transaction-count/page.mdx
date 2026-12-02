@@ -1,0 +1,46 @@
+---
+title: "Transaction count"
+description: "Number of transactions, either overall (no parameters) or within an inclusive day range on the export 'date' partition (UTC)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction count
+
+<ApiEndpoint api="analytics" op="getTransactionCount" />
+
+<ApiDescription api="analytics" op="getTransactionCount" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/analytics/query/transactions/count'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/analytics/query/transactions/count', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="analytics" op="getTransactionCount" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="analytics" op="getTransactionCount" status="200" />
+
+### 400 Bad Request
+
+<ApiResponse api="analytics" op="getTransactionCount" status="400" />

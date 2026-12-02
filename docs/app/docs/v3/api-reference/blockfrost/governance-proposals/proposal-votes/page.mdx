@@ -1,0 +1,46 @@
+---
+title: "Proposal votes"
+description: "Votes cast on the proposal by DReps, SPOs and constitutional committee members."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Proposal votes
+
+<ApiEndpoint api="blockfrost" op="getProposalVotes" />
+
+<ApiDescription api="blockfrost" op="getProposalVotes" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}/votes'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blockfrost/governance/proposals/{tx_hash}/{cert_index}/votes', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="blockfrost" op="getProposalVotes" location="path" />
+
+### Query parameters
+
+<ApiParameters api="blockfrost" op="getProposalVotes" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="blockfrost" op="getProposalVotes" status="200" />
