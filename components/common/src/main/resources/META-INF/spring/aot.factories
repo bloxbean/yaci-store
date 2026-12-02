@@ -1,2 +1,3 @@
 org.springframework.aot.hint.RuntimeHintsRegistrar=\
-com.bloxbean.cardano.yaci.store.common.aot.JooqArrayTypeRuntimeHints
+com.bloxbean.cardano.yaci.store.common.aot.JooqArrayTypeRuntimeHints,\
+com.bloxbean.cardano.yaci.store.common.aot.JooqGeneratedClassesRuntimeHints
