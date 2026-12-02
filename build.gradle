@@ -335,6 +335,8 @@ task dockerZip(type: Zip) {
         into(zipDirName)
         include 'README.md'
         include '*.sh'
+        // Gradle 9 archives normalise permissions (files 644), which left yaci-store.sh & co. not executable
+        filesMatching('*.sh') { permissions { unix('rwxr-xr-x') } }
     }
 
     from('./docker/compose') {

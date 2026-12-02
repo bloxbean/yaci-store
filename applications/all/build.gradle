@@ -108,6 +108,8 @@ task distNativeZip(type: Zip) {
     from('build/native/nativeCompile') {
         include 'yaci-store*'
         into(zipDirName)
+        // Gradle 9 archives normalise permissions (files 644), which left the binary not executable
+        filePermissions { unix('rwxr-xr-x') }
     }
 
     from('../../') {
