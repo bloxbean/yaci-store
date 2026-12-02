@@ -8,8 +8,8 @@ Usage: verify-maven-staging.py [--central-bundle <zip>] <repository-dir> <seed-d
 
 An artifact path is relative to <group-path>: usually the artifactId, nested for a Gradle plugin marker (e.g.
 julc/org.julclang.julc.gradle.plugin, group org.julclang.julc). The repository must hold exactly the given artifacts, each with <version> as its only
-version, artifact-level maven-metadata.xml that names that version, a checksum for every file, and binary, sources
-and javadoc jars plus Gradle module metadata for every jar-packaged module. A snapshot also needs version-level
+version, artifact-level maven-metadata.xml that names that version, a checksum for every file but a signature, and binary,
+sources and javadoc jars plus Gradle module metadata for every jar-packaged module. A snapshot also needs version-level
 metadata naming each of its timestamped files; a release needs a signature (.asc) for each of its files. A file of
 any other kind or outside <group-path> - a distribution zip, a native binary, another project's metadata - fails
 the check, because whatever is staged is uploaded to the shared bucket.
@@ -165,7 +165,8 @@ def main(bundle, root, seed_dir, group_path, version, artifacts):
             errors.append(f'outside {group_path}: {rel}')
         elif not f.name.endswith(MAVEN_FILES):
             errors.append(f'not a Maven repository file: {rel}')
-        elif not f.name.endswith(CHECKSUMS) and not f.with_name(f.name + '.sha1').is_file():
+        # Gradle 9 writes no checksums for signatures, as Maven does; Central does not require them.
+        elif not f.name.endswith(CHECKSUMS + ('.asc',)) and not f.with_name(f.name + '.sha1').is_file():
             errors.append(f'no checksum: {rel}')
 
     staged = sorted({pom.parent.parent.relative_to(group_dir).as_posix() for pom in group_dir.rglob('*.pom')}
