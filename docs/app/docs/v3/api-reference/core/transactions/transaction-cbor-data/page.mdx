@@ -16,7 +16,8 @@ import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription
   <Tabs.Tab>
 ```bash
 curl --request GET \
-  --url 'http://localhost:8080/api/v1/txs/{txHash}/cbor'
+  --url 'http://localhost:8080/api/v1/txs/{txHash}/cbor' \
+  --output response.cbor
 ```
   </Tabs.Tab>
   <Tabs.Tab>
@@ -24,7 +25,7 @@ curl --request GET \
 const response = await fetch('http://localhost:8080/api/v1/txs/{txHash}/cbor', {
   method: 'GET'
 })
-const data = await response.json()
+const bytes = new Uint8Array(await response.arrayBuffer())
 ```
   </Tabs.Tab>
 </Tabs>

@@ -18,7 +18,7 @@ import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription
 curl --request POST \
   --url 'http://localhost:8080/api/v1/utils/txs/evaluate' \
   --header 'Content-Type: application/cbor' \
-  --data-binary @tx.cbor
+  --data '<hex-encoded CBOR>'
 ```
   </Tabs.Tab>
   <Tabs.Tab>
@@ -26,7 +26,7 @@ curl --request POST \
 const response = await fetch('http://localhost:8080/api/v1/utils/txs/evaluate', {
   method: 'POST',
   headers: { 'Content-Type': 'application/cbor' },
-  body: cborBytes // Uint8Array with the CBOR-serialized transaction
+  body: '<hex-encoded CBOR>'
 })
 const data = await response.json()
 ```

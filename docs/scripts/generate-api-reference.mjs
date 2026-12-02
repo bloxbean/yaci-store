@@ -11,6 +11,8 @@
 //                            tags and schema properties. A value here replaces the spec's: it was
 //                            written from the implementation, either because the spec had nothing
 //                            or because the spec's text was a placeholder or inaccurate.
+//                            It can also patch the spec: `addSchemas` adds components and an
+//                            operation's `responseSchemas` replaces a wrong response schema.
 //   intro/<api>.mdx          hand-written intro for the API's overview page.
 //
 // Outputs:
@@ -138,6 +140,16 @@ function applyDescriptions(spec, desc, api) {
       if (d) {
         if (d.summary) op.summary = d.summary
         if (d.description) op.description = d.description
+        // Corrects a response schema the spec got wrong (e.g. two DTOs sharing a simple class
+        // name, which springdoc collapses into one component).
+        for (const [status, schema] of Object.entries(d.responseSchemas || {})) {
+          const response = op.responses?.[status]
+          if (!response) {
+            console.warn(`  [${api}] descriptions: ${key} has no ${status} response`)
+            continue
+          }
+          for (const media of Object.values(response.content || {})) media.schema = schema
+        }
         stats.ops++
       }
       for (const param of op.parameters || []) {
@@ -156,6 +168,10 @@ function applyDescriptions(spec, desc, api) {
   }
 
   const schemas = spec.components?.schemas || {}
+  for (const [name, schema] of Object.entries(desc.addSchemas || {})) {
+    if (schemas[name]) console.warn(`  [${api}] descriptions: addSchemas.${name} already exists, kept the spec's`)
+    else schemas[name] = schema
+  }
   for (const [name, d] of Object.entries(desc.schemas || {})) {
     const schema = schemas[name]
     if (!schema) {
@@ -233,22 +249,32 @@ function buildSamples(spec, method, p, op) {
     const types = Object.keys(body.content)
     const mediaType = types.find((t) => t.includes('json')) || types[0]
     headers.push(['Content-Type', mediaType])
+    const bodySchema = resolveRef(spec, body.content[mediaType].schema || {})
     if (mediaType.includes('json')) {
       const sample = JSON.stringify(sampleValue(spec, body.content[mediaType].schema), null, 2)
       curlBody = `--data '${sample.replace(/'/g, "'\\''")}'`
       fetchBody = `JSON.stringify(${sample.replace(/\n/g, '\n  ')})`
-    } else if (mediaType.includes('cbor') || mediaType.includes('octet')) {
+    } else if (bodySchema.format === 'byte' || bodySchema.format === 'binary') {
+      // springdoc marks a byte[] request body as format: byte; those endpoints read raw bytes.
       curlBody = '--data-binary @tx.cbor'
       fetchBody = 'cborBytes // Uint8Array with the CBOR-serialized transaction'
     } else {
+      // A String request body (also when the media type is application/cbor) is read as hex text.
       curlBody = "--data '<hex-encoded CBOR>'"
       fetchBody = "'<hex-encoded CBOR>'"
     }
   }
 
+  // How a successful response should be read.
+  const success = Object.entries(op.responses || {}).find(([status]) => /^2/.test(status))?.[1]
+  const responseTypes = Object.keys(resolveRef(spec, success || {}).content || {})
+  const binary = responseTypes.length > 0 && responseTypes.every((t) => /octet-stream|cbor/.test(t))
+  const text = responseTypes.length > 0 && responseTypes.every((t) => t.startsWith('text/'))
+
   const curl = [`curl --request ${method.toUpperCase()} \\`, `  --url '${url}'`]
   for (const [k, v] of headers) curl[curl.length - 1] += ' \\', curl.push(`  --header '${k}: ${v}'`)
   if (curlBody) curl[curl.length - 1] += ' \\', curl.push(`  ${curlBody}`)
+  if (binary) curl[curl.length - 1] += ' \\', curl.push('  --output response.cbor')
 
   const options = [`method: '${method.toUpperCase()}'`]
   if (headers.length) options.push(`headers: { ${headers.map(([k, v]) => `'${k}': '${v}'`).join(', ')} }`)
@@ -257,7 +283,11 @@ function buildSamples(spec, method, p, op) {
     `const response = await fetch('${url}', {`,
     ...options.map((o, i) => `  ${o}${i < options.length - 1 ? ',' : ''}`),
     '})',
-    "const data = await response.json()",
+    binary
+      ? 'const bytes = new Uint8Array(await response.arrayBuffer())'
+      : text
+        ? 'const data = await response.text()'
+        : 'const data = await response.json()',
   ]
   return { curl: curl.join('\n'), js: js.join('\n') }
 }

@@ -52,6 +52,17 @@
         "startDate": "Start of the range (inclusive). Compared as a plain string with the stored partition keys, which have the form `date=yyyy-MM-dd`; in this version a bare `yyyy-MM-dd` matches nothing, so pass `date=yyyy-MM-dd`.",
         "endDate": "End of the range (inclusive). Compared as a plain string with the stored partition keys, which have the form `date=yyyy-MM-dd`; in this version a bare `yyyy-MM-dd` matches nothing, so pass `date=yyyy-MM-dd`."
       }
+    },
+    "GET /api/v1/analytics/admin/tables": {
+      "description": "All registered analytics table exporters with their partition strategy (`DAILY`, `EPOCH` or `MONTHLY`) and whether each exporter is enabled.",
+      "responseSchemas": {
+        "200": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AdminTableInfo"
+          }
+        }
+      }
     }
   },
   "schemas": {
@@ -158,6 +169,31 @@
         "partitionColumn": "Partition column (`date` or `epoch`).",
         "dateRange": "Min and max of the partition column; null if unavailable.",
         "dataScope": "`historical` or `historical+live`."
+      }
+    }
+  },
+  "addSchemas": {
+    "AdminTableInfo": {
+      "type": "object",
+      "description": "A registered analytics table exporter.",
+      "properties": {
+        "tableName": {
+          "type": "string",
+          "description": "Name of the exported table, e.g. `transaction` or `address_utxo`."
+        },
+        "partitionStrategy": {
+          "type": "string",
+          "enum": [
+            "DAILY",
+            "EPOCH",
+            "MONTHLY"
+          ],
+          "description": "How the exporter partitions the table: by date (`date=yyyy-MM-dd`), by epoch (`epoch=N`) or by month."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the exporter is enabled in the current configuration."
+        }
       }
     }
   }
