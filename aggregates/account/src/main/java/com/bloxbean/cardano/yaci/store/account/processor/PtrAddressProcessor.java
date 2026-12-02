@@ -48,17 +48,18 @@ public class PtrAddressProcessor {
 
             long firstSlotOfNewEpoch = eraService.getShelleyAbsoluteSlot(event.getEpoch(), 0);
             long lastSlotOfPrevEpoch = firstSlotOfNewEpoch - 1;
+            long blockTime = eraService.blockTime(prevEra, lastSlotOfPrevEpoch);
 
             ptrAddressList.forEach(ptrAddress ->  {
                 if (ptrAddress.getStakeAddress() == null || ptrAddress.getStakeAddress().isEmpty())
                     return;
 
-                removePtrAddressBalanceFromStakeBalance(ptrAddress, event.getPreviousEpoch(), lastSlotOfPrevEpoch);
+                removePtrAddressBalanceFromStakeBalance(ptrAddress, event.getPreviousEpoch(), lastSlotOfPrevEpoch, blockTime);
             });
         }
     }
 
-    private void removePtrAddressBalanceFromStakeBalance(PtrAddress ptrAddress, int epoch, long slot) {
+    private void removePtrAddressBalanceFromStakeBalance(PtrAddress ptrAddress, int epoch, long slot, long blockTime) {
         String stakeAddress = ptrAddress.getStakeAddress();
 
         Optional<StakeAddressBalance> stakeAddressBalance =
@@ -86,7 +87,7 @@ public class PtrAddressProcessor {
                             .epoch(epoch)
                             .quantity(updatedQtry)
                             .blockNumber(null)
-                            .blockTime(null)
+                            .blockTime(blockTime)
                             .build();
                 }).orElse(null);
 
