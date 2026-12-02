@@ -29,7 +29,8 @@ class JsonColumnClonerRuntimeHintsTest {
             configuration.load(in);
         }
         assertThat(configuration.getProperty("hypersistence.utils.json.serializer"))
-                .isEqualTo(JsonColumnCloner.class.getName());
+                .isEqualTo(JsonColumnCloner.class.getName()).isEqualTo(JsonColumnClonerRuntimeHints.CLONER);
+        assertThat(RuntimeHintsPredicates.serialization().onType(java.util.HashSet.class)).accepts(hints);
     }
 
     @Test
