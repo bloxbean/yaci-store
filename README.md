@@ -25,8 +25,8 @@
 
 ### Latest Releases
 
-- **Stable Release**: [v2.0.7](https://github.com/bloxbean/yaci-store/releases/tag/v2.0.7) - Production-ready release
-- **Pre-release**: [v3.0.0-beta5](https://github.com/bloxbean/yaci-store/releases/tag/v3.0.0-beta5) - Latest pre-release with new features and improvements
+- **Stable Release**: [v2.0.7.1](https://github.com/bloxbean/yaci-store/releases/tag/v2.0.7.1) - Production-ready release
+- **Pre-release**: [v3.0.0-beta5.1](https://github.com/bloxbean/yaci-store/releases/tag/v3.0.0-beta5.1) - Latest pre-release with new features and improvements
 
 ### Core Stores
 
