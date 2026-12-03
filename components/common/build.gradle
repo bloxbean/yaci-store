@@ -3,6 +3,9 @@ dependencies {
     api project(':components:plugin-api')
 
     api 'org.springframework.boot:spring-boot-starter-data-jpa'
+    //The starters pull spring-boot-starter-classic, whose POM excludes everything (*:*) under spring-boot-hibernate.
+    //The dependency-management plugin applies that to a consumer's whole graph and drops Hibernate; declare it here.
+    api 'org.hibernate.orm:hibernate-core'
     api 'org.springframework.boot:spring-boot-starter-jooq'
     //jOOQ 3.20+: mapping records into JPA-annotated classes needs this module (see YaciStoreAutoConfiguration)
     api(libs.jooq.jpa.extensions)
