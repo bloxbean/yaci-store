@@ -1,0 +1,36 @@
+---
+title: "Get committee from the local node"
+description: "Committee threshold and members read from the connected node's governance state at the latest capture."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get committee from the local node
+
+<ApiEndpoint api="v2-core" op="getCommitteeInfo" />
+
+<ApiDescription api="v2-core" op="getCommitteeInfo" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/live/committees/current'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/live/committees/current', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getCommitteeInfo" status="200" />

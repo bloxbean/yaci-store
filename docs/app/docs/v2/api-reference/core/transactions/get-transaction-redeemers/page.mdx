@@ -1,0 +1,42 @@
+---
+title: "Get transaction redeemers"
+description: "Returns the redeemers of a transaction with purpose, script hash, datum hash, redeemer data hash and execution units."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get transaction redeemers
+
+<ApiEndpoint api="v2-core" op="getTxRedeemers" />
+
+<ApiDescription api="v2-core" op="getTxRedeemers" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/txs/{txHash}/redeemers'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/txs/{txHash}/redeemers', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getTxRedeemers" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getTxRedeemers" status="200" />

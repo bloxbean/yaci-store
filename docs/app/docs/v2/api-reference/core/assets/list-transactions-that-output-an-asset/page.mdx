@@ -1,0 +1,46 @@
+---
+title: "List transactions that output an asset"
+description: "Returns distinct transactions that created outputs holding the asset, with block number and time."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List transactions that output an asset
+
+<ApiEndpoint api="v2-core" op="getAssetTransactions" />
+
+<ApiDescription api="v2-core" op="getAssetTransactions" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/assets/{unit}/transactions'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/assets/{unit}/transactions', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getAssetTransactions" location="path" />
+
+### Query parameters
+
+<ApiParameters api="v2-core" op="getAssetTransactions" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getAssetTransactions" status="200" />

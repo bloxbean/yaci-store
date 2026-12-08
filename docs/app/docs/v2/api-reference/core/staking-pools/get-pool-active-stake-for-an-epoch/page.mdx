@@ -1,0 +1,42 @@
+---
+title: "Get pool active stake for an epoch"
+description: "Returns the total stake delegated to a pool in the snapshot used for active epoch epoch, in lovelace."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get pool active stake for an epoch
+
+<ApiEndpoint api="v2-core" op="getActiveStakeByPoolAndEpoch" />
+
+<ApiDescription api="v2-core" op="getActiveStakeByPoolAndEpoch" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/epochs/{epoch}/pools/{poolHash}/stake'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/epochs/{epoch}/pools/{poolHash}/stake', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getActiveStakeByPoolAndEpoch" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getActiveStakeByPoolAndEpoch" status="200" />

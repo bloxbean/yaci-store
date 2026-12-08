@@ -1,0 +1,36 @@
+---
+title: "Get current constitution"
+description: "Constitution with the highest slot recorded by the governance store: the Conway genesis constitution, replaced when a ratified NEW_CONSTITUTION proposal is processed at an epoch boundary."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get current constitution
+
+<ApiEndpoint api="v2-core" op="getCurrentConstitution_1" />
+
+<ApiDescription api="v2-core" op="getCurrentConstitution_1" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/constitution'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/constitution', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getCurrentConstitution_1" status="200" />

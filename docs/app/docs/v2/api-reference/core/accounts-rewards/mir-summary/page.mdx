@@ -1,0 +1,42 @@
+---
+title: "MIR Summary"
+description: "Returns one summary per MIR certificate (transaction, pot, certificate index) with the number of credentials and the total amount, newest first (by slot)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# MIR Summary
+
+<ApiEndpoint api="v2-core" op="getMIRSummaries" />
+
+<ApiDescription api="v2-core" op="getMIRSummaries" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/mir'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/mir', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="v2-core" op="getMIRSummaries" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getMIRSummaries" status="200" />

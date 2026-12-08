@@ -1,0 +1,46 @@
+---
+title: "Get CIP-26 off-chain metadata by subject"
+description: "Returns the stored CIP-26 registry entry for the subject, including the raw mapping in properties."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get CIP-26 off-chain metadata by subject
+
+<ApiEndpoint api="v2-core" op="getCip26MetadataBySubject" />
+
+<ApiDescription api="v2-core" op="getCip26MetadataBySubject" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/tokens/cip26/{subject}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/tokens/cip26/{subject}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getCip26MetadataBySubject" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getCip26MetadataBySubject" status="200" />
+
+### 404 Not Found
+
+<ApiResponse api="v2-core" op="getCip26MetadataBySubject" status="404" />

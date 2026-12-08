@@ -1,0 +1,42 @@
+---
+title: "Get withdrawals"
+description: "Returns reward withdrawals across all transactions, newest first (by slot)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get withdrawals
+
+<ApiEndpoint api="v2-core" op="getWithdrawals" />
+
+<ApiDescription api="v2-core" op="getWithdrawals" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/txs/withdrawals'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/txs/withdrawals', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="v2-core" op="getWithdrawals" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getWithdrawals" status="200" />

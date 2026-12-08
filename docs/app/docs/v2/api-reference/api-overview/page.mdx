@@ -1,3 +1,37 @@
-# API Overview
+---
+title: API Reference
+description: Reference for the Yaci Store 2.0.x Core REST APIs.
+---
 
-*This page is a work in progress.*
+import { Callout, Cards } from 'nextra/components'
+
+# API Reference
+
+Yaci Store 2.0.x exposes one family of REST APIs, the **Core APIs**. The reference is generated
+from the OpenAPI spec of the **Yaci Store 2.0.x** release with every optional API enabled, and matches the
+bundled Swagger UI (`http://localhost:8080/swagger-ui/index.html`, raw spec at `/v3/api-docs`).
+
+<Cards num={1}>
+  <Cards.Card title="Core APIs" href="/docs/v2/api-reference/core/overview" arrow />
+</Cards>
+
+| API | Base path | What it covers |
+|---|---|---|
+| [Core APIs](/docs/v2/api-reference/core/overview) | `/api/v1` | Yaci Store's native endpoints: blocks, transactions, UTXOs, assets, epochs, scripts, staking, governance, ledger-state aggregates, token metadata and admin |
+
+A running instance serves only the endpoints of the stores, extensions and profiles you enable;
+the [Core APIs overview](/docs/v2/api-reference/core/overview) lists the flags that turn them on.
+
+<Callout type="info">
+The Blockfrost-compatible APIs and the Analytics APIs are available in 3.x only. See the
+[3.x API Reference](/docs/v3/api-reference/api-overview).
+</Callout>
+
+## Regenerating the reference
+
+The pages under this section are generated. To refresh them for a new 2.0.x release:
+
+1. Start Yaci Store 2.0.x with the optional APIs enabled and save `/v3/api-docs` to
+   `docs/openapi/v2/raw/core.json`.
+2. Add descriptions the spec is missing to `docs/openapi/v2/descriptions/core.json`.
+3. Run `node scripts/generate-api-reference.mjs v2` from `docs/`.

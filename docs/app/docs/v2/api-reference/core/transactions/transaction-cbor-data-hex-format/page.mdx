@@ -1,0 +1,42 @@
+---
+title: "Transaction CBOR Data (Hex Format)"
+description: "Get raw CBOR bytes of a transaction as hexadecimal string."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Transaction CBOR Data (Hex Format)
+
+<ApiEndpoint api="v2-core" op="getTransactionCborHex" />
+
+<ApiDescription api="v2-core" op="getTransactionCborHex" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/txs/{txHash}/cbor/hex'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/txs/{txHash}/cbor/hex', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getTransactionCborHex" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getTransactionCborHex" status="200" />

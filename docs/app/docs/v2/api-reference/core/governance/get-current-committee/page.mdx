@@ -1,0 +1,36 @@
+---
+title: "Get current committee"
+description: "Threshold of the latest committee record and the member set with the highest slot."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get current committee
+
+<ApiEndpoint api="v2-core" op="getCommitteeMembers" />
+
+<ApiDescription api="v2-core" op="getCommitteeMembers" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/committees/current'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/committees/current', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getCommitteeMembers" status="200" />

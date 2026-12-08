@@ -1,0 +1,42 @@
+---
+title: "Assets Supply by Policy"
+description: "Returns the combined net supply (minted minus burned) of all assets under a policy."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Assets Supply by Policy
+
+<ApiEndpoint api="v2-core" op="getSupplyByPolicy" />
+
+<ApiDescription api="v2-core" op="getSupplyByPolicy" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/assets/policy/{policy}/supply'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/assets/policy/{policy}/supply', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getSupplyByPolicy" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getSupplyByPolicy" status="200" />

@@ -1,0 +1,46 @@
+---
+title: "Get CIP-26 off-chain metadata by policy ID and asset name"
+description: "Same as GET /api/v1/tokens/cip26/{subject} with the subject built as policyId + assetName."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get CIP-26 off-chain metadata by policy ID and asset name
+
+<ApiEndpoint api="v2-core" op="getCip26MetadataByPolicyAndAssetName" />
+
+<ApiDescription api="v2-core" op="getCip26MetadataByPolicyAndAssetName" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/tokens/cip26/{policyId}/{assetName}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/tokens/cip26/{policyId}/{assetName}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getCip26MetadataByPolicyAndAssetName" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getCip26MetadataByPolicyAndAssetName" status="200" />
+
+### 404 Not Found
+
+<ApiResponse api="v2-core" op="getCip26MetadataByPolicyAndAssetName" status="404" />

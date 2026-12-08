@@ -1,0 +1,42 @@
+---
+title: "Get post-action plugin metrics"
+description: "Execution, item and duration metrics of one post-action plugin; 404 if no post-action plugin has this name."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get post-action plugin metrics
+
+<ApiEndpoint api="v2-core" op="getPostActionDetail" />
+
+<ApiDescription api="v2-core" op="getPostActionDetail" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/admin/plugins/post-actions/{name}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/admin/plugins/post-actions/{name}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getPostActionDetail" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getPostActionDetail" status="200" />

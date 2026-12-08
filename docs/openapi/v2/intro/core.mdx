@@ -1,0 +1,34 @@
+import { Callout } from 'nextra/components'
+
+# Core APIs
+
+The Core APIs are Yaci Store's native REST endpoints. Each store (blocks, transactions, UTXOs,
+assets, epochs, governance and others) ships its own controllers, and the aggregation modules
+(account balances, AdaPot, rewards, governance state) add endpoints on top. This reference covers
+the **Yaci Store 2.0.x** release.
+
+<Callout type="info">
+Every page in this section is generated from the OpenAPI spec of a 2.0.x instance with all
+optional APIs turned on. Descriptions that the spec leaves empty were taken from the source code.
+A running instance only serves the endpoints of the stores and modules you enable, and Swagger UI
+lists them at `http://localhost:8080/swagger-ui/index.html` (raw spec at `/v3/api-docs`).
+</Callout>
+
+## Base URL
+
+All paths below include the `/api/v1` prefix (`apiPrefix`). With the default port the base URL is
+`http://localhost:8080`.
+
+## Enabling and disabling endpoints
+
+| What | Property | Default |
+|---|---|---|
+| All endpoints of a store | `store.<store>.api-enabled` (e.g. `store.utxo.api-enabled`) | `true` while the store is enabled |
+| One group of a store | `store.<store>.endpoints.<group>.enabled` (e.g. `store.governance.endpoints.vote.enabled`) | `true` |
+| Account, AdaPot, reward, epoch-stake and governance-state endpoints | `ledger-state` Spring profile | off |
+| Node-to-client "local"/"live" endpoints (protocol params, committee, constitution, DRep stake) | `store.epoch.endpoints.epoch.local.enabled`, `store.governance.endpoints.*.live.enabled`, plus `store.cardano.n2c-node-socket-path` or `store.cardano.n2c-host` | epoch local off, governance live on |
+| Transaction submission | `store.cardano.submit-api-url`, `store.cardano.ogmios-url` or a node-to-client connection | off |
+| Token metadata (CIP-26 / CIP-68) under `/api/v1/tokens` | `store.assets.ext.enabled` | off |
+| Admin, plugin and scheduler endpoints | `store.admin.api-enabled`, `store.plugins.api-enabled` | off |
+
+See [Stores configuration](/docs/v2/stores/configuration) for the full list of flags.

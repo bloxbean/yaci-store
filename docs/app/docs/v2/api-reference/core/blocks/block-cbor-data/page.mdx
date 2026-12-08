@@ -1,0 +1,43 @@
+---
+title: "Block CBOR Data"
+description: "Get raw CBOR bytes of a block."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Block CBOR Data
+
+<ApiEndpoint api="v2-core" op="getBlockCbor" />
+
+<ApiDescription api="v2-core" op="getBlockCbor" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blocks/{blockHash}/cbor' \
+  --output response.cbor
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blocks/{blockHash}/cbor', {
+  method: 'GET'
+})
+const bytes = new Uint8Array(await response.arrayBuffer())
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getBlockCbor" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getBlockCbor" status="200" />

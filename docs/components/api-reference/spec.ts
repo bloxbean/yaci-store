@@ -1,15 +1,17 @@
 // Access to the generated OpenAPI specs that back the API reference pages.
 //
-// The JSON files under openapi/v3/generated are written by scripts/generate-api-reference.mjs
+// The JSON files under openapi/<version>/generated are written by scripts/generate-api-reference.mjs
 // (raw springdoc spec + descriptions taken from the source code). Only server components import
 // this module, so the specs are never shipped to the browser.
 import core from '../../openapi/v3/generated/core.json'
 import blockfrost from '../../openapi/v3/generated/blockfrost.json'
 import analytics from '../../openapi/v3/generated/analytics.json'
+import v2Core from '../../openapi/v2/generated/core.json'
 
-export type ApiName = 'core' | 'blockfrost' | 'analytics'
+// v3 specs keep their plain names; older versions are prefixed (the generator's `spec` key).
+export type ApiName = 'core' | 'blockfrost' | 'analytics' | 'v2-core'
 
-const SPECS: Record<ApiName, any> = { core, blockfrost, analytics }
+const SPECS: Record<ApiName, any> = { core, blockfrost, analytics, 'v2-core': v2Core }
 
 export const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'] as const
 

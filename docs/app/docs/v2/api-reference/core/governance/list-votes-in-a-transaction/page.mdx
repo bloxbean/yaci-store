@@ -1,0 +1,42 @@
+---
+title: "List votes in a transaction"
+description: "Get voting procedure list by transaction hash"
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List votes in a transaction
+
+<ApiEndpoint api="v2-core" op="getVotingProcedureByTx" />
+
+<ApiDescription api="v2-core" op="getVotingProcedureByTx" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/votes/txs/{txHash}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/votes/txs/{txHash}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getVotingProcedureByTx" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getVotingProcedureByTx" status="200" />

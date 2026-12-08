@@ -1,0 +1,44 @@
+---
+title: "Submit a signed transaction"
+description: "Submits a signed transaction, sent as raw CBOR bytes (application/cbor) or as a CBOR hex string (text/plain)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Submit a signed transaction
+
+<ApiEndpoint api="v2-core" op="submitTx_1" />
+
+<ApiDescription api="v2-core" op="submitTx_1" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/tx/submit' \
+  --header 'Content-Type: text/plain' \
+  --data '<hex-encoded CBOR>'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/tx/submit', {
+  method: 'POST',
+  headers: { 'Content-Type': 'text/plain' },
+  body: '<hex-encoded CBOR>'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Request body
+
+<ApiRequestBody api="v2-core" op="submitTx_1" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="submitTx_1" status="200" />

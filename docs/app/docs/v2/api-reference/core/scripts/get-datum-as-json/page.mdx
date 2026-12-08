@@ -1,0 +1,42 @@
+---
+title: "Get datum as JSON"
+description: "Returns the datum decoded to Plutus data JSON, wrapped as {\"json_value\": ...}."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get datum as JSON
+
+<ApiEndpoint api="v2-core" op="getDatumJsonByHash" />
+
+<ApiDescription api="v2-core" op="getDatumJsonByHash" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/scripts/datum/{datumHash}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/scripts/datum/{datumHash}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getDatumJsonByHash" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getDatumJsonByHash" status="200" />

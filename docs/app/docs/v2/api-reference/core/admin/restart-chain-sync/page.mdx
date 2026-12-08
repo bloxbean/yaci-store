@@ -1,0 +1,36 @@
+---
+title: "Restart chain sync"
+description: "If sync is running, stops it, waits 2 seconds and starts it again (Sync restarted)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Restart chain sync
+
+<ApiEndpoint api="v2-core" op="restartSync" />
+
+<ApiDescription api="v2-core" op="restartSync" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request POST \
+  --url 'http://localhost:8080/api/v1/admin/restart-sync'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/admin/restart-sync', {
+  method: 'POST'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="restartSync" status="200" />

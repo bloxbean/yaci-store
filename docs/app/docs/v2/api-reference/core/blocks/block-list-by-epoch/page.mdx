@@ -1,0 +1,46 @@
+---
+title: "Block List by Epoch"
+description: "Returns block summaries for an epoch, newest first (by block number), with total and total_pages."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Block List by Epoch
+
+<ApiEndpoint api="v2-core" op="getBlocksByEpoch" />
+
+<ApiDescription api="v2-core" op="getBlocksByEpoch" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/blocks/epoch/{epoch}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/blocks/epoch/{epoch}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getBlocksByEpoch" location="path" />
+
+### Query parameters
+
+<ApiParameters api="v2-core" op="getBlocksByEpoch" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getBlocksByEpoch" status="200" />

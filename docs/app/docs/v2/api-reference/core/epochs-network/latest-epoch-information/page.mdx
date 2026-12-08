@@ -1,0 +1,36 @@
+---
+title: "Latest Epoch Information"
+description: "Returns the aggregated summary of the most recent epoch in the epoch aggregate (Blockfrost-like shape)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Latest Epoch Information
+
+<ApiEndpoint api="v2-core" op="getLatestEpoch_1" />
+
+<ApiDescription api="v2-core" op="getLatestEpoch_1" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/epochs/latest/details'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/epochs/latest/details', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getLatestEpoch_1" status="200" />

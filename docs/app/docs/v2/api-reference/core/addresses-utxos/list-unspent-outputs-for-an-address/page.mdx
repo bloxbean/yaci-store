@@ -1,0 +1,46 @@
+---
+title: "List unspent outputs for an address"
+description: "Returns unspent outputs for an address, a payment key hash (addr_vkh) or a stake address; for a stake address, outputs of all base addresses with that stake credential are returned."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List unspent outputs for an address
+
+<ApiEndpoint api="v2-core" op="getUtxos_1" />
+
+<ApiDescription api="v2-core" op="getUtxos_1" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/addresses/{address}/utxos'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/addresses/{address}/utxos', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getUtxos_1" location="path" />
+
+### Query parameters
+
+<ApiParameters api="v2-core" op="getUtxos_1" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getUtxos_1" status="200" />
