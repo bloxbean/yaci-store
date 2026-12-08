@@ -1,6 +1,7 @@
 package com.bloxbean.cardano.yaci.store.epoch.processor;
 
 import com.bloxbean.cardano.yaci.core.protocol.chainsync.messages.Point;
+import com.bloxbean.cardano.yaci.store.core.configuration.GenesisConfig;
 import com.bloxbean.cardano.yaci.store.core.service.EraService;
 import com.bloxbean.cardano.yaci.store.epoch.storage.impl.repository.EpochParamRepository;
 import com.bloxbean.cardano.yaci.store.epoch.storage.impl.repository.ProtocolParamsProposalRepository;
@@ -34,6 +35,9 @@ class EpochRollbackProcessorIT {
 
     @MockBean
     private EraService eraService;
+
+    @MockBean
+    private GenesisConfig genesisConfig;
 
     @Test
     @SqlGroup({
