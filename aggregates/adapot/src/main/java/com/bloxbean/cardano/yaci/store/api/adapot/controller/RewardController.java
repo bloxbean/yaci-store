@@ -1,5 +1,6 @@
 package com.bloxbean.cardano.yaci.store.api.adapot.controller;
 
+import com.bloxbean.cardano.yaci.store.api.adapot.dto.UnclaimedRewardRestDto;
 import com.bloxbean.cardano.yaci.store.api.adapot.dto.*;
 import com.bloxbean.cardano.yaci.store.api.adapot.service.RewardApiService;
 import com.bloxbean.cardano.yaci.store.common.model.Order;
@@ -57,7 +58,7 @@ public class RewardController {
     //-- Unclaimed Rewards
     @Operation(summary = "Get unclaimed reward rest for an epoch (Spendable Epoch)", description = "Retrieve unclaimed rewards by spendable epoch with pagination and sorting.")
     @GetMapping("/epochs/{epoch}/unclaimed_reward_rest")
-    public ResponseEntity<?> getUnclaimedRewardRest(@PathVariable Integer epoch, @RequestParam(required = false, defaultValue = "10") @Min(1) @Max(100) int count,
+    public ResponseEntity<List<UnclaimedRewardRestDto>> getUnclaimedRewardRest(@PathVariable Integer epoch, @RequestParam(required = false, defaultValue = "10") @Min(1) @Max(100) int count,
                                                @RequestParam(required = false, defaultValue = "0") @Min(0) int page, @RequestParam(required = false, defaultValue = "desc") Order order) {
         int p = adjustPage(page);
         return ResponseEntity.ok(accountRewardApiService.getUnclaimedRewardRestBySpendableEpoch(epoch, p, count, order));
