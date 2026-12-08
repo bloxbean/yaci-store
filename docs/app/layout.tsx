@@ -3,6 +3,8 @@ import { Head } from 'nextra/components'
 import 'nextra-theme-docs/style.css'
 import './globals.css'
 import './api-reference.css'
+// Docs content styles (videos, wide images, footer) that the old app/layout.jsx root layout loaded.
+import '../styles/main.css'
 
 export const metadata = {
   title: {
