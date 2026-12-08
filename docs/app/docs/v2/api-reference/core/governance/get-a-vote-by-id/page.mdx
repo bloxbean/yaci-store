@@ -1,0 +1,42 @@
+---
+title: "Get a vote by ID"
+description: "Returns one voting procedure by its internal UUID; 404 if not found."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get a vote by ID
+
+<ApiEndpoint api="v2-core" op="getVotingProcedureById" />
+
+<ApiDescription api="v2-core" op="getVotingProcedureById" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/votes/id/{id}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/votes/id/{id}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getVotingProcedureById" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getVotingProcedureById" status="200" />

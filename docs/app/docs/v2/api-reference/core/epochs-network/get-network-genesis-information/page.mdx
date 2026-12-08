@@ -1,0 +1,36 @@
+---
+title: "Get network genesis information"
+description: "Get network genesis information (Blockfrost compatible shape)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get network genesis information
+
+<ApiEndpoint api="v2-core" op="getGenesisInfo" />
+
+<ApiDescription api="v2-core" op="getGenesisInfo" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/genesis'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/genesis', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getGenesisInfo" status="200" />

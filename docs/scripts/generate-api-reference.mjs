@@ -1,23 +1,30 @@
 #!/usr/bin/env node
-// Generates the v3 API reference pages (Core, Blockfrost, Analytics) from OpenAPI specs.
+// Generates the API reference pages from OpenAPI specs, per docs version:
+//   v3: Core, Blockfrost and Analytics APIs (3.0.x)
+//   v2: Core APIs only (2.0.x has no Blockfrost or Analytics APIs)
 //
-//   node scripts/generate-api-reference.mjs
+//   node scripts/generate-api-reference.mjs          # every version
+//   node scripts/generate-api-reference.mjs v2       # one version
 //
-// Inputs (all under openapi/v3):
+// Inputs (all under openapi/<version>):
 //   raw/<api>.json           springdoc spec captured from a running Yaci Store
-//                            (GET /v3/api-docs/{core-apis|blockfrost|analytics}) with every
-//                            optional API enabled. Servers are rewritten to localhost:8080.
+//                            with every optional API enabled: 3.x serves one spec per group at
+//                            GET /v3/api-docs/{core-apis|blockfrost|analytics}, 2.0.x serves a
+//                            single spec at GET /v3/api-docs. Servers are rewritten to
+//                            localhost:8080.
 //   descriptions/<api>.json  descriptions taken from the source code for operations, parameters,
 //                            tags and schema properties. A value here replaces the spec's: it was
 //                            written from the implementation, either because the spec had nothing
 //                            or because the spec's text was a placeholder or inaccurate.
-//                            It can also patch the spec: `addSchemas` adds components and an
-//                            operation's `responseSchemas` replaces a wrong response schema.
+//                            It can also patch the spec: `addSchemas` adds components, an
+//                            operation's `responseSchemas` replaces a wrong response schema and a
+//                            schema's `propertySchemas` replaces a property's type (e.g. a number
+//                            the JSON serializer writes as a string).
 //   intro/<api>.mdx          hand-written intro for the API's overview page.
 //
 // Outputs:
-//   generated/<api>.json                      enriched spec read by components/api-reference
-//   app/docs/v3/api-reference/<api>/**        overview, one page per tag, one page per operation
+//   generated/<api>.json                          enriched spec read by components/api-reference
+//   app/docs/<version>/api-reference/<api>/**     overview, one page per tag, one page per operation
 //
 // The output folders are deleted and rewritten on every run; edit the inputs, not the outputs.
 import fs from 'node:fs'
@@ -25,40 +32,41 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const OPENAPI_DIR = path.join(ROOT, 'openapi', 'v3')
-const PAGES_DIR = path.join(ROOT, 'app', 'docs', 'v3', 'api-reference')
-const ROUTE_BASE = '/docs/v3/api-reference'
 const BASE_URL = 'http://localhost:8080'
 const METHODS = ['get', 'post', 'put', 'patch', 'delete']
 
-const APIS = [
+// springdoc tags are per controller and too fine-grained for a sidebar; group them.
+const CORE_GROUPS = [
+  { slug: 'blocks', title: 'Blocks', tags: ['Block Service'] },
+  { slug: 'transactions', title: 'Transactions', tags: ['Transaction Service', 'Tx Submission Service', 'Utilities'] },
+  { slug: 'addresses-utxos', title: 'Addresses & UTXOs', tags: ['Address Service'] },
+  { slug: 'assets', title: 'Assets', tags: ['Asset Service', 'Asset API'] },
+  { slug: 'token-metadata', title: 'Token Metadata', tags: ['Token Metadata Subjects', 'CIP-26 Metadata', 'CIP-68 Metadata'] },
+  { slug: 'epochs-network', title: 'Epochs & Network', tags: ['Epoch Service', 'Local Epoch Service', 'Network Service', 'Network API'] },
+  { slug: 'scripts', title: 'Scripts & Datums', tags: ['Script Service'] },
+  { slug: 'staking-pools', title: 'Staking & Pools', tags: ['Staking Service', 'Pool Service', 'EpochStake API'] },
+  { slug: 'accounts-rewards', title: 'Accounts & Rewards', tags: ['Account API', 'Reward API', 'MIR Service', 'AdaPot API'] },
   {
-    name: 'core',
-    title: 'Core APIs',
-    // Admin UI backend endpoints that springdoc picks up but are internal to the bundled UI.
-    excludePaths: [/^\/api\/admin-ui\//],
-    tagSlug: (tag) => slugify(tag),
-    // springdoc tags are per controller and too fine-grained for a sidebar; group them.
-    groups: [
-      { slug: 'blocks', title: 'Blocks', tags: ['Block Service'] },
-      { slug: 'transactions', title: 'Transactions', tags: ['Transaction Service', 'Tx Submission Service', 'Utilities'] },
-      { slug: 'addresses-utxos', title: 'Addresses & UTXOs', tags: ['Address Service'] },
-      { slug: 'assets', title: 'Assets', tags: ['Asset Service', 'Asset API'] },
-      { slug: 'token-metadata', title: 'Token Metadata', tags: ['Token Metadata Subjects', 'CIP-26 Metadata', 'CIP-68 Metadata'] },
-      { slug: 'epochs-network', title: 'Epochs & Network', tags: ['Epoch Service', 'Local Epoch Service', 'Network Service', 'Network API'] },
-      { slug: 'scripts', title: 'Scripts & Datums', tags: ['Script Service'] },
-      { slug: 'staking-pools', title: 'Staking & Pools', tags: ['Staking Service', 'Pool Service', 'EpochStake API'] },
-      { slug: 'accounts-rewards', title: 'Accounts & Rewards', tags: ['Account API', 'Reward API', 'MIR Service', 'AdaPot API'] },
-      {
-        slug: 'governance',
-        title: 'Governance',
-        tags: ['GovActionProposal Service', 'VotingProcedure Service', 'DRep Service', 'Delegation Vote Service', 'Committee Service', 'Constitution Service'],
-      },
-      { slug: 'governance-live', title: 'Governance (Live Node)', tags: ['Local Committee Service', 'Local Constitution Service', 'Local DRep Service'] },
-      { slug: 'governance-state', title: 'Governance State', tags: ['Proposal API', 'DRep API', 'Governance Stats API'] },
-      { slug: 'admin', title: 'Admin & Plugins', tags: ['Admin API', 'Plugin API', 'Scheduler Admin API'] },
-    ],
+    slug: 'governance',
+    title: 'Governance',
+    tags: ['GovActionProposal Service', 'VotingProcedure Service', 'DRep Service', 'Delegation Vote Service', 'Committee Service', 'Constitution Service'],
   },
+  { slug: 'governance-live', title: 'Governance (Live Node)', tags: ['Local Committee Service', 'Local Constitution Service', 'Local DRep Service'] },
+  { slug: 'governance-state', title: 'Governance State', tags: ['Proposal API', 'DRep API', 'Governance Stats API'] },
+  { slug: 'admin', title: 'Admin & Plugins', tags: ['Admin API', 'Plugin API', 'Scheduler Admin API'] },
+]
+
+const CORE = {
+  name: 'core',
+  title: 'Core APIs',
+  // Admin UI backend endpoints that springdoc picks up but are internal to the bundled UI.
+  excludePaths: [/^\/api\/admin-ui\//],
+  tagSlug: (tag) => slugify(tag),
+  groups: CORE_GROUPS,
+}
+
+const V3_APIS = [
+  CORE,
   {
     name: 'blockfrost',
     title: 'Blockfrost APIs',
@@ -72,6 +80,13 @@ const APIS = [
     tagSlug: (tag) => slugify(tag),
   },
 ]
+
+// `spec` is the key components/api-reference/spec.ts registers the generated spec under; the
+// generated pages pass it as their `api` prop.
+const VERSIONS = {
+  v3: { apis: V3_APIS.map((api) => ({ ...api, spec: api.name })) },
+  v2: { apis: [{ ...CORE, spec: 'v2-core' }] },
+}
 
 function slugify(text) {
   return String(text)
@@ -179,6 +194,14 @@ function applyDescriptions(spec, desc, api) {
       continue
     }
     if (!schema.description && d.description) schema.description = d.description
+    for (const [prop, override] of Object.entries(d.propertySchemas || {})) {
+      const target = schema.properties?.[prop]
+      if (!target) {
+        console.warn(`  [${api}] descriptions: unknown property ${name}.${prop}`)
+        continue
+      }
+      schema.properties[prop] = { ...override, ...(target.description ? { description: target.description } : {}) }
+    }
     for (const [prop, text] of Object.entries(d.properties || {})) {
       const target = schema.properties?.[prop]
       if (!target) {
@@ -331,9 +354,9 @@ function operationPage(api, spec, ref) {
   out.push('')
   out.push(`# ${mdxText(op.summary)}`)
   out.push('')
-  out.push(`<ApiEndpoint api="${api.name}" op="${op.operationId}" />`)
+  out.push(`<ApiEndpoint api="${api.spec}" op="${op.operationId}" />`)
   out.push('')
-  out.push(`<ApiDescription api="${api.name}" op="${op.operationId}" />`)
+  out.push(`<ApiDescription api="${api.spec}" op="${op.operationId}" />`)
   out.push('')
   out.push("<Tabs items={['cURL', 'JavaScript']} storageKey=\"api-code-sample\">")
   out.push('  <Tabs.Tab>')
@@ -354,14 +377,14 @@ function operationPage(api, spec, ref) {
     for (const l of locations) {
       out.push(`### ${l[0].toUpperCase()}${l.slice(1)} parameters`)
       out.push('')
-      out.push(`<ApiParameters api="${api.name}" op="${op.operationId}" location="${l}" />`)
+      out.push(`<ApiParameters api="${api.spec}" op="${op.operationId}" location="${l}" />`)
       out.push('')
     }
   }
   if (op.requestBody) {
     out.push('## Request body')
     out.push('')
-    out.push(`<ApiRequestBody api="${api.name}" op="${op.operationId}" />`)
+    out.push(`<ApiRequestBody api="${api.spec}" op="${op.operationId}" />`)
     out.push('')
   }
   const statuses = Object.keys(op.responses || {})
@@ -372,7 +395,7 @@ function operationPage(api, spec, ref) {
       const text = STATUS_TEXT[status]
       out.push(`### ${status}${text ? ` ${text}` : ''}`)
       out.push('')
-      out.push(`<ApiResponse api="${api.name}" op="${op.operationId}" status="${status}" />`)
+      out.push(`<ApiResponse api="${api.spec}" op="${op.operationId}" status="${status}" />`)
       out.push('')
     }
   }
@@ -392,19 +415,19 @@ function groupPage(api, spec, group) {
   out.push(`# ${mdxText(group.title)}`)
   out.push('')
   if (group.tags.length === 1) {
-    out.push(`<ApiTagDescription api="${api.name}" tag=${JSON.stringify(group.tags[0])} />`)
+    out.push(`<ApiTagDescription api="${api.spec}" tag=${JSON.stringify(group.tags[0])} />`)
     out.push('')
     out.push('## Operations')
     out.push('')
-    out.push(`<ApiOperationList api="${api.name}" tag=${JSON.stringify(group.tags[0])} />`)
+    out.push(`<ApiOperationList api="${api.spec}" tag=${JSON.stringify(group.tags[0])} />`)
     out.push('')
   } else {
     for (const tag of group.tags) {
       out.push(`## ${mdxText(tag)}`)
       out.push('')
-      out.push(`<ApiTagDescription api="${api.name}" tag=${JSON.stringify(tag)} />`)
+      out.push(`<ApiTagDescription api="${api.spec}" tag=${JSON.stringify(tag)} />`)
       out.push('')
-      out.push(`<ApiOperationList api="${api.name}" tag=${JSON.stringify(tag)} />`)
+      out.push(`<ApiOperationList api="${api.spec}" tag=${JSON.stringify(tag)} />`)
       out.push('')
     }
   }
@@ -423,12 +446,15 @@ function overviewPage(api, intro) {
   out.push('')
   out.push('## Operations')
   out.push('')
-  out.push(`<ApiOperationList api="${api.name}" />`)
+  out.push(`<ApiOperationList api="${api.spec}" />`)
   out.push('')
   return out.join('\n')
 }
 
-function generate(api) {
+function generate(version, api) {
+  const OPENAPI_DIR = path.join(ROOT, 'openapi', version)
+  const PAGES_DIR = path.join(ROOT, 'app', 'docs', version, 'api-reference')
+  const ROUTE_BASE = `/docs/${version}/api-reference`
   const spec = readJson(path.join(OPENAPI_DIR, 'raw', `${api.name}.json`))
   const desc = readJson(path.join(OPENAPI_DIR, 'descriptions', `${api.name}.json`), {})
   const introFile = path.join(OPENAPI_DIR, 'intro', `${api.name}.mdx`)
@@ -514,10 +540,18 @@ function generate(api) {
 
   const opCount = [...byTag.values()].reduce((n, r) => n + r.length, 0)
   console.log(
-    `${api.name}: ${opCount} operations, ${tags.length} tags in ${groups.length} groups; descriptions applied to ` +
+    `${version}/${api.name}: ${opCount} operations, ${tags.length} tags in ${groups.length} groups; descriptions applied to ` +
       `${stats.ops} operations, ${stats.params} parameters, ${stats.props} schema properties`
   )
   if (stats.missingOps.length) console.warn(`  operations without a summary: ${stats.missingOps.join(', ')}`)
 }
 
-for (const api of APIS) generate(api)
+const requested = process.argv.slice(2)
+const unknown = requested.filter((v) => !VERSIONS[v])
+if (unknown.length) {
+  console.error(`Unknown version(s): ${unknown.join(', ')}. Known: ${Object.keys(VERSIONS).join(', ')}`)
+  process.exit(1)
+}
+for (const version of requested.length ? requested : Object.keys(VERSIONS)) {
+  for (const api of VERSIONS[version].apis) generate(version, api)
+}

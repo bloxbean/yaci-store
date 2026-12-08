@@ -1,0 +1,46 @@
+---
+title: "Asset History by Fingerprint"
+description: "Returns the Mint / Burn History of an asset by fingerprint."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Asset History by Fingerprint
+
+<ApiEndpoint api="v2-core" op="getAssetTxsByFingerprint" />
+
+<ApiDescription api="v2-core" op="getAssetTxsByFingerprint" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/assets/fingerprint/{fingerprint}/history'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/assets/fingerprint/{fingerprint}/history', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getAssetTxsByFingerprint" location="path" />
+
+### Query parameters
+
+<ApiParameters api="v2-core" op="getAssetTxsByFingerprint" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getAssetTxsByFingerprint" status="200" />

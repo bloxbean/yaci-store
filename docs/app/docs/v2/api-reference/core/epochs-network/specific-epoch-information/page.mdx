@@ -1,0 +1,42 @@
+---
+title: "Specific Epoch Information"
+description: "Returns the aggregated summary of an epoch (block and transaction counts, total output and fees)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Specific Epoch Information
+
+<ApiEndpoint api="v2-core" op="getEpochByNumber" />
+
+<ApiDescription api="v2-core" op="getEpochByNumber" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/epochs/{number}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/epochs/{number}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getEpochByNumber" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getEpochByNumber" status="200" />

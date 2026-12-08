@@ -1,0 +1,42 @@
+---
+title: "Get AdaPot by epoch"
+description: "AdaPot of the given epoch; 404 if none."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get AdaPot by epoch
+
+<ApiEndpoint api="v2-core" op="getAdaPotByEpoch" />
+
+<ApiDescription api="v2-core" op="getAdaPotByEpoch" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/adapot/epochs/{epoch}'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/adapot/epochs/{epoch}', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getAdaPotByEpoch" location="path" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getAdaPotByEpoch" status="200" />

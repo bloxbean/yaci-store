@@ -1,0 +1,36 @@
+---
+title: "Get constitution from the local node"
+description: "Latest constitution read from the connected node's governance state (captured when sync reaches Conway and at each epoch change while following the tip)."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get constitution from the local node
+
+<ApiEndpoint api="v2-core" op="getCurrentConstitution" />
+
+<ApiDescription api="v2-core" op="getCurrentConstitution" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/live/constitution'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/live/constitution', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getCurrentConstitution" status="200" />

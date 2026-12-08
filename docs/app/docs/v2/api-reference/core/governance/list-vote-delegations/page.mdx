@@ -1,0 +1,42 @@
+---
+title: "List vote delegations"
+description: "Vote delegation certificates (stake credential to DRep) sorted by slot."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# List vote delegations
+
+<ApiEndpoint api="v2-core" op="getDelegations" />
+
+<ApiDescription api="v2-core" op="getDelegations" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/delegation-votes'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/delegation-votes', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="v2-core" op="getDelegations" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getDelegations" status="200" />

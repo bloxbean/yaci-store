@@ -1,0 +1,42 @@
+---
+title: "Get current epoch proposals"
+description: "Get all proposals in the current epoch with their status and voting stats."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get current epoch proposals
+
+<ApiEndpoint api="v2-core" op="getCurrentProposals" />
+
+<ApiDescription api="v2-core" op="getCurrentProposals" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance-state/proposals/current'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance-state/proposals/current', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Query parameters
+
+<ApiParameters api="v2-core" op="getCurrentProposals" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getCurrentProposals" status="200" />

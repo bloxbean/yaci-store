@@ -1,0 +1,46 @@
+---
+title: "Get votes by CIP-129 gov_action_id"
+description: "Votes on the governance action identified by its CIP-129 bech32 ID (gov_action1...), sorted by slot."
+---
+
+import { Tabs } from 'nextra/components'
+import { ApiEndpoint, ApiParameters, ApiRequestBody, ApiResponse, ApiDescription } from '@/components/api-reference'
+
+# Get votes by CIP-129 gov\_action\_id
+
+<ApiEndpoint api="v2-core" op="getVotingProceduresByGovActionId" />
+
+<ApiDescription api="v2-core" op="getVotingProceduresByGovActionId" />
+
+<Tabs items={['cURL', 'JavaScript']} storageKey="api-code-sample">
+  <Tabs.Tab>
+```bash
+curl --request GET \
+  --url 'http://localhost:8080/api/v1/governance/proposals/gov-action-id/gov_action1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq/votes'
+```
+  </Tabs.Tab>
+  <Tabs.Tab>
+```js
+const response = await fetch('http://localhost:8080/api/v1/governance/proposals/gov-action-id/gov_action1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq/votes', {
+  method: 'GET'
+})
+const data = await response.json()
+```
+  </Tabs.Tab>
+</Tabs>
+
+## Parameters
+
+### Path parameters
+
+<ApiParameters api="v2-core" op="getVotingProceduresByGovActionId" location="path" />
+
+### Query parameters
+
+<ApiParameters api="v2-core" op="getVotingProceduresByGovActionId" location="query" />
+
+## Responses
+
+### 200 OK
+
+<ApiResponse api="v2-core" op="getVotingProceduresByGovActionId" status="200" />
