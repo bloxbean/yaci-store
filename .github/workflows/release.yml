@@ -6,6 +6,9 @@ on:
   push:
     tags:
       - 'v*'
+# The repository's default workflow token is read-only; creating the GitHub release needs write.
+permissions:
+  contents: write
 jobs:
   publish:
     runs-on: ubuntu-latest
