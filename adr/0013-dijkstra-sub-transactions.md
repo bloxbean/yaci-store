@@ -44,6 +44,37 @@ rolls back past the parent, the foreign key removes its child links. The
 UTxO rollback removes the orphaned outputs and restores the inputs they
 spent. Reapplying the block must recreate each effect once.
 
+### Which certificate is latest?
+
+Within one block transaction, the ledger applies children in encoded order,
+then the parent. Certificate indexes restart in each body. To rank the latest
+delegation for a stake address, retain the enclosing `tx_index` and the
+nullable `sub_tx_index` on each delegation. Sort by slot and transaction
+index first. Within that transaction, rank the parent first when reading
+newest to oldest, then children by descending position, then certificates
+within each body by descending index. An ordinary top-level row has a null
+child position. Use the same order wherever two certificate positions are
+compared, including deregistrations in the stake snapshot.
+[Dijkstra ledger order](https://github.com/IntersectMBO/cardano-ledger/blob/4c43974d0e1f6e8f7a1baf740ddf90f6afe16e13/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/Ledger.hs#L401-L435) ·
+[Child sequence](https://github.com/IntersectMBO/cardano-ledger/blob/4c43974d0e1f6e8f7a1baf740ddf90f6afe16e13/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/SubLedgers.hs#L139-L146) ·
+[Store's current delegation ranking](https://github.com/bloxbean/yaci-store/blob/7482916a00e1b7c5fbf2b040ff908fe8588ffd24/aggregates/adapot/src/main/java/com/bloxbean/cardano/yaci/store/adapot/snapshot/StakeSnapshotService.java#L109-L126)
+
+### How much reaches the treasury?
+
+Store each body's own donation (key 22) on its row. For the epoch total,
+sum donations from valid top-level transactions and their applied children.
+The ledger golden example carries 1 ADA in the parent and 1 ADA in its
+child. A parent-only sum returns 1 ADA. The proposed query counts both
+contributions, preserves the parent's signed amount, and returns 2 ADA on
+adoption and replay. A rollback removes the child contribution with its
+parent. A phase-2 failure contributes neither amount.
+[Ledger golden transaction](https://github.com/IntersectMBO/cardano-ledger/blob/95b369053fd32422695a81fb7d5289d6dd35eee2/eras/dijkstra/impl/golden/tx.cbor) ·
+[Child donation and validity](https://github.com/IntersectMBO/cardano-ledger/blob/4c43974d0e1f6e8f7a1baf740ddf90f6afe16e13/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/SubUtxo.hs#L253-L262) ·
+[Parent donation](https://github.com/IntersectMBO/cardano-ledger/blob/4c43974d0e1f6e8f7a1baf740ddf90f6afe16e13/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/Utxo.hs#L421-L425) ·
+[Candidate queries](../stores/utxo/src/test/resources/nested-transaction/ledger-effects.sql)
+
+### Look up a child output
+
 A lookup of the 74 ADA output can resolve its enclosing block in one join.
 
 ```sql
@@ -68,7 +99,7 @@ queries. Both designs can preserve the child's outpoint identity.
 [db-sync block insertion](https://github.com/IntersectMBO/cardano-db-sync/blob/8b548af13f62785ced9fd1daeb6f1dca6e278447/cardano-db-sync/src/Cardano/DbSync/Era/Universal/Block.hs#L111-L124) ·
 [db-sync child fee and effects](https://github.com/IntersectMBO/cardano-db-sync/blob/8b548af13f62785ced9fd1daeb6f1dca6e278447/cardano-db-sync/src/Cardano/DbSync/Era/Shelley/Generic/Tx/Dijkstra.hs#L138-L184)
 
-## Run the representation test
+## Run the representation tests
 
 The test reads the captured CBOR with the published era-aware Yaci decoder.
 It loads Store's transaction and UTxO table definitions and adds the proposed
@@ -87,8 +118,14 @@ permission to create temporary tables and rerun the same command. The
 PostgreSQL test uses only the session's temporary schema.
 
 ```sh
-./gradlew :stores:utxo:test --tests '*NestedTransactionRepresentationTest' --rerun-tasks
+./gradlew :stores:utxo:test --tests '*NestedTransactionRepresentationTest' --tests '*NestedLedgerEffectsTest' --rerun
 ```
+
+The ledger-effects tests use Store's staking and transaction schemas.
+Synthetic delegations demonstrate when sorting only by certificate index
+selects the wrong pool. The donation test decodes the ledger golden CBOR,
+checks duplicate delivery, rollback, replay and phase-2 failure, and
+preserves an earlier epoch's ordinary donation.
 
 ## Decisions before integration
 
@@ -98,9 +135,10 @@ PostgreSQL test uses only the session's temporary schema.
 - How should Store retain placement when a later certification repeats a
   hash and only the later block rolls back? Decide the query semantics for
   multiple occurrences before adding uniqueness on the child hash.
-- The executable projection covers identity, ordinary outputs and parent
-  fees. Before enabling child effects, exercise input restoration,
-  multi-asset history, collateral, mint, withdrawals, scripts and governance
+- The executable projection covers identity, ordinary outputs, parent
+  fees, delegation ordering and treasury donations. Before enabling child
+  effects, exercise input restoration, multi-asset history, collateral,
+  mint, withdrawals, scripts and governance
   with their Store writers. Check sequential and parallel sync, existing
   Conway queries, pruning and snapshot restoration on the chosen branch.
   [Indexing requirements](https://github.com/bloxbean/yaci-store/issues/1437) ·
