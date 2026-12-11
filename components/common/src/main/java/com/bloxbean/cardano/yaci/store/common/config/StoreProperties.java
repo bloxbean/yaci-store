@@ -56,6 +56,8 @@ public class StoreProperties { //TODO - replace this with YaciStoreProperties fr
     //For yaci devkit integration
     private boolean devkitNode;
 
+    private String devkitAdminUrl;
+
     @Builder.Default
     private int blockDiffToStartSyncProtocol = 2000;
 
