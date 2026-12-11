@@ -1,5 +1,7 @@
 package com.bloxbean.cardano.yaci.store.core.configuration;
 
+import org.springframework.util.StringUtils;
+
 import java.io.InputStream;
 import java.net.URL;
 import java.nio.file.Files;
@@ -10,7 +12,8 @@ import java.util.zip.ZipInputStream;
 public class DevkitGenesisFetcher {
 
     public static GenesisFiles fetchDevkitGenesisFiles(String adminBaseUrl) throws Exception {
-        String genesisDownloadUrl = adminBaseUrl + "/local-cluster/api/admin/devnet/genesis/download";
+        String baseUrl = StringUtils.trimTrailingCharacter(adminBaseUrl, '/');
+        String genesisDownloadUrl = baseUrl + "/local-cluster/api/admin/devnet/genesis/download";
 
         // Use the above url to download the genesis zip file. Extract it to a temp folder and return
         try (InputStream inputStream = new URL(genesisDownloadUrl).openStream();
