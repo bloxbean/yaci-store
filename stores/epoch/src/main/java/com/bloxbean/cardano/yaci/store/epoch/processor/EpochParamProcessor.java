@@ -13,6 +13,7 @@ import com.bloxbean.cardano.yaci.store.common.domain.GovActionStatus;
 import com.bloxbean.cardano.yaci.store.common.domain.ProtocolParams;
 import com.bloxbean.cardano.yaci.store.common.util.RatifiedProposalOrder;
 import com.bloxbean.cardano.yaci.store.common.util.JsonUtil;
+import com.bloxbean.cardano.yaci.store.core.configuration.GenesisConfig;
 import com.bloxbean.cardano.yaci.store.core.service.EraService;
 import com.bloxbean.cardano.yaci.store.epoch.domain.EpochParam;
 import com.bloxbean.cardano.yaci.store.epoch.domain.ProtocolParamsProposal;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import static com.bloxbean.cardano.yaci.store.epoch.EpochStoreConfiguration.STORE_EPOCH_ENABLED;
@@ -45,6 +47,7 @@ public class EpochParamProcessor {
     private final ProposalStateClient proposalStateClient;
     private final EraService eraService;
     private final StoreProperties storeProperties;
+    private final GenesisConfig genesisConfig;
     private final DomainMapper mapper = DomainMapper.INSTANCE;
     private PPEraChangeRules ppEraChangeRules = new PPEraChangeRules();
 
@@ -159,6 +162,21 @@ public class EpochParamProcessor {
 
         //Get protocol param proposals target for this era (Signature check for validity -- //TODO)
         List<ProtocolParamsProposal> ppProposals = protocolParamsProposalStorage.getProtocolParamsProposalsByTargetEpoch(newEpoch - 1);
+
+        //Pre-Conway updates apply only when at least updateQuorum genesis delegates proposed. A quorum of 0 disables the check.
+        int updateQuorum = genesisConfig.getUpdateQuorum();
+        if (updateQuorum > 0 && !ppProposals.isEmpty()) {
+            long delegates = ppProposals.stream()
+                    .map(ProtocolParamsProposal::getKeyHash)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .count();
+            if (delegates < updateQuorum) {
+                log.info("Skipping protocol param proposals for target epoch {}: {} delegate(s), update quorum {}",
+                        newEpoch - 1, delegates, updateQuorum);
+                ppProposals = List.of();
+            }
+        }
 
         if (previousEpochParam != null)
             protocolParams.merge(previousEpochParam.getParams());

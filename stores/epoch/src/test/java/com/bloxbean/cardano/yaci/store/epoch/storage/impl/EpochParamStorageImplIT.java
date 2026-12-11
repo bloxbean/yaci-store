@@ -1,6 +1,7 @@
 package com.bloxbean.cardano.yaci.store.epoch.storage.impl;
 
 import com.bloxbean.cardano.yaci.store.common.domain.ProtocolParams;
+import com.bloxbean.cardano.yaci.store.core.configuration.GenesisConfig;
 import com.bloxbean.cardano.yaci.store.core.service.EraService;
 import com.bloxbean.cardano.yaci.store.epoch.domain.EpochParam;
 import com.bloxbean.cardano.yaci.store.epoch.storage.EpochParamStorage;
@@ -37,6 +38,9 @@ class EpochParamStorageImplIT {
 
     @MockBean
     private EraService eraService;
+
+    @MockBean
+    private GenesisConfig genesisConfig;
 
     @AfterEach
     void cleanup() {

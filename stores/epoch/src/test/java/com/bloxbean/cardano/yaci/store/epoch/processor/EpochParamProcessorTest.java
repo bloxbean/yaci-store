@@ -9,8 +9,10 @@ import com.bloxbean.cardano.yaci.store.common.config.StoreProperties;
 import com.bloxbean.cardano.yaci.store.common.domain.GovActionProposal;
 import com.bloxbean.cardano.yaci.store.common.domain.GovActionStatus;
 import com.bloxbean.cardano.yaci.store.common.domain.ProtocolParams;
+import com.bloxbean.cardano.yaci.store.core.configuration.GenesisConfig;
 import com.bloxbean.cardano.yaci.store.core.service.EraService;
 import com.bloxbean.cardano.yaci.store.epoch.domain.EpochParam;
+import com.bloxbean.cardano.yaci.store.epoch.domain.ProtocolParamsProposal;
 import com.bloxbean.cardano.yaci.store.epoch.storage.EpochParamStorage;
 import com.bloxbean.cardano.yaci.store.epoch.storage.ProtocolParamsProposalStorage;
 import com.bloxbean.cardano.yaci.store.events.EventMetadata;
@@ -51,6 +53,9 @@ class EpochParamProcessorTest {
 
     @Mock
     private StoreProperties storeProperties;
+
+    @Mock
+    private GenesisConfig genesisConfig;
 
     @InjectMocks
     private EpochParamProcessor epochParamProcessor;
@@ -308,6 +313,54 @@ class EpochParamProcessorTest {
         epochParamProcessor.handleGenesisBlockEvent(genesisBlockEvent);
 
         Mockito.verify(epochParamStorage, Mockito.never()).save(Mockito.any());
+    }
+
+    @Test
+    void preConwayProposals_belowQuorum_areNotApplied() {
+        assertThat(resolveWithProposals(5, "d1", "d2", "d3").getMaxTxSize()).isEqualTo(1000);
+    }
+
+    @Test
+    void preConwayProposals_atQuorum_areApplied() {
+        assertThat(resolveWithProposals(5, "d1", "d2", "d3", "d4", "d5").getMaxTxSize()).isEqualTo(2000);
+    }
+
+    @Test
+    void preConwayProposals_quorumZero_areApplied() {
+        assertThat(resolveWithProposals(0, "d1").getMaxTxSize()).isEqualTo(2000);
+    }
+
+    @Test
+    void preConwayProposals_sameDelegateTwice_countsOnce() {
+        assertThat(resolveWithProposals(2, "d1", "d1").getMaxTxSize()).isEqualTo(1000);
+    }
+
+    private ProtocolParams resolveWithProposals(int updateQuorum, String... delegateKeyHashes) {
+        PreEpochTransitionEvent event = PreEpochTransitionEvent.builder()
+                .epoch(28)
+                .previousEpoch(27)
+                .era(Era.Babbage)
+                .previousEra(Era.Babbage)
+                .metadata(EventMetadata.builder().slot(12961).block(177070).blockTime(1666342887).protocolMagic(1).build())
+                .build();
+
+        when(epochParamStorage.getMaxEpoch()).thenReturn(27);
+        when(genesisConfig.getUpdateQuorum()).thenReturn(updateQuorum);
+        when(epochParamStorage.getProtocolParams(27)).thenReturn(Optional.of(EpochParam.builder()
+                .params(ProtocolParams.builder().maxTxSize(1000).build()).build()));
+        when(protocolParamsProposalStorage.getProtocolParamsProposalsByTargetEpoch(27)).thenReturn(
+                java.util.Arrays.stream(delegateKeyHashes)
+                        .<ProtocolParamsProposal>map(keyHash -> ProtocolParamsProposal.builder()
+                                .keyHash(keyHash)
+                                .targetEpoch(27)
+                                .params(ProtocolParams.builder().maxTxSize(2000).build())
+                                .build())
+                        .toList());
+
+        epochParamProcessor.handleEpochChangeEvent(event);
+
+        Mockito.verify(epochParamStorage).save(argCaptor.capture());
+        return argCaptor.getValue().getParams();
     }
 
     //TODO -- Add more test cases without mock
