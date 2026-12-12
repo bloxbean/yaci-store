@@ -219,9 +219,10 @@ class Cip68TokenServiceTest {
         }
 
         @Test
-        void withoutCoMintedUserTokenEitherShapeIsAccepted() {
+        void withUnknownLabelNameAndDescriptionAreRequiredAsBefore() {
             assertThat(service.isValidMetadata(datum("name", "desc", null), null)).isTrue();
-            assertThat(service.isValidMetadata(datum("name", null, "ipfs://image"), null)).isTrue();
+            assertThat(service.isValidMetadata(datum("name", "desc", "ipfs://image"), null)).isTrue();
+            assertThat(service.isValidMetadata(datum("name", null, "ipfs://image"), null)).isFalse();
             assertThat(service.isValidMetadata(datum("name", null, null), null)).isFalse();
             assertThat(service.isValidMetadata(datum(null, "desc", "ipfs://image"), null)).isFalse();
         }

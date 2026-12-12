@@ -52,11 +52,16 @@ public class Cip68Processor {
                 cip68TokenService.extractReferenceNft(output).ifPresent(refNftAmt -> {
                     cip68DatumParser.parse(output.getInlineDatum()).ifPresent(parsed -> {
                         AssetType refNftAssetType = AssetType.fromUnit(refNftAmt.getUnit());
-                        Integer coMintedLabel = coMintedLabel(coMintedPrefixesInTx);
-                        if (!cip68TokenService.isValidMetadata(parsed, coMintedLabel)) {
+                        Integer knownLabel = coMintedLabel(coMintedPrefixesInTx);
+                        if (knownLabel == null && !cip68TokenService.isValidMetadata(parsed, null)) {
+                            // Without a co-minted user token, metadata the label-less rule rejects (an NFT update
+                            // with no description) is checked against the token's earlier label.
+                            knownLabel = previousLabel(refNftAssetType, entities);
+                        }
+                        if (!cip68TokenService.isValidMetadata(parsed, knownLabel)) {
                             return;
                         }
-                        int label = deriveLabel(refNftAssetType, coMintedLabel);
+                        int label = deriveLabel(refNftAssetType, knownLabel);
                         entities.add(buildCip68Metadata(
                                 parsed, refNftAssetType, output.getInlineDatum(), slot,
                                 output.getTxHash(), output.getTxIndex(), label));
@@ -80,15 +85,34 @@ public class Cip68Processor {
      * default-to-FT behaviour for orphan reference NFTs and odd one-off mints that don't
      * follow the standard pattern.
      */
-    private int deriveLabel(AssetType refNftAssetType, Integer coMintedLabel) {
-        if (coMintedLabel != null) {
-            return coMintedLabel;
+    private int deriveLabel(AssetType refNftAssetType, Integer knownLabel) {
+        if (knownLabel != null) {
+            return knownLabel;
         }
         // Orphan reference NFT (no co-minted user token in this tx) or non-standard mint.
         // Default to FT — the historical behaviour and the most common case in practice.
         log.debug("No CIP-68 user-token prefix co-minted with reference NFT {}/{}; defaulting label to FT (333)",
                 refNftAssetType.policyId(), refNftAssetType.assetName());
         return Cip68Constants.LABEL_FT;
+    }
+
+    /**
+     * For a reference NFT whose transaction mints no user token (typically a later metadata update): the label of
+     * its latest row, from this event or already stored, or null when it has none.
+     */
+    private Integer previousLabel(AssetType refNftAssetType, List<Cip68Metadata> pending) {
+        for (int i = pending.size() - 1; i >= 0; i--) {
+            Cip68Metadata row = pending.get(i);
+            if (refNftAssetType.policyId().equals(row.getPolicyId())
+                    && refNftAssetType.assetName().equals(row.getAssetName())) {
+                return row.getLabel();
+            }
+        }
+        return cip68MetadataRepository
+                .findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(
+                        refNftAssetType.policyId(), refNftAssetType.assetName())
+                .map(Cip68Metadata::getLabel)
+                .orElse(null);
     }
 
     /**

@@ -35,15 +35,16 @@ public class Cip68TokenService {
      * name and description, and 222 NFT and 444 RFT metadata require name and image, with description optional.
      * A 222/444 datum with a description but no image is kept too, as it was before image was considered.
      *
-     * @param label the label of the user token minted with the reference NFT, or null when none is (for example
-     *              a later metadata update); then the 222/444 rule applies, which also accepts any valid 333 datum
+     * @param label the token's label (from the user token minted with the reference NFT, or from the token's
+     *              earlier metadata), or null when it is not known; then name and description are required, as
+     *              before labels were considered
      * @return true if the metadata satisfies CIP-68's required-field constraint
      */
     public boolean isValidMetadata(ParsedCip68Datum parsed, @Nullable Integer label) {
         if (parsed.name() == null) {
             return false;
         }
-        if (label != null && label == LABEL_FT) {
+        if (label == null || label == LABEL_FT) {
             return parsed.description() != null;
         }
         return parsed.image() != null || parsed.description() != null;
