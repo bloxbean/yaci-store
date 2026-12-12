@@ -49,4 +49,34 @@ class UtxoUtilTest {
         assertThat(utxo.getBlock()).isEqualTo("Genesis");
         assertThat(utxo.getTxIndex()).isZero();
     }
+
+    @Test
+    void inlineDatumDataHashIsTheHashOfItsBytesAsOnChain() {
+        // {1: 1, 0: 0}: cardano-client-lib would sort the keys before hashing
+        AddressUtxo addressUtxo = AddressUtxo.builder()
+                .txHash("6d36c0e2f304a5c27b85b3f04e95fc015566d35aef5f061c17c70e3e8b9ee508")
+                .outputIndex(0)
+                .ownerAddr("addr_test1vz09v9yfxguvlp0zsnrpa3tdtm7el8xufp3m5lsm7qxzclgmzkket")
+                .amounts(List.of(Amt.builder().unit("lovelace").quantity(BigInteger.valueOf(5000000)).build()))
+                .inlineDatum("a201010000")
+                .build();
+
+        Utxo utxo = UtxoUtil.addressUtxoToUtxo(addressUtxo);
+
+        assertThat(utxo.getDataHash()).isEqualTo("373b2b821fd81d14f92569c08df04cc23cc24c0e2f5c8a9874f07bb8bb6592c7");
+    }
+
+    @Test
+    void storedDataHashIsKept() {
+        AddressUtxo addressUtxo = AddressUtxo.builder()
+                .txHash("6d36c0e2f304a5c27b85b3f04e95fc015566d35aef5f061c17c70e3e8b9ee508")
+                .outputIndex(0)
+                .ownerAddr("addr_test1vz09v9yfxguvlp0zsnrpa3tdtm7el8xufp3m5lsm7qxzclgmzkket")
+                .amounts(List.of(Amt.builder().unit("lovelace").quantity(BigInteger.valueOf(5000000)).build()))
+                .dataHash("923918e403bf43c34b4ef6b48eb2ee04babed17320d8d1b9ff9ad086e86f44ec")
+                .build();
+
+        assertThat(UtxoUtil.addressUtxoToUtxo(addressUtxo).getDataHash())
+                .isEqualTo("923918e403bf43c34b4ef6b48eb2ee04babed17320d8d1b9ff9ad086e86f44ec");
+    }
 }

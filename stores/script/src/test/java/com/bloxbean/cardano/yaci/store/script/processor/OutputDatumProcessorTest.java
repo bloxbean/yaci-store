@@ -1,6 +1,5 @@
 package com.bloxbean.cardano.yaci.store.script.processor;
 
-import com.bloxbean.cardano.client.plutus.spec.PlutusData;
 import com.bloxbean.cardano.yaci.core.model.TransactionBody;
 import com.bloxbean.cardano.yaci.core.model.TransactionOutput;
 import com.bloxbean.cardano.yaci.core.model.Witnesses;
@@ -39,10 +38,10 @@ class OutputDatumProcessorTest {
     private ArgumentCaptor<Collection<Datum>> datumCaptor;
 
     @Test
-    void givenDeeplyNestedInlineDatum_shouldSkipItAndSaveOtherDatums() throws Throwable {
+    void givenDeeplyNestedInlineDatum_shouldSaveItWithItsHash() throws Throwable {
         String normalDatum = "d8799f182aff"; //Constr 0 [42]
         String deepDatum = "81".repeat(100_000) + "00";
-        String normalDatumHash = PlutusData.deserialize(HexUtil.decodeHexString(normalDatum)).getDatumHash();
+        String normalDatumHash = "fcaa61fb85676101d9e3398a484674e71c45c3fd41b492682f3b0054f4cf3273";
 
         TransactionEvent transactionEvent = TransactionEvent.builder()
                 .metadata(EventMetadata.builder().slot(100).build())
@@ -82,9 +81,16 @@ class OutputDatumProcessorTest {
 
         Mockito.verify(datumStorage).saveAll(datumCaptor.capture());
         List<Datum> savedDatums = new ArrayList<>(datumCaptor.getValue());
-        assertThat(savedDatums).hasSize(1);
-        assertThat(savedDatums.get(0).getHash()).isEqualTo(normalDatumHash);
-        assertThat(savedDatums.get(0).getDatum()).isEqualTo(normalDatum);
+        //The deep datum is hashed from its bytes without being decoded, so it is saved too
+        assertThat(savedDatums).hasSize(2);
+        assertThat(savedDatums).anySatisfy(d -> {
+            assertThat(d.getHash()).isEqualTo(normalDatumHash);
+            assertThat(d.getDatum()).isEqualTo(normalDatum);
+        });
+        assertThat(savedDatums).anySatisfy(d -> {
+            assertThat(d.getHash()).isEqualTo(com.bloxbean.cardano.yaci.core.model.Datum.cborToHash(HexUtil.decodeHexString(deepDatum)));
+            assertThat(d.getDatum()).isEqualTo(deepDatum);
+        });
 
         Mockito.verify(publisher).publishEvent(Mockito.any(Object.class));
     }

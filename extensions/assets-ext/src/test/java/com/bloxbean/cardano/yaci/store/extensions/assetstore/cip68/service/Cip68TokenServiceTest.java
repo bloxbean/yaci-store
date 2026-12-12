@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.bloxbean.cardano.yaci.store.extensions.assetstore.cip68.model.Cip68Constants.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.verify;
@@ -188,22 +189,41 @@ class Cip68TokenServiceTest {
     @DisplayName("isValidMetadata")
     class IsValidMetadata {
 
-        @Test
-        void validWhenNameAndDescriptionPresent() {
-            ParsedCip68Datum m = new ParsedCip68Datum(null, "desc", null, "name", null, null, null, null, null, null);
-            assertThat(service.isValidMetadata(m)).isTrue();
+        // ParsedCip68Datum(decimals, description, logo, name, ticker, url, version, image, mediaType, properties)
+        private ParsedCip68Datum datum(String name, String description, String image) {
+            return new ParsedCip68Datum(null, description, null, name, null, null, null, image, null, null);
         }
 
         @Test
-        void invalidWhenNameMissing() {
-            ParsedCip68Datum m = new ParsedCip68Datum(null, "desc", null, null, null, null, null, null, null, null);
-            assertThat(service.isValidMetadata(m)).isFalse();
+        void fungibleTokenNeedsNameAndDescription() {
+            assertThat(service.isValidMetadata(datum("name", "desc", null), LABEL_FT)).isTrue();
+            assertThat(service.isValidMetadata(datum("name", null, "ipfs://image"), LABEL_FT)).isFalse();
+            assertThat(service.isValidMetadata(datum(null, "desc", null), LABEL_FT)).isFalse();
         }
 
         @Test
-        void invalidWhenDescriptionMissing() {
-            ParsedCip68Datum m = new ParsedCip68Datum(null, null, null, "name", null, null, null, null, null, null);
-            assertThat(service.isValidMetadata(m)).isFalse();
+        void nftAndRftNeedNameAndImageAndDescriptionIsOptional() {
+            for (int label : new int[]{LABEL_NFT, LABEL_RFT}) {
+                assertThat(service.isValidMetadata(datum("name", null, "ipfs://image"), label)).isTrue();
+                assertThat(service.isValidMetadata(datum("name", "desc", "ipfs://image"), label)).isTrue();
+                assertThat(service.isValidMetadata(datum(null, "desc", "ipfs://image"), label)).isFalse();
+                assertThat(service.isValidMetadata(datum("name", null, null), label)).isFalse();
+            }
+        }
+
+        @Test
+        void nftAndRftWithDescriptionButNoImageAreStillKept() {
+            // Accepted before image was considered; still accepted so no previously indexed row is dropped.
+            assertThat(service.isValidMetadata(datum("name", "desc", null), LABEL_NFT)).isTrue();
+            assertThat(service.isValidMetadata(datum("name", "desc", null), LABEL_RFT)).isTrue();
+        }
+
+        @Test
+        void withoutCoMintedUserTokenEitherShapeIsAccepted() {
+            assertThat(service.isValidMetadata(datum("name", "desc", null), null)).isTrue();
+            assertThat(service.isValidMetadata(datum("name", null, "ipfs://image"), null)).isTrue();
+            assertThat(service.isValidMetadata(datum("name", null, null), null)).isFalse();
+            assertThat(service.isValidMetadata(datum(null, "desc", "ipfs://image"), null)).isFalse();
         }
     }
 

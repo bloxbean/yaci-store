@@ -21,7 +21,7 @@ class ScriptUtilTest {
     private static final int DEEP_NESTING = 100_000;
 
     @Test
-    void getDatumHash_whenDatumIsDeeplyNested_shouldReturnNullInsteadOfStackOverflow() throws Exception {
+    void getDatumHash_whenDatumIsDeeplyNested_shouldHashItWithoutDecoding() throws Exception {
         String deepDatum = deeplyNestedListDatum(DEEP_NESTING);
 
         //Make sure the CCL path really overflows in this setup
@@ -30,17 +30,37 @@ class ScriptUtilTest {
 
         String datumHash = runWithSmallStack(() -> ScriptUtil.getDatumHash(deepDatum));
 
-        assertThat(datumHash).isNull();
+        assertThat(datumHash).isEqualTo(Datum.cborToHash(HexUtil.decodeHexString(deepDatum)));
     }
 
     @Test
     void getDatumHash_whenDatumIsShallow_shouldReturnHash() throws Exception {
-        String datum = deeplyNestedListDatum(3);
-        String expected = PlutusData.deserialize(HexUtil.decodeHexString(datum)).getDatumHash();
+        String datum = deeplyNestedListDatum(2); // [[0]]
 
         String datumHash = runWithSmallStack(() -> ScriptUtil.getDatumHash(datum));
 
-        assertThat(datumHash).isEqualTo(expected);
+        assertThat(datumHash).isEqualTo("cbf52500a85f3acc9ae11269cee42ce30b00ebe686877bdf310b00010b56a55d");
+    }
+
+    /**
+     * The hash is blake2b-256 of the bytes as on chain. Each of these is valid Plutus data that cardano-client-lib
+     * would re-encode differently (sorted map keys, chunked big integer, compact or unreadable constructors), so
+     * hashing its re-encoding gives another datum's hash or none.
+     */
+    @Test
+    void getDatumHash_shouldHashTheBytesAsTheyAre() throws Exception {
+        String[][] cases = {
+                {"a201010000", "373b2b821fd81d14f92569c08df04cc23cc24c0e2f5c8a9874f07bb8bb6592c7"}, // {1: 1, 0: 0}
+                {"c249010000000000000001", "50cdd52c02ddda3f6a5fe22d0ab7122d37200addfa5f209449e37d089b38164f"}, // 2^64+1
+                {"d8669f0380ff", "14ecaafa91a1452fd9f5d79210fbc85acf8d724e3377925bf94781f00fc8d97f"}, // Constr 3 [], general form
+                {"d866821bfffffffffffffffe80", "7c7ec3b66f4cb187eaf2a3d98a338c65ddfea6a08642b5a6804a23cc67baf47d"} // Constr 2^64-2 []
+        };
+        for (String[] c : cases) {
+            assertThat(ScriptUtil.getDatumHash(c[0])).as(c[0]).isEqualTo(c[1]);
+            assertThat(ScriptUtil.getDatumHash(new Datum(null, c[0], null))).as(c[0]).isEqualTo(c[1]);
+        }
+        assertThat(ScriptUtil.getDatumHash((String) null)).isNull();
+        assertThat(ScriptUtil.getDatumHash("")).isNull();
     }
 
     @Test
@@ -55,13 +75,11 @@ class ScriptUtilTest {
 
     @Test
     void getDatumHash_whenYaciDatumHasNoHash_shouldCalculateFromCbor() throws Exception {
-        String cbor = deeplyNestedListDatum(3);
-        String expected = PlutusData.deserialize(HexUtil.decodeHexString(cbor)).getDatumHash();
-        Datum datum = new Datum(null, cbor, null);
+        Datum datum = new Datum(null, deeplyNestedListDatum(2), null);
 
         String datumHash = runWithSmallStack(() -> ScriptUtil.getDatumHash(datum));
 
-        assertThat(datumHash).isEqualTo(expected);
+        assertThat(datumHash).isEqualTo("cbf52500a85f3acc9ae11269cee42ce30b00ebe686877bdf310b00010b56a55d");
     }
 
     @Test
