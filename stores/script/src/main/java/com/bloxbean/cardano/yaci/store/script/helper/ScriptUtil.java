@@ -190,19 +190,19 @@ public class ScriptUtil {
         return getDatumHash(datum.getCbor());
     }
 
+    /**
+     * The hash of a datum is blake2b-256 of its bytes as they are on chain (cardano-ledger's hashData). Decoding and
+     * re-encoding the datum first can change those bytes (map key order, integer and byte-string framing), and so the
+     * hash, so the datum is not decoded.
+     */
     public static String getDatumHash(String datumCbor) {
-        if (datumCbor == null)
+        if (StringUtil.isEmpty(datumCbor))
             return null;
 
         try {
-            PlutusData plutusData = PlutusData.deserialize(HexUtil.decodeHexString(datumCbor));
-            return plutusData.getDatumHash();
+            return Datum.cborToHash(HexUtil.decodeHexString(datumCbor));
         } catch (Exception e) {
-            log.error("Unable to deserialize and calculate datumhash for : " + datumCbor, e);
-            return null;
-        } catch (StackOverflowError e) {
-            //Deeply nested datum, CCL PlutusData deserialization is recursive
-            log.error("Unable to calculate datumhash for deeply nested datum. Datum cbor length: {}", datumCbor.length());
+            log.error("Unable to calculate datum hash for : " + datumCbor, e);
             return null;
         }
     }

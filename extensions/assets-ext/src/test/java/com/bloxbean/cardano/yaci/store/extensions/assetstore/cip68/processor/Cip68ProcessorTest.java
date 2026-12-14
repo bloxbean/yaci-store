@@ -73,7 +73,7 @@ class Cip68ProcessorTest {
 
             when(cip68TokenService.extractReferenceNft(utxo)).thenReturn(Optional.of(refNftAmt));
             when(cip68DatumParser.parse(datum)).thenReturn(Optional.of(metadata));
-            when(cip68TokenService.isValidMetadata(metadata)).thenReturn(true);
+            when(cip68TokenService.isValidMetadata(org.mockito.ArgumentMatchers.eq(metadata), org.mockito.ArgumentMatchers.any())).thenReturn(true);
 
             processor.processTransaction(buildEvent(100L, utxo));
 
@@ -159,11 +159,11 @@ class Cip68ProcessorTest {
 
             when(cip68TokenService.extractReferenceNft(utxo)).thenReturn(Optional.of(refNftAmt));
             when(cip68DatumParser.parse(datum)).thenReturn(Optional.of(metadata));
-            when(cip68TokenService.isValidMetadata(metadata)).thenReturn(false);
+            when(cip68TokenService.isValidMetadata(org.mockito.ArgumentMatchers.eq(metadata), org.mockito.ArgumentMatchers.any())).thenReturn(false);
 
             processor.processTransaction(buildEvent(100L, utxo));
 
-            verifyNoInteractions(metadataReferenceNftRepository);
+            verify(metadataReferenceNftRepository, never()).saveAll(any());
         }
     }
 
@@ -205,11 +205,84 @@ class Cip68ProcessorTest {
 
             when(cip68TokenService.extractReferenceNft(refNftUtxo)).thenReturn(Optional.of(refNftAmt));
             when(cip68DatumParser.parse(datum)).thenReturn(Optional.of(metadata));
-            when(cip68TokenService.isValidMetadata(metadata)).thenReturn(true);
+            when(cip68TokenService.isValidMetadata(org.mockito.ArgumentMatchers.eq(metadata), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
 
             processor.processTransaction(buildEvent(100L, List.of(refNftUtxo)));
 
             assertThat(captureSavedLabel()).isEqualTo(Cip68Constants.LABEL_FT);
+            verify(metadataReferenceNftRepository, never())
+                    .findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(any(), any());
+        }
+
+        @Test
+        void updateWithoutCoMintedUserTokenKeepsTheLabelOfTheStoredRow() {
+            // A later metadata update of an NFT: the tx moves the reference NFT only, the datum has no description.
+            String datum = "d8799fa24446756e6e";
+            ParsedCip68Datum metadata = new ParsedCip68Datum(
+                    null, null, null, "Update", null, null, 1L, "ipfs://image", null, null);
+            Amt refNftAmt = refNftAmount();
+            AddressUtxo refNftUtxo = AddressUtxo.builder()
+                    .txHash(TX_HASH).inlineDatum(datum).amounts(List.of(refNftAmt)).build();
+
+            when(cip68TokenService.extractReferenceNft(refNftUtxo)).thenReturn(Optional.of(refNftAmt));
+            when(cip68DatumParser.parse(datum)).thenReturn(Optional.of(metadata));
+            when(cip68TokenService.isValidMetadata(org.mockito.ArgumentMatchers.eq(metadata),
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+            when(metadataReferenceNftRepository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(
+                    POLICY_ID, REF_NFT_ASSET_NAME))
+                    .thenReturn(Optional.of(Cip68Metadata.builder()
+                            .policyId(POLICY_ID).assetName(REF_NFT_ASSET_NAME).label(Cip68Constants.LABEL_NFT).build()));
+            when(cip68TokenService.isValidMetadata(org.mockito.ArgumentMatchers.eq(metadata),
+                    org.mockito.ArgumentMatchers.eq(Cip68Constants.LABEL_NFT))).thenReturn(true);
+
+            processor.processTransaction(buildEvent(100L, List.of(refNftUtxo)));
+
+            assertThat(captureSavedLabel()).isEqualTo(Cip68Constants.LABEL_NFT);
+        }
+
+        @Test
+        void updateInTheSameEventUsesTheLabelOfTheRowJustBuilt() {
+            // Mint (co-minted with a 222 user token) and a later update of the same reference NFT in one event.
+            String mintDatum = "d8799fa34446756e6e";
+            String updateDatum = "d8799fa24446756e6e";
+            ParsedCip68Datum minted = new ParsedCip68Datum(
+                    null, "desc", null, "Mint", null, null, 1L, "ipfs://image", null, null);
+            ParsedCip68Datum updated = new ParsedCip68Datum(
+                    null, null, null, "Update", null, null, 1L, "ipfs://image2", null, null);
+            Amt refNftAmt = refNftAmount();
+            AddressUtxo mintRef = AddressUtxo.builder()
+                    .txHash(TX_HASH).inlineDatum(mintDatum).amounts(List.of(refNftAmt)).build();
+            AddressUtxo mintUser = AddressUtxo.builder().txHash(TX_HASH)
+                    .amounts(List.of(Amt.builder().unit(POLICY_ID + "000de140464c4454").quantity(BigInteger.ONE).build()))
+                    .build();
+            AddressUtxo updateRef = AddressUtxo.builder()
+                    .txHash(TX_HASH.replace('a', 'b')).inlineDatum(updateDatum).amounts(List.of(refNftAmt)).build();
+
+            when(cip68TokenService.extractReferenceNft(mintRef)).thenReturn(Optional.of(refNftAmt));
+            when(cip68TokenService.extractReferenceNft(mintUser)).thenReturn(Optional.empty());
+            when(cip68TokenService.extractReferenceNft(updateRef)).thenReturn(Optional.of(refNftAmt));
+            when(cip68DatumParser.parse(mintDatum)).thenReturn(Optional.of(minted));
+            when(cip68DatumParser.parse(updateDatum)).thenReturn(Optional.of(updated));
+            when(cip68TokenService.isValidMetadata(org.mockito.ArgumentMatchers.any(),
+                    org.mockito.ArgumentMatchers.eq(Cip68Constants.LABEL_NFT))).thenReturn(true);
+            when(cip68TokenService.isValidMetadata(org.mockito.ArgumentMatchers.eq(updated),
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
+
+            AddressUtxoEvent event = AddressUtxoEvent.builder()
+                    .metadata(EventMetadata.builder().slot(100L).build())
+                    .txInputOutputs(List.of(
+                            TxInputOutput.builder().outputs(List.of(mintRef, mintUser)).build(),
+                            TxInputOutput.builder().outputs(List.of(updateRef)).build()))
+                    .build();
+            processor.processTransaction(event);
+
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Iterable<Cip68Metadata>> captor = ArgumentCaptor.forClass(Iterable.class);
+            verify(metadataReferenceNftRepository).saveAll(captor.capture());
+            assertThat(captor.getValue()).extracting(Cip68Metadata::getLabel)
+                    .containsExactly(Cip68Constants.LABEL_NFT, Cip68Constants.LABEL_NFT);
+            verify(metadataReferenceNftRepository, never())
+                    .findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(any(), any());
         }
 
         // Helper: build a tx with the ref-NFT output + a co-minted user-token output
@@ -234,7 +307,7 @@ class Cip68ProcessorTest {
             when(cip68TokenService.extractReferenceNft(refNftUtxo)).thenReturn(Optional.of(refNftAmt));
             when(cip68TokenService.extractReferenceNft(userTokenUtxo)).thenReturn(Optional.empty());
             when(cip68DatumParser.parse(datum)).thenReturn(Optional.of(metadata));
-            when(cip68TokenService.isValidMetadata(metadata)).thenReturn(true);
+            when(cip68TokenService.isValidMetadata(org.mockito.ArgumentMatchers.eq(metadata), org.mockito.ArgumentMatchers.eq(expectedLabel))).thenReturn(true);
 
             // Both outputs in the same tx — that's how cross-output detection sees them.
             processor.processTransaction(buildEvent(100L, List.of(refNftUtxo, userTokenUtxo)));

@@ -70,7 +70,7 @@ public class Cip68Metadata {
     private Integer label;
 
     /** CIP-68 metadata 'name': variable UTF-8 string from the datum. */
-    @Column(length = 255)
+    @Column(columnDefinition = "TEXT")
     private String name;
 
     /** CIP-68 'description': arbitrary multi-sentence text; stored as TEXT. */
@@ -78,11 +78,11 @@ public class Cip68Metadata {
     private String description;
 
     /** CIP-68 'ticker': short symbol (typically only label 333/444). */
-    @Column(length = 32)
+    @Column(columnDefinition = "TEXT")
     private String ticker;
 
     /** CIP-68 'url': aligns with CIP-26 url cap of 250 chars. */
-    @Column(length = 250)
+    @Column(columnDefinition = "TEXT")
     private String url;
 
     /** CIP-68 'decimals': unsigned integer from the datum. In practice 0–19 per CIP-26 convention.
@@ -106,7 +106,7 @@ public class Cip68Metadata {
     private String image;
 
     /** CIP-68 NFT 'mediaType': MIME type of the image (e.g. image/png). */
-    @Column(name = "media_type", length = 255)
+    @Column(name = "media_type", columnDefinition = "TEXT")
     private String mediaType;
 
     @Column(nullable = false)

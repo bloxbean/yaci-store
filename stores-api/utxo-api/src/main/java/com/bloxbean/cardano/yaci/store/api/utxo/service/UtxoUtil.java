@@ -1,6 +1,6 @@
 package com.bloxbean.cardano.yaci.store.api.utxo.service;
 
-import com.bloxbean.cardano.client.plutus.spec.PlutusData;
+import com.bloxbean.cardano.client.crypto.Blake2bUtil;
 import com.bloxbean.cardano.client.util.HexUtil;
 import com.bloxbean.cardano.yaci.store.common.domain.AddressUtxo;
 import com.bloxbean.cardano.yaci.store.common.domain.Utxo;
@@ -13,12 +13,13 @@ import java.util.stream.Collectors;
 class UtxoUtil {
 
     public static Utxo addressUtxoToUtxo(AddressUtxo addressUtxo) {
-        //If datahash is not set but inline datum is there, set datahash
+        //If datahash is not set but inline datum is there, set datahash: blake2b-256 of the datum bytes as on chain,
+        //without decoding and re-encoding them, which can change the bytes and so the hash
         String dataHash = addressUtxo.getDataHash();
         try {
             if (StringUtil.isEmpty(dataHash) && !StringUtil.isEmpty(addressUtxo.getInlineDatum())) {
                 byte[] inlineDatumBytes = HexUtil.decodeHexString(addressUtxo.getInlineDatum());
-                dataHash = PlutusData.deserialize(inlineDatumBytes).getDatumHash();
+                dataHash = HexUtil.encodeHexString(Blake2bUtil.blake2bHash256(inlineDatumBytes));
             }
         } catch (Exception e) {
             log.error("Invalid inline datum found in utxo tx : {}, index: {}, inline_datum: {}", addressUtxo.getTxHash(), addressUtxo.getOutputIndex(), addressUtxo.getInlineDatum());

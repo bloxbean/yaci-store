@@ -57,19 +57,19 @@ public class Cip26Metadata {
     private String policy;
 
     /** CIP-26 name: max 50 chars (enforced by cf-tokens-cip26 validator). */
-    @Column(length = 50)
+    @Column(columnDefinition = "TEXT")
     private String name;
 
     /** CIP-26 ticker: 2-9 chars (enforced by cf-tokens-cip26 validator). */
-    @Column(length = 9)
+    @Column(columnDefinition = "TEXT")
     private String ticker;
 
     /** CIP-26 url: max 250 chars (enforced by cf-tokens-cip26 validator). */
-    @Column(length = 250)
+    @Column(columnDefinition = "TEXT")
     private String url;
 
     /** CIP-26 description: max 500 chars per spec. */
-    @Column(length = 500)
+    @Column(columnDefinition = "TEXT")
     private String description;
 
     /** CIP-26 decimals: spec range [0, 19] inclusive (well-known property 'decimals'). */
