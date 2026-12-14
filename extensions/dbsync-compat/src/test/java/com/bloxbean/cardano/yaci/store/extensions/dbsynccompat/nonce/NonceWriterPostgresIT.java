@@ -123,6 +123,22 @@ class NonceWriterPostgresIT {
                 .isNotEqualTo(golden.get(3));
     }
 
+    /**
+     * The genesis nonce is the first Shelley epoch's only when yaci's history starts at the chain start: a yaci synced
+     * from a later point (store.cardano.sync-start-slot) has its first Shelley block mid-chain.
+     */
+    @Test
+    void historyThatDoesNotStartAtTheChainStartFails() {
+        jdbc.update("update block set number = number + 100000");
+        try {
+            assertThatThrownBy(() -> writer.writeBoundary(1)).isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("block 100000").hasMessageContaining("sync-start-slot");
+            assertThat(jdbc.queryForObject("select count(*) from cexplorer.epoch_nonce", Integer.class)).isZero();
+        } finally {
+            jdbc.update("update block set number = number - 100000");
+        }
+    }
+
     /** A TPraos epoch's nonce needs yaci's extra entropy; without its epoch_param row the writer fails and retries later. */
     @Test
     void missingExtraEntropyOfATPraosEpochFails() {

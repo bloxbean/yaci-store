@@ -17,7 +17,8 @@ import java.util.Map;
  * <p>The row of epoch E is computed from every block of epoch E-1 and the stored state of epoch E-1's row, and saved
  * with {@code block}/{@code slot} of E's first block: a rollback that deletes rows past the fork point removes exactly
  * the rows whose inputs it changed. With no row yet, the first Shelley epoch's row is the genesis state
- * ({@link NonceCalculator#genesis}); the writer never replays from genesis otherwise.
+ * ({@link NonceCalculator#genesis}), which needs yaci's history to start at the chain start (else it fails); the
+ * writer never replays from genesis otherwise.
  *
  * <p>yaci's tables are read unqualified, through the connection's current schema.
  */
@@ -44,7 +45,8 @@ public class NonceWriter {
      *
      * @return rows written
      * @throws IllegalStateException if an epoch before Babbage has no {@code epoch_param} row in yaci yet (its extra
-     *                               entropy is part of the nonce); nothing should be committed, the caller retries
+     *                               entropy is part of the nonce); nothing should be committed, the caller retries;
+     *                               or if the first row is due and yaci's history does not start at the chain start
      */
     public int writeBoundary(int completedEpoch) {
         int target = completedEpoch + 1;
@@ -59,6 +61,7 @@ public class NonceWriter {
             if (firstShelley.isEmpty() || firstShelley.get(0) > target) {
                 return 0;
             }
+            requireHistoryFromChainStart();
             state = NonceCalculator.genesis(shelleyGenesisFileBytes, firstShelley.get(0));
             save(state, firstBlockOf(state.epoch()));
             written++;
@@ -73,6 +76,27 @@ public class NonceWriter {
         }
         log.debug("dbsync-compat: epoch nonce rows written up to epoch {} ({} new)", target, written);
         return written;
+    }
+
+    /**
+     * The genesis nonce is the first Shelley epoch's, and every later nonce evolves from it over every block since: so
+     * yaci's first Shelley block must be the chain's. It is when yaci's lowest block is the chain's first (number 0 or
+     * 1) or a Byron block (yaci then has every block from some Byron block on, so every Shelley block). One indexed read,
+     * only before the first row is written.
+     */
+    private void requireHistoryFromChainStart() {
+        List<Map<String, Object>> lowest = jdbc.queryForList("SELECT number, era FROM block ORDER BY number LIMIT 1");
+        if (lowest.isEmpty()) {
+            return;
+        }
+        long number = ((Number) lowest.get(0).get("number")).longValue();
+        Number era = (Number) lowest.get(0).get("era");
+        if (number > 1 && era != null && era.intValue() >= 2) {
+            throw new IllegalStateException("yaci's block history starts at block " + number + " (era " + era
+                    + "), not at the chain start: the epoch nonce evolves from the Shelley genesis over every block since, "
+                    + "so it cannot be computed. epoch_nonce needs yaci-store synced from genesis "
+                    + "(store.cardano.sync-start-slot unset)");
+        }
     }
 
     private NonceState latest() {
