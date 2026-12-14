@@ -8,11 +8,12 @@ insert into block (hash, number, slot, epoch, epoch_slot, block_time, no_of_txs,
 select lpad(to_hex(n), 64, '0'), n, n * 10, 0, n * 10, 1000 + n, 0, 6
 from generate_series(1, 20) n;
 
--- U0 block 1/0, T1 block 2/0, T1b block 2/1, Tz block 3/0, T2 block 3/1, T3 block 5/0, T9 block 9/0
+-- U0 block 1/0, T1 block 2/0, T1b block 2/1, T1c block 2/2, Tz block 3/0, T2 block 3/1, T3 block 5/0, T9 block 9/0
 insert into transaction (tx_hash, block, tx_index, slot, block_hash, invalid) values
     (repeat('01', 32), 1, 0, 10, lpad(to_hex(1), 64, '0'), false),
     (repeat('11', 32), 2, 0, 20, lpad(to_hex(2), 64, '0'), false),
     (repeat('12', 32), 2, 1, 20, lpad(to_hex(2), 64, '0'), false),
+    (repeat('13', 32), 2, 2, 20, lpad(to_hex(2), 64, '0'), false),
     (repeat('20', 32), 3, 0, 30, lpad(to_hex(3), 64, '0'), false),
     (repeat('21', 32), 3, 1, 30, lpad(to_hex(3), 64, '0'), false),
     (repeat('31', 32), 5, 0, 50, lpad(to_hex(5), 64, '0'), false),
@@ -34,6 +35,9 @@ insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_ad
     (repeat('12', 32), 0, 2, 1, 20, 'addr_test1other', 1500000,
      ('[{"unit":"lovelace","quantity":1500000},{"unit":"' || repeat('01', 28) || '00","quantity":1}]')::jsonb,
      null, null, false),
+    -- T1c#0: watched address, datum by hash d7..d7 whose CBOR first reaches yaci in block 7
+    (repeat('13', 32), 0, 2, 2, 20, 'addr_test1watched', 1400000,
+     '[{"unit":"lovelace","quantity":1400000}]', repeat('d7', 32), null, false),
     -- Tz#0: unwatched output with a datum, which must not be stored
     (repeat('20', 32), 0, 3, 0, 30, 'addr_test1other2', 1000000,
      '[{"unit":"lovelace","quantity":1000000}]', null, '182b', false),
@@ -70,5 +74,7 @@ insert into assets (id, slot, tx_hash, policy, asset_name, unit, fingerprint, qu
     (gen_random_uuid(), 30, repeat('21', 32), repeat('aa', 28), '03', repeat('aa', 28) || '03', 'asset1p03', 9, 'MINT', 3, 1),
     (gen_random_uuid(), 90, repeat('91', 32), repeat('aa', 28), '01', repeat('aa', 28) || '01', 'asset1p01', 1, 'MINT', 9, 0);
 
--- Datum by hash: the int 42
-insert into datum (hash, datum, created_at_tx, slot) values (repeat('d2', 32), '182a', repeat('21', 32), 30);
+-- Datums by hash: the int 42 (seen in block 3), the int 99 (first seen in block 7, in a tx not otherwise seeded)
+insert into datum (hash, datum, created_at_tx, slot) values
+    (repeat('d2', 32), '182a', repeat('21', 32), 30),
+    (repeat('d7', 32), '1863', repeat('71', 32), 70);

@@ -206,8 +206,10 @@ public class RangeProcessor {
     }
 
     /**
-     * Datums (inline or by hash) of watched outputs created in the range. Datums are content-addressed and shared
-     * between outputs, so the insert is idempotent; an inline use fills a cbor_md5 a hash-only use left empty.
+     * Datums of watched outputs: inline and by-hash datums of outputs created in the range, plus by-hash datums of
+     * earlier watched outputs whose CBOR first reached yaci in the range. Every lookup is bounded by toBlock. Datums
+     * are content-addressed and shared between outputs, so the insert is idempotent; an inline use fills a cbor_md5 a
+     * hash-only use left empty.
      */
     private int upsertDatums(Range r) {
         List<Map<String, Object>> rows = jdbc.queryForList(
@@ -232,21 +234,35 @@ public class RangeProcessor {
                 byHash.add(dataHash.toLowerCase(Locale.ROOT));
             }
         }
+        // (a) CBOR of by-hash datums of outputs created in the range, as yaci knew it at toBlock: a datum row counts
+        // only if it was first seen at or before toBlock's slot, so the result does not depend on how far yaci is ahead.
         byHash.removeAll(datums.keySet());
         if (!byHash.isEmpty()) {
-            List<Map<String, Object>> found = jdbc.queryForList("SELECT hash, datum FROM datum WHERE hash = ANY (?)",
-                    (Object) byHash.toArray(String[]::new));
-            for (Map<String, Object> f : found) {
-                String cbor = (String) f.get("datum");
-                if (cbor != null) {
-                    datums.put(((String) f.get("hash")).toLowerCase(Locale.ROOT), new DatumRow(HEX.parseHex(cbor), null));
-                }
-            }
+            List<Map<String, Object>> found = jdbc.queryForList(
+                    "SELECT hash, datum FROM datum WHERE hash = ANY (?) AND slot <= ?",
+                    byHash.toArray(String[]::new), r.hiSlot);
+            putByHash(datums, found);
             if (found.size() < byHash.size()) {
-                log.debug("dbsync-compat blocks {}..{}: {} datum hashes of watched outputs have no CBOR in yaci",
+                log.debug("dbsync-compat blocks {}..{}: {} datum hashes of new watched outputs have no CBOR in yaci yet",
                         r.fromBlock, r.toBlock, byHash.size() - found.size());
             }
         }
+
+        // (b) CBOR first seen in the range (often the spender's witness set, before Babbage) for a datum hash of a
+        // watched output from any block up to toBlock that has no datum row yet. Indexes: yaci's idx_datum_slot for
+        // the range; idx_address_utxo_owner_addr (yaci's create-index.sql) for watched-address outputs; the side
+        // table plus address_utxo's primary key for watched-asset outputs.
+        putByHash(datums, jdbc.queryForList(
+                "SELECT d.hash, d.datum FROM datum d "
+                        + "WHERE d.slot BETWEEN ? AND ? "
+                        + "  AND NOT EXISTS (SELECT 1 FROM " + schema + ".datum x WHERE x.hash = decode(d.hash, 'hex')) "
+                        + "  AND d.hash IN (SELECT au.data_hash FROM address_utxo au "
+                        + "                 WHERE au.owner_addr = ANY (?) AND au.data_hash IS NOT NULL AND au.block <= ? "
+                        + "                 UNION "
+                        + "                 SELECT au.data_hash FROM " + schema + ".watched_asset_output w "
+                        + "                 JOIN address_utxo au ON au.tx_hash = w.tx_hash AND au.output_index = w.output_index "
+                        + "                 WHERE au.data_hash IS NOT NULL AND w.block <= ?)",
+                r.loSlot, r.hiSlot, addresses, r.toBlock, r.toBlock));
 
         List<Object[]> upserts = new ArrayList<>(datums.size());
         for (Map.Entry<String, DatumRow> d : datums.entrySet()) {
@@ -264,6 +280,16 @@ public class RangeProcessor {
                 + "VALUES (decode(?, 'hex'), ?::jsonb, ?, ?) "
                 + "ON CONFLICT (hash) DO UPDATE SET cbor_md5 = coalesce(d.cbor_md5, EXCLUDED.cbor_md5)", upserts);
         return upserts.size();
+    }
+
+    /** Adds yaci datum rows (hash, datum hex) not already collected; an inline row, which carries cbor_md5, wins. */
+    private static void putByHash(Map<String, DatumRow> datums, List<Map<String, Object>> rows) {
+        for (Map<String, Object> row : rows) {
+            String cbor = (String) row.get("datum");
+            if (cbor != null) {
+                datums.putIfAbsent(((String) row.get("hash")).toLowerCase(Locale.ROOT), new DatumRow(HEX.parseHex(cbor), null));
+            }
+        }
     }
 
     /** Upserts the checkpoint columns; {@code data} is created as an empty JSON object and otherwise left alone. */

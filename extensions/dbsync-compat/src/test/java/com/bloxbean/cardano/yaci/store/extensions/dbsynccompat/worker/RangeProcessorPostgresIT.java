@@ -106,8 +106,9 @@ class RangeProcessorPostgresIT {
                         Map.of("tx_in_id", Ids.txId(5, 0), "tx_out_id", Ids.txId(2, 0), "tx_out_index", 1,
                                 "block", 5L, "slot", 50L));
 
-        // datums of watched outputs: inline d87980 (T1#1) and d2..d2 by hash (T2#0, T2#1); Tz's datum is not watched
-        assertThat(count("datum")).isEqualTo(2);
+        // datums of watched outputs: inline d87980 (T1#1), d2..d2 by hash (T2#0, T2#1) and d7..d7 by hash (T1c#0,
+        // CBOR seen in block 7); Tz's datum is not watched
+        assertThat(count("datum")).isEqualTo(3);
         String inlineHash = HexFormat.of().formatHex(Blake2bUtil.blake2bHash256(HexFormat.of().parseHex("d87980")));
         assertThat(jdbc.queryForMap("select value = '{\"constructor\":0,\"fields\":[]}'::jsonb as ok, encode(bytes, 'hex') as bytes, "
                 + "cbor_md5 = md5('d87980') as md5_ok from cexplorer.datum where hash = decode(?, 'hex')", inlineHash))
@@ -128,12 +129,31 @@ class RangeProcessorPostgresIT {
         reset();
 
         Checkpoint cp = GENESIS;
+        // 0..2 creates T1c#0 whose datum CBOR only appears in block 7, picked up by the 4..9 batch
         for (long to : new long[]{2, 3, 4, 9, 20}) {
             cp = processor.process(cp, to);
         }
         assertThat(cp.block()).isEqualTo(20);
         // the spends in block 5 of outputs created in block 2 are found through the side tables
         assertThat(sideTables()).isEqualTo(single);
+    }
+
+    @Test
+    void datumWhoseCborAppearsInALaterBlock() {
+        String d7 = "d7".repeat(32);
+        Checkpoint cp = processor.process(GENESIS, 5);
+        assertThat(jdbc.queryForObject("select count(*) from cexplorer.datum where hash = decode(?, 'hex')", Integer.class, d7))
+                .isZero();
+
+        processor.process(cp, 10);
+        assertThat(jdbc.queryForMap("select value = '{\"int\":99}'::jsonb as ok, encode(bytes, 'hex') as bytes, cbor_md5 "
+                + "from cexplorer.datum where hash = decode(?, 'hex')", d7))
+                .containsEntry("ok", true).containsEntry("bytes", "1863").containsEntry("cbor_md5", null);
+        Map<String, List<Map<String, Object>>> twoBatches = sideTables();
+
+        reset();
+        processor.process(GENESIS, 10);
+        assertThat(sideTables()).isEqualTo(twoBatches);
     }
 
     @Test
