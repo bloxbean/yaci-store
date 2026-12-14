@@ -57,7 +57,7 @@ public class SchemaInstaller {
     }
 
     /** Identifiers go into DDL text, where they cannot be bound as parameters. */
-    private static String requireSafe(String identifier, String what) {
+    static String requireSafe(String identifier, String what) {
         if (identifier == null || !SAFE_IDENTIFIER.matcher(identifier).matches()) {
             throw new IllegalArgumentException("Unsafe identifier '" + identifier + "' for " + what
                     + ": it must match " + SAFE_IDENTIFIER.pattern());
