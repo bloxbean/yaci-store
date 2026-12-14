@@ -11,6 +11,7 @@ import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.LagProbe;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.OwnerAddrIndexCheck;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.YaciPreconditions;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.CheckpointStore;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.CompatWorker;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.CursorReader;
@@ -108,8 +109,8 @@ public class DbSyncCompatConfiguration {
                                     WatchListSync watchListSync, RollbackHandler rollbackHandler,
                                     RangeProcessor rangeProcessor, CheckpointStore checkpointStore, CursorReader cursorReader) {
         return new CompatWorker(properties, new WorkerLock(dataSource, properties.getSchema()),
-                new SchemaInstaller(dataSource, properties), indexBuilder, watchListSync, rollbackHandler, rangeProcessor,
-                checkpointStore, cursorReader);
+                new SchemaInstaller(dataSource, properties), indexBuilder, new YaciPreconditions(dataSource), watchListSync,
+                rollbackHandler, rangeProcessor, checkpointStore, cursorReader);
     }
 
     @Bean

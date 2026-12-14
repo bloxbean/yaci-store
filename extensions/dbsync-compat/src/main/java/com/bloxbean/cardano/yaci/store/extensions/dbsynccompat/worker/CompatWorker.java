@@ -3,6 +3,7 @@ package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.YaciPreconditions;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.core.NestedExceptionUtils;
@@ -24,6 +25,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *     (a bad schema name or watch-list entry, an object in the way, a missing privilege) is retried like any other,
  *     so nothing of the module can fail yaci's startup;</li>
  *     <li>until the {@code cx_*} indexes exist, build them ({@link IndexBuilder}) and advance nothing;</li>
+ *     <li>once per process: check that yaci's tables have no rows the views cannot give ids to
+ *     ({@link YaciPreconditions}); while they have, advance nothing and retry on the backoff;</li>
  *     <li>{@link RollbackHandler#check} the checkpoint against yaci's chain;</li>
  *     <li>when the watch list changed, {@link WatchListSync#sync()} it (state {@link WorkerStatus.State#BACKFILLING}
  *     meanwhile), so nothing advances before an added identifier is backfilled;</li>
@@ -56,6 +59,7 @@ public class CompatWorker implements SmartLifecycle {
     private final WorkerLock lock;
     private final SchemaInstaller installer;
     private final IndexBuilder indexBuilder;
+    private final YaciPreconditions preconditions;
     private final WatchListSync watchListSync;
     private final RollbackHandler rollbackHandler;
     private final RangeProcessor rangeProcessor;
@@ -78,17 +82,20 @@ public class CompatWorker implements SmartLifecycle {
     // touched only by the worker thread
     private boolean installed;
     private boolean indexesReady;
+    private boolean preconditionsMet;
     private boolean errorMayBeStored = true;
     private Duration backoff;
     private int promptRetries;
 
     public CompatWorker(DbSyncCompatProperties properties, WorkerLock lock, SchemaInstaller installer,
-                        IndexBuilder indexBuilder, WatchListSync watchListSync, RollbackHandler rollbackHandler,
-                        RangeProcessor rangeProcessor, CheckpointStore checkpoints, CursorReader cursor) {
+                        IndexBuilder indexBuilder, YaciPreconditions preconditions, WatchListSync watchListSync,
+                        RollbackHandler rollbackHandler, RangeProcessor rangeProcessor, CheckpointStore checkpoints,
+                        CursorReader cursor) {
         this.properties = properties;
         this.lock = lock;
         this.installer = installer;
         this.indexBuilder = indexBuilder;
+        this.preconditions = preconditions;
         this.watchListSync = watchListSync;
         this.rollbackHandler = rollbackHandler;
         this.rangeProcessor = rangeProcessor;
@@ -229,6 +236,12 @@ public class CompatWorker implements SmartLifecycle {
                 throw new IllegalStateException("building the cx_* indexes failed (see the log); retrying");
             }
             indexesReady = true;
+        }
+        if (!preconditionsMet) {
+            // throws while yaci has rows the views cannot give ids to; retried on the backoff. Once met it stays met:
+            // yaci never writes those columns NULL again.
+            preconditions.require();
+            preconditionsMet = true;
         }
         Checkpoint cp = checkpoints.load();
         Optional<Checkpoint> fork = rollbackHandler.check(cp);

@@ -5,6 +5,7 @@ import com.bloxbean.cardano.yaci.store.events.internal.CommitEvent;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.YaciPreconditions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -409,6 +410,34 @@ class CompatWorkerPostgresIT {
         assertThat(syncs.get()).isEqualTo(1);
     }
 
+    /**
+     * yaci rows synced before yaci added tx_index (no backfill) would get NULL ids in the views: the worker advances
+     * nothing, retries on its backoff with the remedy in its error, and goes on once yaci's backfill has run.
+     */
+    @Test
+    void waitsForYaciToBackfillNullTxIndexes() {
+        addBlocks(1, 20);
+        setCursor(20);
+        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot, invalid) values (?, 3, null, 30, false)",
+                "ab".repeat(32));
+        CountingProcessor processor = new CountingProcessor();
+        CompatWorker worker = worker(processor, Duration.ofMillis(100));
+
+        worker.start();
+
+        await().atMost(SETTLE).until(() -> worker.status().state() == WorkerStatus.State.RETRYING
+                && worker.errorCount() >= 2);
+        assertThat(worker.status().lastError()).contains("transaction.tx_index").contains("backfill");
+        assertThat(storedLastError()).contains("transaction.tx_index");
+        assertThat(processor.calls.get()).isZero();
+        assertThat(checkpointBlock()).isZero();
+
+        jdbc.update("update transaction set tx_index = 0 where block = 3"); // yaci's backfill
+        await().atMost(SETTLE).until(() -> worker.status().state() == WorkerStatus.State.CURRENT);
+        assertThat(checkpointBlock()).isEqualTo(20);
+        assertThat(storedLastError()).isNull();
+    }
+
     // ---- helpers ----
 
     private CompatWorker worker(RangeProcessor processor, Duration idleWait) {
@@ -428,7 +457,7 @@ class CompatWorkerPostgresIT {
     private CompatWorker worker(IndexBuilder indexBuilder, RangeProcessor processor, WatchListSync watchListSync,
                                 CheckpointStore store, WorkerLock lock, Duration idleWait) {
         CompatWorker worker = new CompatWorker(properties, lock, new SchemaInstaller(yaciDs, properties), indexBuilder,
-                watchListSync, new RollbackHandler(yaciDs, properties), processor,
+                new YaciPreconditions(yaciDs), watchListSync, new RollbackHandler(yaciDs, properties), processor,
                 store, new CursorReader(yaciDs, 1L));
         worker.setIdleWait(idleWait);
         workers.add(worker);
