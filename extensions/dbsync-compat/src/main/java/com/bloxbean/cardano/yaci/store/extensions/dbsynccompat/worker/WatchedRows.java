@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -43,11 +44,18 @@ class WatchedRows {
         this.schema = schema;
     }
 
-    /** Blocks {@code fromBlock..toBlock} with their slot bounds: yaci indexes its tables by slot, not block number. */
-    Range range(long fromBlock, long toBlock) {
+    /**
+     * Blocks {@code fromBlock..toBlock} with their slot bounds (yaci indexes its tables by slot, not block number);
+     * empty when yaci has no block in that range.
+     */
+    Optional<Range> range(long fromBlock, long toBlock) {
         Map<String, Object> slots = jdbc.queryForMap(
                 "SELECT min(slot) AS lo, max(slot) AS hi FROM block WHERE number BETWEEN ? AND ?", fromBlock, toBlock);
-        return new Range(fromBlock, toBlock, ((Number) slots.get("lo")).longValue(), ((Number) slots.get("hi")).longValue());
+        if (slots.get("lo") == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Range(fromBlock, toBlock, ((Number) slots.get("lo")).longValue(),
+                ((Number) slots.get("hi")).longValue()));
     }
 
     /** One row per (output, unit under a scope policy) created in the range; collateral returns are skipped. */

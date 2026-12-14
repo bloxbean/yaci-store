@@ -79,12 +79,17 @@ worker, before advancing, in one transaction that holds the checkpoint row:
 - **removed identifier:** deletes the `ma_tx_out` rows of a removed policy, then the `tx_in` rows of outputs that are
   neither at a watched address nor hold a watched asset any more. Datums stay; `multi_asset` is global and stays.
 - **added identifier:** backfills its outputs, spends and datums from block 1 up to the checkpoint, with the same
-  queries as the batches, so the result is what a run that always watched it would have written.
+  queries as the batches, in slices of `worker.batch-blocks` blocks (so memory holds one slice's rows at a time), so
+  the result is what a run that always watched it would have written.
 - stores the new list and fingerprint.
 
-On the first start (nothing processed yet) only the list is stored. The backfill is a single transaction over the whole
-chain up to the checkpoint: on a synced mainnet database adding a policy scans every output and can take a long time
-and hold a long transaction; the worker reports `BACKFILLING` meanwhile.
+On the first start (nothing processed yet) only the list is stored. The slices all run in a single transaction over the
+whole chain up to the checkpoint: on a synced mainnet database adding a policy scans every output and can take a long
+time and hold a long transaction; the worker reports `BACKFILLING` meanwhile.
+
+Change the watch list with one instance running. The instance holding the worker lock brings the side tables to its
+own list before it advances, so instances configured with different lists undo each other's changes each time the
+lock moves between them (for example during a rolling deploy that changes the list).
 
 ## Epoch nonce
 

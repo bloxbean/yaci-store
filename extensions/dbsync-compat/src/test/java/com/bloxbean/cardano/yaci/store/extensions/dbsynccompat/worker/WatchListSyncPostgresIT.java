@@ -14,6 +14,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.sql.Connection;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -119,6 +120,66 @@ class WatchListSyncPostgresIT {
                 .process(new CheckpointStore(yaciDs, "cexplorer").load(), 20);
         Map<String, List<Map<String, Object>>> continued = sideTables();
         assertThat(continued).isEqualTo(freshRun(pAndQ, 20));
+    }
+
+    /**
+     * The backfill reads in slices of worker.batch-blocks blocks, so the heap holds one slice's rows at a time; the
+     * slices behave like batches and the result still equals a fresh run.
+     */
+    @Test
+    void backfillInSlicesEqualsAFreshRun() {
+        DbSyncCompatProperties onlyP = props(List.of(WATCHED), List.of(P));
+        DbSyncCompatProperties pAndQ = props(List.of(WATCHED), List.of(P, Q));
+        pAndQ.setWorkerBatchBlocks(3);
+        run(onlyP, 8);
+        List<List<Long>> slices = new ArrayList<>();
+
+        recordingSync(pAndQ, slices).sync();
+
+        assertThat(slices).containsExactly(List.of(1L, 3L), List.of(4L, 6L), List.of(7L, 8L));
+        assertThat(count("watched_asset_output where ident = 2")).isEqualTo(2);
+        assertThat(sideTables()).isEqualTo(freshRun(pAndQ, 8));
+    }
+
+    /**
+     * A Q-only output whose by-hash datum CBOR first reaches yaci in a later slice (still at or before the
+     * checkpoint) gets its datum through the late-datum lookup limited to the added policy.
+     */
+    @Test
+    void lateDatumOfAnAddedPolicyOutputIsBackfilled() {
+        String tq3 = "43".repeat(32);
+        String d6 = "d6".repeat(32);
+        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot, invalid) values (?, 5, 1, 50, false)", tq3);
+        jdbc.update("insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_addr, lovelace_amount, "
+                + "amounts, data_hash) values (?, 0, 5, 1, 50, 'addr_test1other', 1, ?::jsonb, ?)", tq3,
+                "[{\"unit\":\"lovelace\",\"quantity\":1},{\"unit\":\"" + Q + "02\",\"quantity\":3}]", d6);
+        // CBOR of d6..d6 (the int 7) first seen in block 7, in a transaction not otherwise seeded
+        jdbc.update("insert into datum (hash, datum, created_at_tx, slot) values (?, '07', ?, 70)", d6, "72".repeat(32));
+        DbSyncCompatProperties onlyP = props(List.of(WATCHED), List.of(P));
+        DbSyncCompatProperties pAndQ = props(List.of(WATCHED), List.of(P, Q));
+        pAndQ.setWorkerBatchBlocks(2);
+        run(onlyP, 8);
+        List<List<Long>> slices = new ArrayList<>();
+
+        recordingSync(pAndQ, slices).sync();
+
+        // the output is in slice 5..6, its datum's CBOR in slice 7..8
+        assertThat(slices).contains(List.of(5L, 6L), List.of(7L, 8L));
+        assertThat(jdbc.queryForMap("select value = '{\"int\":7}'::jsonb as ok, encode(bytes, 'hex') as bytes "
+                + "from cexplorer.datum where hash = decode(?, 'hex')", d6))
+                .containsEntry("ok", true).containsEntry("bytes", "07");
+        assertThat(sideTables()).isEqualTo(freshRun(pAndQ, 8));
+    }
+
+    /** A WatchListSync whose WatchedRows records the block range of every slice it reads. */
+    private WatchListSync recordingSync(DbSyncCompatProperties properties, List<List<Long>> slices) {
+        return new WatchListSync(yaciDs, properties, (jdbcTemplate, schema) -> new WatchedRows(jdbcTemplate, schema) {
+            @Override
+            int insertAssetOutputs(Range r, Scope scope) {
+                slices.add(List.of(r.fromBlock(), r.toBlock()));
+                return super.insertAssetOutputs(r, scope);
+            }
+        });
     }
 
     @Test

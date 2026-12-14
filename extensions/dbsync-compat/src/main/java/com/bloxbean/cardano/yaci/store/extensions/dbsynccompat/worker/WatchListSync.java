@@ -11,6 +11,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.util.Optional;
+import java.util.function.BiFunction;
 
 /**
  * Reconciles the side tables with a watch list changed since the last run, before the worker advances.
@@ -23,12 +25,13 @@ import javax.sql.DataSource;
  *     every {@code watched_tx_in} row whose output is neither at a watched address nor holds a watched asset any
  *     more. Datums stay (as on a rollback); {@code multi_asset} is global and is never purged;</li>
  *     <li>inserts the rows of added identifiers for blocks 1 up to the checkpoint, with {@link RangeProcessor}'s
- *     queries ({@link WatchedRows}) limited to those identifiers, so the side tables end as a run that always
- *     watched them would leave them;</li>
+ *     queries ({@link WatchedRows}) limited to those identifiers, in slices of {@code worker.batch-blocks} blocks
+ *     that behave like batches, so the side tables end as a run that always watched them would leave them and the
+ *     heap holds one slice's rows at a time;</li>
  *     <li>stores the new list and fingerprint, keeping the other keys of {@code data}.</li>
  * </ul>
  * With nothing processed yet (no checkpoint, or block 0), or no list stored by an earlier run, only the list is
- * stored. The checkpoint does not move. A backfill over a long chain is one large transaction.
+ * stored. The checkpoint does not move. A backfill over a long chain is still one long transaction.
  */
 @Slf4j
 public class WatchListSync {
@@ -44,16 +47,24 @@ public class WatchListSync {
     private final String schema;
     private final WatchList configured;
     private final String fingerprint;
+    private final long sliceBlocks;
 
     public WatchListSync(DataSource dataSource, DbSyncCompatProperties properties) {
+        this(dataSource, properties, WatchedRows::new);
+    }
+
+    /** @param watchedRows makes the row writer from the JDBC template and the schema; a test hook */
+    WatchListSync(DataSource dataSource, DbSyncCompatProperties properties,
+                  BiFunction<JdbcTemplate, String, WatchedRows> watchedRows) {
         this.jdbc = new JdbcTemplate(dataSource);
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         this.schema = SchemaInstaller.requireSafe(properties.getSchema(), "store.dbsync-compat.schema");
         this.checkpoints = new CheckpointStore(jdbc, schema);
-        this.watchedRows = new WatchedRows(jdbc, schema);
+        this.watchedRows = watchedRows.apply(jdbc, schema);
         this.configured = WatchList.of(properties);
         this.fingerprint = configured.fingerprint();
+        this.sliceBlocks = Math.max(1, properties.getWorkerBatchBlocks());
     }
 
     /** True when the side tables were built for another watch list (or none is recorded yet). One indexed read. */
@@ -129,11 +140,22 @@ public class WatchListSync {
         }
         log.info("dbsync-compat: watch list gained {} addresses and {} policies; backfilling blocks 1..{}",
                 added.addresses().size(), added.policies().size(), cp.block());
-        WatchedRows.Range r = watchedRows.range(1, cp.block());
         WatchedRows.Scope scope = WatchedRows.Scope.added(added);
-        int outputs = watchedRows.insertAssetOutputs(r, scope);
-        int spends = watchedRows.insertTxIns(r, scope);
-        int datums = watchedRows.upsertDatums(r, scope);
+        int outputs = 0;
+        int spends = 0;
+        int datums = 0;
+        // Slices of worker.batch-blocks, like batches, so the heap holds one slice's rows at a time; each slice sees
+        // the rows of the slices before it (spends of earlier outputs, late datum CBOR), as a batch does.
+        for (long from = 1; from <= cp.block(); from += sliceBlocks) {
+            Optional<WatchedRows.Range> slice = watchedRows.range(from, Math.min(from + sliceBlocks - 1, cp.block()));
+            if (slice.isEmpty()) {
+                continue; // yaci has no block here (it started syncing later)
+            }
+            WatchedRows.Range r = slice.get();
+            outputs += watchedRows.insertAssetOutputs(r, scope);
+            spends += watchedRows.insertTxIns(r, scope);
+            datums += watchedRows.upsertDatums(r, scope);
+        }
         log.info("dbsync-compat: backfill to block {}: {} watched outputs, {} watched spends, {} datums",
                 cp.block(), outputs, spends, datums);
     }

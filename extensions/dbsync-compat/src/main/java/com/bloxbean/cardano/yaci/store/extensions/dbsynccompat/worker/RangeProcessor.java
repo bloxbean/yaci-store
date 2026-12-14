@@ -91,7 +91,7 @@ public class RangeProcessor {
         if (last.size() != 1) {
             throw new IllegalStateException("expected one yaci block with number " + toBlock + ", found " + last.size());
         }
-        WatchedRows.Range r = watchedRows.range(fromBlock, toBlock);
+        WatchedRows.Range r = watchedRows.range(fromBlock, toBlock).orElseThrow(); // toBlock exists, checked above
 
         int assets = insertMultiAssets(r);
         int outputs = watchedRows.insertAssetOutputs(r, scope);
