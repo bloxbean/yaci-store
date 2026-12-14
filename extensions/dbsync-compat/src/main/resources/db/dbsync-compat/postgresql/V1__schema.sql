@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS ${schema}.multi_asset (
 );
 CREATE INDEX IF NOT EXISTS cx_multi_asset_policy_name     ON ${schema}.multi_asset (policy, name);
 CREATE INDEX IF NOT EXISTS cx_multi_asset_policy_name_hex ON ${schema}.multi_asset ((encode(policy, 'hex')), (encode(name, 'hex')));
+-- rollbacks delete multi_asset rows first minted past the fork point
+CREATE INDEX IF NOT EXISTS cx_multi_asset_first_block     ON ${schema}.multi_asset (first_block);
 
 -- datum: db-sync detailed-schema JSON for the datums of watched outputs.
 CREATE TABLE IF NOT EXISTS ${schema}.datum (
@@ -37,6 +39,13 @@ CREATE TABLE IF NOT EXISTS ${schema}.epoch_nonce (
 
 -- watched_tx_in: spends of watched outputs only (a view over all of tx_input made the planner walk
 -- every spend in a window). block and slot are the spending block, kept for rollback.
+-- yaci's block hash of each of the newest 2160 processed blocks (Cardano's k), written with the checkpoint; a
+-- rollback's fork point is the highest of them yaci still has.
+CREATE TABLE IF NOT EXISTS ${schema}.recent_block (
+  block bigint      PRIMARY KEY,
+  hash  varchar(64) NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS ${schema}.watched_tx_in (
   tx_in_id     bigint   NOT NULL,
   tx_out_id    bigint   NOT NULL,

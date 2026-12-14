@@ -3,8 +3,6 @@ package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
 import com.bloxbean.cardano.client.crypto.Blake2bUtil;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -24,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Rollback by block hash. The old chain is seed-chain.sql (blocks 1-20) plus, past block 11, a mint of a watched-policy
@@ -37,7 +36,6 @@ class RollbackHandlerPostgresIT {
     private static final String WATCHED_ADDRESS = "addr_test1watched";
     private static final String P = "aa".repeat(28);
     private static final Checkpoint GENESIS = new Checkpoint(0, 0, null);
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final String ORPHAN_DATUM = "d87a80"; // inline datum of an old-chain output in block 13
 
     @Container
@@ -99,7 +97,7 @@ class RollbackHandlerPostgresIT {
         assertThat(countWhere("watched_tx_in", "true")).isEqualTo(2);
         assertThat(countWhere("multi_asset", "true")).isEqualTo(4);
         assertThat(countWhere("datum", "hash = decode('" + inlineDatumHash(ORPHAN_DATUM) + "', 'hex')")).isEqualTo(1);
-        // the checkpoint and the recent-hash list moved back to the fork in the same transaction
+        // the checkpoint and recent_block moved back to the fork in the same transaction
         assertThat(jdbc.queryForMap("select block, slot, block_hash from store_state where state_id = 'dbsync_compat'"))
                 .containsEntry("block", 11L).containsEntry("slot", 110L).containsEntry("block_hash", blockHash(11));
         assertThat(recentHashes()).isEqualTo(pairs(1, 11));
@@ -115,7 +113,7 @@ class RollbackHandlerPostgresIT {
 
         assertThat(caughtUp).isEqualTo(fresh).isEqualTo(new Checkpoint(20, 200, newHash(20)));
         Map<String, List<Map<String, Object>>> freshTables = sideTables();
-        for (String table : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "epoch_nonce")) {
+        for (String table : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "epoch_nonce", "recent_block")) {
             assertThat(afterRollback.get(table)).as(table).isEqualTo(freshTables.get(table));
         }
         // datum: the fresh run's rows plus the orphan of the old chain, which a rollback leaves
@@ -183,6 +181,35 @@ class RollbackHandlerPostgresIT {
     }
 
     @Test
+    void processRejectsAForkThatHappensAfterCheck() {
+        Checkpoint cp = processor.process(GENESIS, 20);
+        assertThat(handler.check(cp)).isEmpty();
+        // yaci rolls back below the checkpoint between check() and process(), then syncs past it
+        forkAt12();
+        jdbc.update("insert into block (hash, number, slot, epoch, epoch_slot, block_time, no_of_txs, era) "
+                + "values (?, 21, 210, 1, 210, 1021, 0, 6)", newHash(21));
+        Map<String, List<Map<String, Object>>> before = sideTables();
+        Map<String, Object> stateBefore = state();
+
+        assertThatThrownBy(() -> processor.process(cp, 21)).isInstanceOf(ChainMovedException.class);
+        assertThat(sideTables()).isEqualTo(before);
+        assertThat(state()).isEqualTo(stateBefore);
+
+        // the same window after check() returned a fork: yaci moves again below the fork point
+        Checkpoint fork = handler.check(cp).orElseThrow();
+        assertThat(fork.block()).isEqualTo(11);
+        jdbc.update("update block set hash = 'e' || substr(hash, 2) where number = 11");
+        Map<String, List<Map<String, Object>>> atFork = sideTables();
+        assertThatThrownBy(() -> processor.process(fork, 21)).isInstanceOf(ChainMovedException.class);
+        assertThat(sideTables()).isEqualTo(atFork);
+
+        // back through check(): the fork is now 10, and processing from there succeeds
+        Checkpoint fork2 = handler.check(fork).orElseThrow();
+        assertThat(fork2).isEqualTo(new Checkpoint(10, 100, blockHash(10)));
+        assertThat(processor.process(fork2, 21).blockHash()).isEqualTo(newHash(21));
+    }
+
+    @Test
     void recentHashListIsCappedAndKeepsOtherKeys() {
         jdbc.update("insert into block (hash, number, slot, epoch, epoch_slot, block_time, no_of_txs, era) "
                 + "select lpad(to_hex(n), 64, '0'), n, n * 10, 0, n * 10, 1000 + n, 0, 6 from generate_series(21, 2300) n");
@@ -193,7 +220,9 @@ class RollbackHandlerPostgresIT {
         processor.process(cp, 2300);
 
         assertThat(recentHashes()).isEqualTo(pairs(141, 2300));
-        assertThat(data().get("keep").asInt()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from cexplorer.recent_block", Integer.class)).isEqualTo(2160);
+        assertThat(jdbc.queryForObject("select data from store_state where state_id = 'dbsync_compat'", String.class))
+                .isEqualTo("{\"keep\":1}");
     }
 
     // --- chain fixtures ---------------------------------------------------------------------------------------
@@ -274,7 +303,7 @@ class RollbackHandlerPostgresIT {
     // --- helpers ----------------------------------------------------------------------------------------------
 
     private void reset() {
-        for (String t : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "epoch_nonce")) {
+        for (String t : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "epoch_nonce", "recent_block")) {
             jdbc.update("delete from cexplorer." + t);
         }
         jdbc.update("delete from store_state");
@@ -290,6 +319,7 @@ class RollbackHandlerPostgresIT {
                 + "from cexplorer.datum order by hash"));
         tables.put("epoch_nonce", jdbc.queryForList("select epoch, encode(nonce, 'hex') nonce, slot, block "
                 + "from cexplorer.epoch_nonce order by epoch"));
+        tables.put("recent_block", jdbc.queryForList("select block, hash from cexplorer.recent_block order by block"));
         return tables;
     }
 
@@ -297,18 +327,10 @@ class RollbackHandlerPostgresIT {
         return jdbc.queryForMap("select block, slot, block_hash, data from store_state where state_id = 'dbsync_compat'");
     }
 
-    private JsonNode data() {
-        try {
-            return JSON.readTree(jdbc.queryForObject("select data from store_state where state_id = 'dbsync_compat'", String.class));
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
     private List<List<Object>> recentHashes() {
         List<List<Object>> pairs = new ArrayList<>();
-        for (JsonNode p : data().path("recentHashes")) {
-            pairs.add(List.of(p.get(0).asLong(), p.get(1).asText()));
+        for (Map<String, Object> r : jdbc.queryForList("select block, hash from cexplorer.recent_block order by block")) {
+            pairs.add(List.of(((Number) r.get("block")).longValue(), r.get("hash")));
         }
         return pairs;
     }

@@ -9,18 +9,16 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
  * Follows yaci's rollbacks by block hash. yaci deletes and replaces its own rows on a fork; the side tables, written
  * outside yaci's transaction, notice by comparing the checkpoint's block hash with yaci's {@code block} table.
  *
- * <p>On a mismatch the fork point is the highest block of the checkpoint's recent-hash list (see
+ * <p>On a mismatch the fork point is the highest block recorded in {@code recent_block} (see
  * {@link CheckpointStore}) whose hash yaci still has at that number. In one transaction every side row past the fork
- * is deleted ({@code watched_asset_output}, {@code watched_tx_in} and {@code epoch_nonce} by {@code block},
- * {@code multi_asset} by {@code first_block}), the list is cut at the fork and the checkpoint moves there, so
+ * is deleted ({@code watched_asset_output}, {@code watched_tx_in}, {@code epoch_nonce} and {@code recent_block} by
+ * block, {@code multi_asset} by {@code first_block}) and the checkpoint moves to the fork, so
  * {@link RangeProcessor} then rebuilds exactly what a fresh run over the new chain would. Datum rows are
  * content-addressed and stay. If no stored block matches, the side tables are rebuilt from block 0.
  */
@@ -38,8 +36,8 @@ public class RollbackHandler {
         this.jdbc = new JdbcTemplate(dataSource);
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        this.checkpoints = new CheckpointStore(jdbc);
         this.schema = SchemaInstaller.requireSafe(properties.getSchema(), "store.dbsync-compat.schema");
+        this.checkpoints = new CheckpointStore(jdbc, schema);
     }
 
     /**
@@ -48,41 +46,21 @@ public class RollbackHandler {
      * yaci no longer has (rolled back below it, not yet re-synced) counts as a mismatch.
      */
     public Optional<Checkpoint> check(Checkpoint cp) {
-        if (cp.block() <= 0 || (cp.blockHash() != null && cp.blockHash().equals(hashAt(cp.block())))) {
+        if (cp.block() <= 0 || (cp.blockHash() != null && cp.blockHash().equals(checkpoints.yaciHash(cp.block())))) {
             return Optional.empty();
         }
         return Optional.of(transaction.execute(status -> rollBack(cp)));
     }
 
-    private String hashAt(long block) {
-        List<String> hashes = jdbc.queryForList("SELECT hash FROM block WHERE number = ?", String.class, block);
-        return hashes.size() == 1 ? hashes.get(0) : null;
-    }
-
     private Checkpoint rollBack(Checkpoint cp) {
-        CheckpointStore.State state = checkpoints.load();
-        List<CheckpointStore.BlockHash> recent = state.recent();
-
-        // One query over all stored pairs: the highest one yaci still has, not above the checkpoint.
-        List<Map<String, Object>> match = jdbc.queryForList(
-                "SELECT b.number, b.slot, b.hash "
-                        + "FROM unnest(?::bigint[], ?::text[]) AS p(number, hash) "
-                        + "JOIN block b ON b.number = p.number AND b.hash = p.hash "
-                        + "WHERE p.number <= ? "
-                        + "ORDER BY b.number DESC LIMIT 1",
-                recent.stream().map(CheckpointStore.BlockHash::block).toArray(Long[]::new),
-                recent.stream().map(CheckpointStore.BlockHash::hash).toArray(String[]::new),
-                cp.block());
-
+        Optional<Checkpoint> match = checkpoints.highestOnYaciChain(cp.block());
         Checkpoint fork;
-        if (match.isEmpty()) {
-            log.warn("dbsync-compat: none of the {} stored block hashes up to block {} is on yaci's chain any more; "
-                    + "rebuilding the side tables from block 0", recent.size(), cp.block());
-            fork = GENESIS;
+        if (match.isPresent()) {
+            fork = match.get();
         } else {
-            Map<String, Object> m = match.get(0);
-            fork = new Checkpoint(((Number) m.get("number")).longValue(), ((Number) m.get("slot")).longValue(),
-                    (String) m.get("hash"));
+            log.warn("dbsync-compat: none of the {} recorded block hashes up to block {} is on yaci's chain any more; "
+                    + "rebuilding the side tables from block 0", checkpoints.recentCount(), cp.block());
+            fork = GENESIS;
         }
 
         long f = fork.block();
@@ -91,7 +69,8 @@ public class RollbackHandler {
         int assets = jdbc.update("DELETE FROM " + schema + ".multi_asset WHERE first_block > ?", f);
         int nonces = jdbc.update("DELETE FROM " + schema + ".epoch_nonce WHERE block > ?", f);
 
-        checkpoints.save(fork, state, recent.stream().filter(b -> b.block() <= f).toList());
+        checkpoints.cutRecent(f);
+        checkpoints.save(fork);
         log.info("dbsync-compat: rollback from block {} to fork block {}: deleted {} watched outputs, {} watched spends, "
                 + "{} multi_asset, {} epoch nonces", cp.block(), f, outputs, spends, assets, nonces);
         return fork;

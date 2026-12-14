@@ -66,7 +66,17 @@ class SchemaInstallerPostgresIT {
                 .contains("idx_a", "idx_b");
         assertThat(jdbc.queryForList(
                 "select tablename from pg_tables where schemaname = 'cexplorer'", String.class))
-                .contains("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "epoch_nonce", "index_name_holder");
+                .contains("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "epoch_nonce", "index_name_holder",
+                        "recent_block");
+        // rollbacks delete multi_asset rows by first_block; recent_block is keyed by block
+        assertThat(jdbc.queryForList("select indexdef from pg_indexes where schemaname = 'cexplorer' and tablename = 'multi_asset'",
+                String.class)).anyMatch(d -> d.endsWith("(first_block)"));
+        assertThat(jdbc.queryForMap("select data_type, is_nullable from information_schema.columns "
+                + "where table_schema = 'cexplorer' and table_name = 'recent_block' and column_name = 'hash'"))
+                .containsEntry("data_type", "character varying").containsEntry("is_nullable", "NO");
+        assertThat(jdbc.queryForObject("select count(*) from information_schema.table_constraints "
+                + "where table_schema = 'cexplorer' and table_name = 'recent_block' and constraint_type = 'PRIMARY KEY'", Integer.class))
+                .isEqualTo(1);
 
         try (Connection c = yaciDs.getConnection();
              var rs = c.createStatement().executeQuery("select block_no from cexplorer.block limit 0")) {

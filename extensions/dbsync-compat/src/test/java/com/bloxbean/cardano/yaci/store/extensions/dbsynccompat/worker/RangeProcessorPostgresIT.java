@@ -5,8 +5,6 @@ import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatPrope
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.AssetPositions;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.Ids;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -120,13 +118,11 @@ class RangeProcessorPostgresIT {
                 .containsEntry("ok", true).containsEntry("bytes", "182a").containsEntry("cbor_md5", null);
 
         assertThat(jdbc.queryForMap("select block, slot, block_hash, data from store_state where state_id = 'dbsync_compat'"))
-                .containsEntry("block", 20L).containsEntry("slot", 200L).containsEntry("block_hash", blockHash(20));
-        // data holds only the recent-hash list: one [block, hash] pair per processed block, oldest first
-        JsonNode data = data();
-        assertThat(data.size()).isEqualTo(1);
-        assertThat(data.get("recentHashes")).hasSize(20);
-        assertThat(data.get("recentHashes").get(0).toString()).isEqualTo("[1,\"" + blockHash(1) + "\"]");
-        assertThat(data.get("recentHashes").get(19).toString()).isEqualTo("[20,\"" + blockHash(20) + "\"]");
+                .containsEntry("block", 20L).containsEntry("slot", 200L).containsEntry("block_hash", blockHash(20))
+                .containsEntry("data", "{}");
+        // one recent_block row per processed block, with yaci's hash
+        assertThat(jdbc.queryForList("select block, hash from cexplorer.recent_block order by block"))
+                .isEqualTo(jdbc.queryForList("select number as block, hash from block order by number"));
     }
 
     @Test
@@ -214,6 +210,7 @@ class RangeProcessorPostgresIT {
         assertThat(count("watched_asset_output")).isEqualTo(1);
         assertThat(count("watched_tx_in")).isZero();
         assertThat(count("datum")).isZero();
+        assertThat(count("recent_block")).isZero();
         assertThat(jdbc.queryForMap("select block, slot, block_hash, data from store_state where state_id = 'dbsync_compat'"))
                 .containsEntry("block", 0L).containsEntry("slot", 0L).containsEntry("block_hash", null)
                 .containsEntry("data", "{\"keep\":1}");
@@ -223,8 +220,9 @@ class RangeProcessorPostgresIT {
         processor.process(GENESIS, 20);
         assertThat(jdbc.queryForList("select id from cexplorer.multi_asset order by id", Long.class))
                 .containsExactly(1L, 2L, 3L, 4L);
-        assertThat(data().get("keep").asInt()).isEqualTo(1);
-        assertThat(data().get("recentHashes")).hasSize(20);
+        assertThat(jdbc.queryForObject("select data from store_state where state_id = 'dbsync_compat'", String.class))
+                .isEqualTo("{\"keep\":1}");
+        assertThat(count("recent_block")).isEqualTo(20);
     }
 
     @Test
@@ -263,13 +261,30 @@ class RangeProcessorPostgresIT {
     }
 
     @Test
+    void checkpointNoLongerOnYaciChainIsRejected() {
+        Checkpoint cp = processor.process(GENESIS, 10);
+        Map<String, List<Map<String, Object>>> before = sideTables();
+        Map<String, Object> stateBefore = jdbc.queryForMap("select block, slot, block_hash, data from store_state");
+        jdbc.update("update block set hash = 'e' || substr(hash, 2) where number = 10");
+
+        assertThatThrownBy(() -> processor.process(cp, 20)).isInstanceOf(ChainMovedException.class);
+        // a checkpoint block yaci no longer has at all is rejected too
+        jdbc.update("delete from block where number = 10");
+        assertThatThrownBy(() -> processor.process(cp, 20)).isInstanceOf(ChainMovedException.class);
+
+        assertThat(sideTables()).isEqualTo(before);
+        assertThat(count("recent_block")).isEqualTo(10);
+        assertThat(jdbc.queryForMap("select block, slot, block_hash, data from store_state")).isEqualTo(stateBefore);
+    }
+
+    @Test
     void toBlockBeyondYaciIsRejected() {
         assertThatThrownBy(() -> processor.process(GENESIS, 21)).isInstanceOf(IllegalArgumentException.class);
         assertThat(jdbc.queryForObject("select count(*) from store_state", Integer.class)).isZero();
     }
 
     private void reset() {
-        for (String t : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "datum")) {
+        for (String t : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "recent_block")) {
             jdbc.update("delete from cexplorer." + t);
         }
         jdbc.update("delete from store_state");
@@ -283,15 +298,6 @@ class RangeProcessorPostgresIT {
                 "watched_tx_in", jdbc.queryForList("select * from cexplorer.watched_tx_in order by tx_out_id, tx_out_index"),
                 "datum", jdbc.queryForList("select encode(hash, 'hex') h, value::text v, encode(bytes, 'hex') b, cbor_md5 "
                         + "from cexplorer.datum order by hash"));
-    }
-
-    private JsonNode data() {
-        try {
-            return new ObjectMapper().readTree(
-                    jdbc.queryForObject("select data from store_state where state_id = 'dbsync_compat'", String.class));
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private int count(String table) {
