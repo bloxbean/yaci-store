@@ -51,17 +51,20 @@ public class RangeProcessor {
     private final NonceWriter nonceWriter;
     private final String schema;
     private final WatchedRows watchedRows;
-    private final WatchedRows.Scope scope;
+    private final DbSyncCompatProperties properties;
+    private volatile WatchedRows.Scope scope;
 
     public RangeProcessor(DataSource dataSource, DbSyncCompatProperties properties, NonceWriter nonceWriter) {
         this.nonceWriter = nonceWriter;
         this.jdbc = new JdbcTemplate(dataSource);
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        this.schema = SchemaInstaller.requireSafe(properties.getSchema(), "store.dbsync-compat.schema");
+        // the schema and the watch list are checked at use, not here: a bad value must not fail the application's
+        // startup; the worker validates them (SchemaInstaller) before it runs a batch
+        this.schema = properties.getSchema();
+        this.properties = properties;
         this.checkpoints = new CheckpointStore(jdbc, schema);
         this.watchedRows = new WatchedRows(jdbc, schema);
-        this.scope = WatchedRows.Scope.all(WatchList.of(properties));
     }
 
     /**
@@ -77,10 +80,17 @@ public class RangeProcessor {
         if (toBlock <= from.block()) {
             return from;
         }
-        return transaction.execute(status -> processInTransaction(from, toBlock));
+        SchemaInstaller.requireSafe(schema, "store.dbsync-compat.schema");
+        WatchedRows.Scope s = scope;
+        if (s == null) {
+            s = WatchedRows.Scope.all(WatchList.of(properties));
+            scope = s;
+        }
+        WatchedRows.Scope batchScope = s;
+        return transaction.execute(status -> processInTransaction(from, toBlock, batchScope));
     }
 
-    private Checkpoint processInTransaction(Checkpoint from, long toBlock) {
+    private Checkpoint processInTransaction(Checkpoint from, long toBlock, WatchedRows.Scope scope) {
         // compare-and-set: the stored checkpoint, locked until commit, must be the one the batch starts from, so a
         // worker that lost its lock (and works from a stale checkpoint) can never move it backwards
         Checkpoint stored = checkpoints.loadForUpdate();

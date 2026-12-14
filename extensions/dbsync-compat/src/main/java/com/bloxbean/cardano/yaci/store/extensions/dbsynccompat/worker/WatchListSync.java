@@ -45,9 +45,10 @@ public class WatchListSync {
     private final CheckpointStore checkpoints;
     private final WatchedRows watchedRows;
     private final String schema;
-    private final WatchList configured;
-    private final String fingerprint;
+    private final DbSyncCompatProperties properties;
     private final long sliceBlocks;
+    private volatile WatchList configured;
+    private volatile String fingerprint;
 
     public WatchListSync(DataSource dataSource, DbSyncCompatProperties properties) {
         this(dataSource, properties, WatchedRows::new);
@@ -59,17 +60,31 @@ public class WatchListSync {
         this.jdbc = new JdbcTemplate(dataSource);
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        this.schema = SchemaInstaller.requireSafe(properties.getSchema(), "store.dbsync-compat.schema");
+        // the schema and the watch list are checked at use, not here: a bad value must not fail the application's
+        // startup; the worker validates them (SchemaInstaller) before it syncs
+        this.schema = properties.getSchema();
+        this.properties = properties;
         this.checkpoints = new CheckpointStore(jdbc, schema);
         this.watchedRows = watchedRows.apply(jdbc, schema);
-        this.configured = WatchList.of(properties);
-        this.fingerprint = configured.fingerprint();
         this.sliceBlocks = Math.max(1, properties.getWorkerBatchBlocks());
     }
 
     /** True when the side tables were built for another watch list (or none is recorded yet). One indexed read. */
     public boolean needsSync() {
+        configured();
         return !fingerprint.equals(checkpoints.dataText(FINGERPRINT_KEY));
+    }
+
+    /** The configured list, normalized and validated on first use (with the schema name). */
+    private WatchList configured() {
+        WatchList c = configured;
+        if (c == null) {
+            SchemaInstaller.requireSafe(schema, "store.dbsync-compat.schema");
+            c = WatchList.of(properties);
+            fingerprint = c.fingerprint();
+            configured = c;
+        }
+        return c;
     }
 
     /**

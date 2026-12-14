@@ -15,8 +15,9 @@ import java.util.List;
  *     <li>{@code UP}: the worker is {@code CURRENT} and the lag (yaci's {@code cursor_} block minus the checkpoint) is
  *     below {@link #lagAlertBlocks the threshold}; or this instance is a {@code STANDBY} (detail
  *     {@code role: standby}), which is passive and reports nothing about the active one's progress.</li>
- *     <li>{@link #DEGRADED}: building indexes, backfilling, catching up, retrying, lag at or over the threshold, the
- *     lag cannot be read, or yaci's {@value OwnerAddrIndexCheck#INDEX} is missing.</li>
+ *     <li>{@link #DEGRADED}: building indexes, backfilling, catching up, retrying (the reason then carries the error:
+ *     an install or configuration problem, an unmet yaci precondition, a failed batch), lag at or over the threshold,
+ *     the lag cannot be read, or yaci's {@value OwnerAddrIndexCheck#INDEX} is missing.</li>
  * </ul>
  * It never reports {@code DOWN} or {@code OUT_OF_SERVICE}, and never throws: a lagging extension must not fail
  * yaci-store's readiness and get it restarted. Its reads are a cached cursor and checkpoint read ({@link LagProbe})
@@ -74,7 +75,9 @@ public class DbSyncCompatHealthIndicator implements HealthIndicator {
                     + " yaci-store's create-index.sql; the extension does not build it");
         }
         if (!standby) {
-            if (status.state() != WorkerStatus.State.CURRENT) {
+            if (status.state() == WorkerStatus.State.RETRYING && status.lastError() != null) {
+                reasons.add("the worker is RETRYING: " + status.lastError());
+            } else if (status.state() != WorkerStatus.State.CURRENT) {
                 reasons.add("the worker is " + status.state());
             }
             if (!lag.ok()) {

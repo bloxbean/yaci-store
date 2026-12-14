@@ -44,6 +44,19 @@ class ShelleyGenesisFileTest {
         assertThat(hash(ShelleyGenesisFile.read(props, new DefaultResourceLoader()))).isEqualTo(PREVIEW_GENESIS_HASH);
     }
 
+    /** Sanchonet (magic 4) has a bundled file in yaci too. */
+    @Test
+    void fallsBackToYacisBundledSanchonetFile() throws Exception {
+        StoreProperties props = new StoreProperties();
+        props.setProtocolMagic(4);
+
+        byte[] bundled;
+        try (var in = getClass().getClassLoader().getResourceAsStream("store/networks/sanchonet/shelley-genesis.json")) {
+            bundled = in.readAllBytes();
+        }
+        assertThat(ShelleyGenesisFile.read(props, new DefaultResourceLoader())).isEqualTo(bundled);
+    }
+
     @Test
     void unknownNetworkWithoutAFileFails() {
         StoreProperties props = new StoreProperties();

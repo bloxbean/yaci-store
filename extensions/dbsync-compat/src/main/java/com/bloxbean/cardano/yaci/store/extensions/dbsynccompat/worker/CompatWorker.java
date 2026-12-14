@@ -2,6 +2,7 @@ package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
 
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.core.NestedExceptionUtils;
@@ -19,6 +20,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * The one thread that keeps the side tables current, outside yaci's block transaction. Each iteration:
  * <ol>
  *     <li>hold the cross-process {@link WorkerLock}, or stand by;</li>
+ *     <li>once per process: validate the configuration and install the schema ({@link SchemaInstaller}); a failure
+ *     (a bad schema name or watch-list entry, an object in the way, a missing privilege) is retried like any other,
+ *     so nothing of the module can fail yaci's startup;</li>
  *     <li>until the {@code cx_*} indexes exist, build them ({@link IndexBuilder}) and advance nothing;</li>
  *     <li>{@link RollbackHandler#check} the checkpoint against yaci's chain;</li>
  *     <li>when the watch list changed, {@link WatchListSync#sync()} it (state {@link WorkerStatus.State#BACKFILLING}
@@ -34,8 +38,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * checkpoint after {@code worker.retry-backoff}, doubling up to 10 minutes. The next success clears the error.
  * Only the lock holder writes {@code store_state}; a process without the lock keeps its error in {@link #status()}.
  *
- * <p>Not auto-started: the schema installer starts it once the schema exists. {@link #stop()} interrupts the thread
- * and joins it.
+ * <p>Not auto-started: the module's {@code ApplicationRunner} starts it after the context refresh, once yaci's own
+ * migrations have run. {@link #stop()} interrupts the thread and joins it.
  */
 @Slf4j
 public class CompatWorker implements SmartLifecycle {
@@ -48,7 +52,9 @@ public class CompatWorker implements SmartLifecycle {
     static final String LOCK_HELD = "another instance holds the dbsync-compat worker lock";
     private static final int MAX_ERROR_LENGTH = 2000;
 
+    private final DbSyncCompatProperties properties;
     private final WorkerLock lock;
+    private final SchemaInstaller installer;
     private final IndexBuilder indexBuilder;
     private final WatchListSync watchListSync;
     private final RollbackHandler rollbackHandler;
@@ -70,15 +76,18 @@ public class CompatWorker implements SmartLifecycle {
     private CountDownLatch stopSignal;
 
     // touched only by the worker thread
+    private boolean installed;
     private boolean indexesReady;
     private boolean errorMayBeStored = true;
     private Duration backoff;
     private int promptRetries;
 
-    public CompatWorker(DbSyncCompatProperties properties, WorkerLock lock, IndexBuilder indexBuilder,
-                        WatchListSync watchListSync, RollbackHandler rollbackHandler, RangeProcessor rangeProcessor,
-                        CheckpointStore checkpoints, CursorReader cursor) {
+    public CompatWorker(DbSyncCompatProperties properties, WorkerLock lock, SchemaInstaller installer,
+                        IndexBuilder indexBuilder, WatchListSync watchListSync, RollbackHandler rollbackHandler,
+                        RangeProcessor rangeProcessor, CheckpointStore checkpoints, CursorReader cursor) {
+        this.properties = properties;
         this.lock = lock;
+        this.installer = installer;
         this.indexBuilder = indexBuilder;
         this.watchListSync = watchListSync;
         this.rollbackHandler = rollbackHandler;
@@ -158,7 +167,7 @@ public class CompatWorker implements SmartLifecycle {
         return running;
     }
 
-    /** Started by the schema installer once the schema exists, not by the context refresh. */
+    /** Started by the module's ApplicationRunner after the context refresh, not by the refresh itself. */
     @Override
     public boolean isAutoStartup() {
         return false;
@@ -205,6 +214,13 @@ public class CompatWorker implements SmartLifecycle {
         if (!lock.tryAcquire()) {
             setStatus(WorkerStatus.State.STANDBY, LOCK_HELD);
             return true;
+        }
+        if (!installed) {
+            String previous = status.lastError();
+            setStatus(WorkerStatus.State.BUILDING_INDEXES, LOCK_HELD.equals(previous) ? null : previous);
+            WatchList.of(properties); // validates the watch list; the installer validates the names
+            installer.install();
+            installed = true;
         }
         if (!indexesReady) {
             String previous = status.lastError();

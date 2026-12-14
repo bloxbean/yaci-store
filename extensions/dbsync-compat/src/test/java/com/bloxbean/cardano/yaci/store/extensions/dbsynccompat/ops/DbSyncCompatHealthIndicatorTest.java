@@ -73,6 +73,8 @@ class DbSyncCompatHealthIndicatorTest {
         assertThat(h.getDetails()).containsEntry("state", state.name()).containsEntry("role", "active");
         if (state == State.RETRYING) {
             assertThat(h.getDetails()).containsEntry("lastError", "java.lang.IllegalStateException: boom");
+            // the reason says why, not only that it retries
+            assertThat((String) h.getDetails().get("reason")).contains("RETRYING").contains("boom");
         }
     }
 

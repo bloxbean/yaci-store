@@ -21,6 +21,13 @@ import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.WatchListS
 import com.bloxbean.cardano.yaci.store.starter.dbsynccompat.DbSyncCompatAutoConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.boot.health.contributor.Health;
+import org.springframework.context.ApplicationContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.health.contributor.HealthIndicator;
@@ -37,9 +44,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.time.Duration;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -75,9 +85,15 @@ class DbSyncCompatWiringPostgresIT {
     }
 
     static ApplicationContextRunner runner(DataSource dataSource) {
+        return runner(dataSource, p -> {
+        });
+    }
+
+    static ApplicationContextRunner runner(DataSource dataSource, Consumer<StoreProperties> customizer) {
         StoreProperties storeProperties = new StoreProperties();
         storeProperties.setProtocolMagic(2);
         storeProperties.setEventPublisherId(1L);
+        customizer.accept(storeProperties);
         GenesisConfig genesis = mock(GenesisConfig.class);
         when(genesis.getSecurityParam()).thenReturn(PreviewNonceFixture.SECURITY_PARAM);
         when(genesis.getActiveSlotsCoeff()).thenReturn(PreviewNonceFixture.ACTIVE_SLOTS_COEFF);
@@ -102,7 +118,7 @@ class DbSyncCompatWiringPostgresIT {
             }
             // the actuator names the contributor after the bean
             assertThat(context.getBean("dbsyncCompat")).isInstanceOf(HealthIndicator.class);
-            // started by the schema installer's ApplicationRunner, not by the context refresh
+            // started by the module's ApplicationRunner, not by the context refresh
             assertThat(context.getBean(CompatWorker.class).isRunning()).isFalse();
         });
     }
@@ -126,6 +142,85 @@ class DbSyncCompatWiringPostgresIT {
             assertThat(meters.get(DbSyncCompatMetrics.CHECKPOINT_BLOCK).gauge().value()).isEqualTo(0);
             assertThat(meters.get(DbSyncCompatMetrics.ERRORS).functionCounter().count()).isEqualTo(0);
         });
+    }
+
+    /**
+     * Nothing of the module may fail yaci's startup: a schema install that fails (here a foreign table in the schema,
+     * which Flyway refuses to migrate over) leaves the context up, the starter runner returns, and the worker retries
+     * with the reason in health.
+     */
+    @Test
+    void installFailureDoesNotStopTheApplication() {
+        jdbc.execute("drop schema cexplorer cascade");
+        jdbc.execute("create schema cexplorer");
+        jdbc.execute("create table cexplorer.tx_out (x integer)"); // not ours: Flyway will not install over it
+        jdbc.update("insert into cursor_ (id, block_number, slot, block_hash) values (1, 20, 200, 'aa')");
+
+        runner(yaciDs).withPropertyValues("store.dbsync-compat.worker.retry-backoff=100ms").run(context -> {
+            assertThat(context).hasNotFailed();
+            startWorker(context);
+
+            await().atMost(Duration.ofSeconds(60)).until(() -> reason(context).contains("RETRYING"));
+            assertThat(reason(context)).contains("Flyway").contains("cexplorer");
+            assertThat(context.getBean(CompatWorker.class).isRunning()).isTrue();
+
+            // the operator removes the obstacle: the next retry installs the schema and the worker catches up
+            jdbc.execute("drop table cexplorer.tx_out");
+            await().atMost(Duration.ofSeconds(60)).until(() -> "CURRENT".equals(health(context).getDetails().get("state")));
+            assertThat(jdbc.queryForObject("select block from store_state where state_id = 'dbsync_compat'", Long.class))
+                    .isEqualTo(20L);
+        });
+    }
+
+    /** Invalid configuration fails no bean: the context starts and health names the offending value. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "store.dbsync-compat.schema=Bad-Schema                  | Bad-Schema",
+            "store.dbsync-compat.watch.policies=not-a-policy        | not-a-policy",
+            "store.dbsync-compat.name-holder-indexes=bad index name | bad index name"})
+    void invalidConfigurationDoesNotStopTheApplication(String property, String offending) {
+        runner(yaciDs).withPropertyValues(property, "store.dbsync-compat.worker.retry-backoff=100ms").run(context -> {
+            assertThat(context).hasNotFailed();
+            startWorker(context);
+
+            await().atMost(Duration.ofSeconds(60)).until(() -> reason(context).contains("RETRYING"));
+            assertThat(reason(context)).contains(offending);
+            assertThat(context.getBean(CompatWorker.class).isRunning()).isTrue();
+        });
+    }
+
+    /**
+     * A network yaci bundles no Shelley genesis file for, without store.cardano.shelley-genesis-file: the context
+     * starts and only the batch that needs the genesis nonce fails, with the reason in health.
+     */
+    @Test
+    void unmappedNetworkFailsOnlyTheNonceBatch() {
+        jdbc.update("insert into cursor_ (id, block_number, slot, block_hash) values (1, 20, 200, 'aa')");
+
+        runner(yaciDs, p -> p.setProtocolMagic(42)).withPropertyValues("store.dbsync-compat.worker.retry-backoff=100ms")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    startWorker(context);
+
+                    await().atMost(Duration.ofSeconds(60)).until(() -> reason(context).contains("RETRYING"));
+                    assertThat(reason(context)).contains("store.cardano.shelley-genesis-file");
+                });
+    }
+
+    private static void startWorker(ApplicationContext context) throws Exception {
+        ApplicationArguments args = new DefaultApplicationArguments();
+        for (ApplicationRunner r : context.getBeansOfType(ApplicationRunner.class).values()) {
+            r.run(args); // what SpringApplication.run does after the refresh; a throw here would fail yaci's startup
+        }
+    }
+
+    private static Health health(ApplicationContext context) {
+        return (Health) context.getBean("dbsyncCompat", HealthIndicator.class).health();
+    }
+
+    private static String reason(ApplicationContext context) {
+        Object reason = health(context).getDetails().get("reason");
+        return reason == null ? "" : reason.toString();
     }
 
     /** The wired NonceWriter writes on RangeProcessor's transaction: its failure leaves nothing of the batch. */

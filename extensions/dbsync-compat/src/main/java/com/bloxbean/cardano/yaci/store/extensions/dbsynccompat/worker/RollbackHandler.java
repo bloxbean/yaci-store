@@ -36,7 +36,7 @@ public class RollbackHandler {
         this.jdbc = new JdbcTemplate(dataSource);
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        this.schema = SchemaInstaller.requireSafe(properties.getSchema(), "store.dbsync-compat.schema");
+        this.schema = properties.getSchema(); // checked at use, so a bad name cannot fail the application's startup
         this.checkpoints = new CheckpointStore(jdbc, schema);
     }
 
@@ -49,6 +49,7 @@ public class RollbackHandler {
         if (cp.block() <= 0 || (cp.blockHash() != null && cp.blockHash().equals(checkpoints.yaciHash(cp.block())))) {
             return Optional.empty();
         }
+        SchemaInstaller.requireSafe(schema, "store.dbsync-compat.schema");
         return Optional.of(transaction.execute(status -> rollBack(cp)));
     }
 

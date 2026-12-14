@@ -12,7 +12,8 @@ import java.nio.file.Path;
 /**
  * The bytes of the Shelley genesis file, found as yaci finds it: yaci's {@code store.cardano.shelley-genesis-file}
  * (a path, or a {@code classpath:} location), else yaci's bundled file of the network named by
- * {@code store.cardano.protocol-magic}.
+ * {@code store.cardano.protocol-magic} (mainnet, preprod, preview, sanchonet). The module reads it lazily, at the first
+ * epoch nonce, so a network without a file fails that batch (the worker retries) rather than yaci's startup.
  */
 public final class ShelleyGenesisFile {
 
@@ -46,6 +47,7 @@ public final class ShelleyGenesisFile {
         if (protocolMagic == 764824073L) return "mainnet";
         if (protocolMagic == 1L) return "preprod";
         if (protocolMagic == 2L) return "preview";
+        if (protocolMagic == 4L) return "sanchonet";
         throw new IllegalStateException("no bundled Shelley genesis file for protocol magic " + protocolMagic
                 + ": set store.cardano.shelley-genesis-file");
     }

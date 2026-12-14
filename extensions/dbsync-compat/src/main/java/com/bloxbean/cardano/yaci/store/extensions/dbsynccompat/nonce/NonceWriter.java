@@ -8,6 +8,7 @@ import javax.sql.DataSource;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * Keeps {@code ${schema}.epoch_nonce} current from yaci's {@code block} and {@code epoch_param} tables. Runs inside the
@@ -30,13 +31,21 @@ public class NonceWriter {
     private final JdbcTemplate jdbc;
     private final String schema;
     private final NonceCalculator calculator;
-    private final byte[] shelleyGenesisFileBytes;
+    private final Supplier<byte[]> shelleyGenesisFile;
 
     public NonceWriter(DataSource dataSource, String schema, NonceCalculator calculator, byte[] shelleyGenesisFileBytes) {
+        this(dataSource, schema, calculator, () -> shelleyGenesisFileBytes);
+    }
+
+    /**
+     * @param shelleyGenesisFile the Shelley genesis file's bytes, read only when the first nonce row is written; it may
+     *                           throw (no file for the network), which fails that batch, not the construction
+     */
+    public NonceWriter(DataSource dataSource, String schema, NonceCalculator calculator, Supplier<byte[]> shelleyGenesisFile) {
         this.jdbc = new JdbcTemplate(dataSource);
-        this.schema = SchemaInstaller.requireSafe(schema, "store.dbsync-compat.schema");
+        this.schema = schema; // checked at use: a bad name must not fail the application's startup
         this.calculator = calculator;
-        this.shelleyGenesisFileBytes = shelleyGenesisFileBytes.clone();
+        this.shelleyGenesisFile = shelleyGenesisFile;
     }
 
     /**
@@ -49,6 +58,7 @@ public class NonceWriter {
      *                               or if the first row is due and yaci's history does not start at the chain start
      */
     public int writeBoundary(int completedEpoch) {
+        SchemaInstaller.requireSafe(schema, "store.dbsync-compat.schema");
         int target = completedEpoch + 1;
         NonceState state = latest();
         if (state != null && state.epoch() >= target) {
@@ -62,7 +72,7 @@ public class NonceWriter {
                 return 0;
             }
             requireHistoryFromChainStart();
-            state = NonceCalculator.genesis(shelleyGenesisFileBytes, firstShelley.get(0));
+            state = NonceCalculator.genesis(shelleyGenesisFile.get(), firstShelley.get(0));
             save(state, firstBlockOf(state.epoch()));
             written++;
         }

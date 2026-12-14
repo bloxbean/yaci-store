@@ -427,7 +427,7 @@ class CompatWorkerPostgresIT {
 
     private CompatWorker worker(IndexBuilder indexBuilder, RangeProcessor processor, WatchListSync watchListSync,
                                 CheckpointStore store, WorkerLock lock, Duration idleWait) {
-        CompatWorker worker = new CompatWorker(properties, lock, indexBuilder,
+        CompatWorker worker = new CompatWorker(properties, lock, new SchemaInstaller(yaciDs, properties), indexBuilder,
                 watchListSync, new RollbackHandler(yaciDs, properties), processor,
                 store, new CursorReader(yaciDs, 1L));
         worker.setIdleWait(idleWait);
