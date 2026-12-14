@@ -20,9 +20,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.sql.Connection;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,9 +35,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>The worker's statements are captured as PostgreSQL ran them: auto_explain (ANALYZE, BUFFERS, VERBOSE) logs each
  * one's plan, with {@code plan_cache_mode = force_generic_plan} (the worker's statements are prepared with parameters)
  * and {@code enable_seqscan} off (the seed is small, yaci's real tables are not). The chain is preview's first 40,000
- * blocks (epochs 0-8, epoch 0 marked Byron) with two transactions each, then empty blocks up to block 500,000,
- * statistics analyzed; batches run near genesis
- * while the tip is tens of thousands of blocks away, and at a late epoch boundary.
+ * blocks (epochs 0-8; epochs 0-1 marked Byron, with an epoch boundary block opening epoch 1) with two transactions
+ * each, then empty blocks up to block 500,000, statistics analyzed. Batches run near genesis while the tip is
+ * hundreds of thousands of blocks away, across the epoch boundary block, and at a late epoch boundary.
  *
  * <p>A plan that walks one index and filters on another column (e.g. min/max(slot) over a number range answered by
  * walking the slot index from the tip) discards the rows it walks: rows removed by a filter are bounded here, as are
@@ -63,6 +65,29 @@ class WorkerQueryPlansPostgresIT {
      */
     private static final List<String> WHOLE_SIDE_TABLE = List.of("DELETE FROM cexplorer.watched_output o WHERE NOT EXISTS",
             "DELETE FROM cexplorer.watched_tx_in i WHERE NOT EXISTS");
+
+    /** Fragments of statements each worker path runs, the rewritten ones first. */
+    private static final List<String> EXPECTED_STATEMENTS = List.of(
+            "SELECT (SELECT slot FROM block WHERE number BETWEEN $1 AND $2 ORDER BY number, slot LIMIT 1) AS lo",
+            "WITH RECURSIVE e (epoch, era) AS (",
+            "WITH e AS MATERIALIZED (SELECT number, slot, era FROM block",
+            "EXISTS (SELECT 1 FROM cexplorer.watched_output o WHERE o.data_hash = d.hash AND o.block <= $",
+            "SELECT DISTINCT ON (number) number, hash FROM block WHERE number BETWEEN",
+            "SELECT hash, slot, epoch, era FROM block WHERE number = $1 ORDER BY slot DESC LIMIT 1",
+            "SELECT hash FROM block WHERE number = $1 ORDER BY slot DESC LIMIT 1",
+            // preconditions
+            "SELECT 1 FROM transaction WHERE",
+            // batch
+            "INSERT INTO cexplorer.multi_asset", "INSERT INTO cexplorer.watched_output", "FROM tx_input ti",
+            "INSERT INTO cexplorer.datum",
+            // rollback
+            "FROM cexplorer.recent_block r JOIN block b", "DELETE FROM cexplorer.watched_output WHERE block >",
+            // watch list: backfill and purge
+            "ON CONFLICT DO NOTHING", "DELETE FROM cexplorer.watched_output o WHERE NOT EXISTS",
+            // nonces
+            "INSERT INTO cexplorer.epoch_nonce", "coalesce(vrf_result ->> 'output'",
+            // lag
+            "FROM cursor_");
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern LOG_LINE = Pattern.compile("^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d");
@@ -108,7 +133,8 @@ class WorkerQueryPlansPostgresIT {
 
         runWorker(yaciDs, jdbc, props, lastOfEpoch0, lastOfEpoch7);
 
-        Map<String, Execution> worst = worstPerStatement(PG.getLogs().substring(logStart));
+        Set<String> captured = new HashSet<>();
+        Map<String, Execution> worst = worstPerStatement(PG.getLogs().substring(logStart), captured);
         StringBuilder report = new StringBuilder();
         Map<String, String> violations = new LinkedHashMap<>();
         worst.forEach((sql, e) -> {
@@ -122,6 +148,11 @@ class WorkerQueryPlansPostgresIT {
         });
         System.out.println(report);
         assertThat(worst).as("captured worker statements").hasSizeGreaterThan(20);
+        // every rewritten statement, and a statement of every worker path, ran and was measured
+        for (String expected : EXPECTED_STATEMENTS) {
+            assertThat(captured).as("a captured statement containing: " + expected)
+                    .anyMatch(sql -> sql.replaceAll("\\s+", " ").contains(expected));
+        }
         assertThat(violations).as("worker statements that read unbounded rows").isEmpty();
     }
 
@@ -144,7 +175,8 @@ class WorkerQueryPlansPostgresIT {
         new WatchListSync(yaciDs, props(List.of(BUSY, OTHER), List.of(P, Q))).sync();
         new WatchListSync(yaciDs, props).sync();
 
-        // the first Shelley epoch's boundary (epoch 0 is Byron here), then a late one: every nonce from epoch 2 to 8
+        // a Byron boundary with its epoch boundary block (epochs 0-1 are Byron here), then a late one: every nonce
+        // from the first Shelley epoch (2) to 8
         cp = processor.process(moveCheckpoint(jdbc, lastOfEpoch0 - 50), lastOfEpoch0 + 50);
         processor.process(moveCheckpoint(jdbc, lastOfEpoch7 - 50), lastOfEpoch7 + 50);
 
@@ -174,12 +206,17 @@ class WorkerQueryPlansPostgresIT {
         List<Object[]> blocks = new ArrayList<>();
         for (PreviewNonceFixture.Row r : PreviewNonceFixture.rows()) {
             blocks.add(new Object[]{String.format("%064x", r.number()), r.number(), r.epoch(), r.slot(), r.epochSlot(),
-                    r.epoch() == 0 ? 1 : r.era(), r.prevHash(),
+                    r.epoch() <= 1 ? 1 : r.era(), r.prevHash(),
                     r.nonceVrf() == null ? null : "{\"output\":\"" + r.nonceVrf() + "\"}",
                     r.vrfResult() == null ? null : "{\"output\":\"" + r.vrfResult() + "\"}"});
         }
         jdbc.batchUpdate("insert into block (hash, number, epoch, slot, epoch_slot, era, prev_hash, nonce_vrf, vrf_result, "
                 + "no_of_txs) values (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, 2)", blocks);
+        // a Byron epoch boundary block, as yaci stores them on mainnet: the number of epoch 0's last block, one slot
+        // later, in epoch 1, no transactions
+        jdbc.execute("insert into block (hash, number, epoch, slot, era, prev_hash, no_of_txs) "
+                + "select rpad('ebb', 64, 'e'), number, 1, slot + 1, 1, hash, 0 from block "
+                + "where epoch = 0 order by number desc limit 1");
         // the chain beyond: half a million blocks in all, so the tip is far from every batch and the planner's
         // generic estimates for a range of block numbers are those of a real chain (0.5% of the rows is thousands)
         jdbc.execute("insert into block (hash, number, epoch, slot, epoch_slot, era, no_of_txs) "
@@ -226,12 +263,16 @@ class WorkerQueryPlansPostgresIT {
     private record Execution(long waste, long maxScan, boolean seqScan, List<String> scans) {
     }
 
-    /** Per statement text, its execution that discarded the most rows. */
-    private static Map<String, Execution> worstPerStatement(String log) throws Exception {
+    /**
+     * Per statement text that reads a yaci table, the maximum of each measure over its executions (the scans listed
+     * are those of the execution that read the most). Every statement text logged goes into {@code captured}.
+     */
+    private static Map<String, Execution> worstPerStatement(String log, Set<String> captured) throws Exception {
         Map<String, Execution> worst = new LinkedHashMap<>();
         for (String json : plans(log)) {
             JsonNode root = JSON.readTree(json);
             String sql = root.path("Query Text").asText();
+            captured.add(sql);
             JsonNode plan = root.path("Plan");
             List<String> scans = new ArrayList<>();
             long[] acc = new long[2];
@@ -241,7 +282,8 @@ class WorkerQueryPlansPostgresIT {
                 continue; // driver catalog lookups and side-table-only statements
             }
             Execution e = new Execution(acc[0], acc[1], seq[0], scans);
-            worst.merge(sql, e, (a, b) -> b.waste > a.waste || b.maxScan > a.maxScan ? b : a);
+            worst.merge(sql, e, (a, b) -> new Execution(Math.max(a.waste, b.waste), Math.max(a.maxScan, b.maxScan),
+                    a.seqScan || b.seqScan, b.waste + b.maxScan > a.waste + a.maxScan ? b.scans : a.scans));
         }
         return worst;
     }

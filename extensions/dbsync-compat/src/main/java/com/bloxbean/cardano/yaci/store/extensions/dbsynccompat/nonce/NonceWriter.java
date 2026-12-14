@@ -88,12 +88,6 @@ public class NonceWriter {
     }
 
     /**
-     * The genesis nonce is the first Shelley epoch's, and every later nonce evolves from it over every block since: so
-     * yaci's first Shelley block must be the chain's. It is when yaci's lowest block is the chain's first (number 0 or
-     * 1) or a Byron block (yaci then has every block from some Byron block on, so every Shelley block). One indexed read,
-     * only before the first row is written.
-     */
-    /**
      * The first epoch whose blocks are Shelley or later. A skip scan over the epoch index, one block per epoch (an
      * epoch's blocks share its era: hard forks happen at epoch boundaries), so it reads one row per Byron epoch, not
      * every Byron block, which "era >= 2 ORDER BY number LIMIT 1" would walk.
@@ -106,6 +100,13 @@ public class NonceWriter {
             + "  WHERE coalesce(e.era, 0) < 2) "
             + "SELECT epoch FROM e WHERE era >= 2 LIMIT 1";
 
+    /**
+     * The genesis nonce is the first Shelley epoch's, and every later nonce evolves from it over every block since: so
+     * yaci's first Shelley block must be the chain's. It is when yaci's lowest block is the chain's first (number 0 or
+     * 1) or a Byron block (yaci then has every block from some Byron block on, so every Shelley block). One indexed read,
+     * only before the first row is written. (Byron epoch boundary blocks share a number with a main block; both are
+     * Byron, so either answers.)
+     */
     private void requireHistoryFromChainStart() {
         List<Map<String, Object>> lowest = jdbc.queryForList("SELECT number, era FROM block ORDER BY number LIMIT 1");
         if (lowest.isEmpty()) {
