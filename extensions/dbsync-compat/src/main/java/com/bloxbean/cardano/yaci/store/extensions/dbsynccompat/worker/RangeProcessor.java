@@ -114,9 +114,12 @@ public class RangeProcessor {
             // yaci rolled back after the worker read its cursor
             throw new ChainMovedException("toBlock " + toBlock + " is beyond yaci's highest block " + maxBlock);
         }
-        List<Map<String, Object>> last = jdbc.queryForList("SELECT hash, slot, epoch, era FROM block WHERE number = ?", toBlock);
-        if (last.size() != 1) {
-            throw new IllegalStateException("expected one yaci block with number " + toBlock + ", found " + last.size());
+        // the block of a number is its highest-slot row: a Byron epoch boundary block shares its number with the
+        // previous epoch's last main block and comes after it, so a checkpoint at that number covers both
+        List<Map<String, Object>> last = jdbc.queryForList(
+                "SELECT hash, slot, epoch, era FROM block WHERE number = ? ORDER BY slot DESC LIMIT 1", toBlock);
+        if (last.isEmpty()) {
+            throw new IllegalStateException("yaci has no block with number " + toBlock);
         }
         WatchedRows.Range r = watchedRows.range(fromBlock, toBlock).orElseThrow(); // toBlock exists, checked above
 

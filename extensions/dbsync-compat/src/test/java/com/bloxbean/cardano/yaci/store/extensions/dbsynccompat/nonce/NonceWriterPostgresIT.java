@@ -106,6 +106,26 @@ class NonceWriterPostgresIT {
                 .containsExactlyElementsOf(golden.values().stream().limit(9).toList());
     }
 
+    /**
+     * Byron epoch boundary blocks (era 1, no VRF, the number of the previous epoch's last block, prev_hash that block)
+     * contribute nothing to the nonce: with one at the start of each of epochs 1-8 the nonces are unchanged.
+     */
+    @Test
+    void epochBoundaryBlocksDoNotChangeTheNonce() {
+        jdbc.update("insert into block (hash, number, slot, epoch, epoch_slot, era, prev_hash) "
+                + "select rpad('ebb' || l.epoch, 64, 'e'), l.number, l.slot + 1, l.epoch + 1, null, 1, l.hash "
+                + "from (select distinct on (epoch) epoch, number, slot, hash from block where epoch between 0 and 7 "
+                + "      order by epoch, slot desc) l");
+        try {
+            assertThat(jdbc.queryForObject("select count(*) from block where hash like 'ebb%'", Integer.class)).isEqualTo(8);
+            writer.writeBoundary(7);
+            assertThat(jdbc.queryForList("select encode(nonce, 'hex') from cexplorer.epoch_nonce order by epoch", String.class))
+                    .containsExactlyElementsOf(golden.values().stream().limit(9).toList());
+        } finally {
+            jdbc.update("delete from block where hash like 'ebb%'");
+        }
+    }
+
     /** The next epoch starts from the latest row's stored state, never from genesis. */
     @Test
     void resumesFromTheLatestRow() {

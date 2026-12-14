@@ -55,13 +55,14 @@ class WatchedRows {
      * empty when yaci has no block in that range.
      *
      * <p>The bounds are the slots of the range's first and last block, each read through the block-number index
-     * (slot grows with the block number). Not min/max(slot) over the range: PostgreSQL answers those by walking the
+     * (slot grows with the block number). A number can have two rows (a Byron epoch boundary block shares its number
+     * with the previous epoch's last main block, one slot later): the range covers both. Not min/max(slot) over the range: PostgreSQL answers those by walking the
      * slot index from either end and filtering on the number, which reads every block from the tip down to the range.
      */
     Optional<Range> range(long fromBlock, long toBlock) {
         Map<String, Object> slots = jdbc.queryForMap(
-                "SELECT (SELECT slot FROM block WHERE number BETWEEN ? AND ? ORDER BY number LIMIT 1) AS lo, "
-                        + "(SELECT slot FROM block WHERE number BETWEEN ? AND ? ORDER BY number DESC LIMIT 1) AS hi",
+                "SELECT (SELECT slot FROM block WHERE number BETWEEN ? AND ? ORDER BY number, slot LIMIT 1) AS lo, "
+                        + "(SELECT slot FROM block WHERE number BETWEEN ? AND ? ORDER BY number DESC, slot DESC LIMIT 1) AS hi",
                 fromBlock, toBlock, fromBlock, toBlock);
         if (slots.get("lo") == null) {
             return Optional.empty();

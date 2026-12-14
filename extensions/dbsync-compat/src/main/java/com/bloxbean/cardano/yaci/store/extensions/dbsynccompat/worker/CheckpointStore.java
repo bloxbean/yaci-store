@@ -105,10 +105,14 @@ public class CheckpointStore {
                 STATE_ID, values);
     }
 
-    /** yaci's hash of block {@code number}, or null if yaci has no such block. */
+    /**
+     * yaci's hash of block {@code number}, or null if yaci has no such block. The block of a number is its highest-slot
+     * row: a Byron epoch boundary block shares its number with the previous epoch's last main block and comes after it.
+     */
     String yaciHash(long number) {
-        List<String> hashes = jdbc.queryForList("SELECT hash FROM block WHERE number = ?", String.class, number);
-        return hashes.size() == 1 ? hashes.get(0) : null;
+        List<String> hashes = jdbc.queryForList("SELECT hash FROM block WHERE number = ? ORDER BY slot DESC LIMIT 1",
+                String.class, number);
+        return hashes.isEmpty() ? null : hashes.get(0);
     }
 
     /** Upserts the checkpoint columns; {@code data} is created as an empty JSON object and otherwise left alone. */
@@ -123,12 +127,14 @@ public class CheckpointStore {
 
     /**
      * Records yaci's hash of every block in {@code fromBlock..toBlock} (only the newest {@value #RECENT_BLOCK_LIMIT}
-     * are read) and drops rows older than the newest {@value #RECENT_BLOCK_LIMIT}.
+     * are read) and drops rows older than the newest {@value #RECENT_BLOCK_LIMIT}. One row per number: its
+     * highest-slot block, as {@link #yaciHash}.
      */
     void recordRecent(long fromBlock, long toBlock) {
         long lo = Math.max(fromBlock, toBlock - RECENT_BLOCK_LIMIT + 1);
         jdbc.update("INSERT INTO " + schema + ".recent_block (block, hash) "
-                + "SELECT number, hash FROM block WHERE number BETWEEN ? AND ? "
+                + "SELECT DISTINCT ON (number) number, hash FROM block WHERE number BETWEEN ? AND ? "
+                + "ORDER BY number, slot DESC "
                 + "ON CONFLICT (block) DO UPDATE SET hash = EXCLUDED.hash", lo, toBlock);
         jdbc.update("DELETE FROM " + schema + ".recent_block WHERE block <= ?", toBlock - RECENT_BLOCK_LIMIT);
     }

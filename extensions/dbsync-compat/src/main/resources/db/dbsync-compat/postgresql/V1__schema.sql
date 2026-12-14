@@ -97,8 +97,12 @@ CREATE TABLE IF NOT EXISTS ${schema}.watched_output (
 );
 CREATE INDEX IF NOT EXISTS cx_watched_output_tx_id ON ${schema}.watched_output (tx_id);
 CREATE INDEX IF NOT EXISTS cx_watched_output_block ON ${schema}.watched_output (block);
-CREATE INDEX IF NOT EXISTS cx_watched_output_data_hash ON ${schema}.watched_output (data_hash);
+CREATE INDEX IF NOT EXISTS cx_watched_output_data_hash ON ${schema}.watched_output (data_hash, block);
 
+-- A Byron epoch boundary block (EBB) shares its number with the previous epoch's last main block and comes one slot
+-- later (mainnet has 175). Of the rows of a number the lowest-slot one is the block; EBBs are not listed (db-sync lists
+-- them with block_no NULL), so block_no and id are unique. The test is a scalar subquery probed per row through the
+-- number index: an EXISTS would become an anti-join, which PostgreSQL may run over the whole block table.
 CREATE OR REPLACE VIEW ${schema}.block AS
 SELECT b.number                                         AS id,
        decode(b.hash, 'hex')                            AS hash,
@@ -109,7 +113,8 @@ SELECT b.number                                         AS id,
        (to_timestamp(b.block_time) AT TIME ZONE 'UTC')  AS time,
        b.no_of_txs::bigint                              AS tx_count
 FROM ${yaci}.block b
-WHERE b.number >= 0;
+WHERE b.number >= 0
+  AND (SELECT count(*) FROM ${yaci}.block m WHERE m.number = b.number AND m.slot < b.slot) = 0;
 
 CREATE OR REPLACE VIEW ${schema}.tx AS
 SELECT (t.block << 36) | (t.tx_index::bigint << 24) AS id,

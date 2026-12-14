@@ -88,6 +88,10 @@ class ConsumerQueryPlansPostgresIT {
         jdbc.execute("insert into block (hash, number, slot, epoch, epoch_slot, block_time, no_of_txs, era) "
                 + "select lpad(to_hex(n), 64, '0'), n, n * 20, n / 500, (n * 20) % 10000, 1000 + n * 20, "
                 + "case when n <= 4000 then 8 else 0 end, 6 from generate_series(1, 40000) n");
+        // an epoch boundary block, as yaci stores them: the number of block 499 (epoch 0's last), one slot later, in
+        // epoch 1, no transactions
+        jdbc.execute("insert into block (hash, number, slot, epoch, epoch_slot, block_time, no_of_txs, era) "
+                + "values (rpad('ebb', 64, 'e'), 499, 9981, 1, 0, 10981, 0, 1)");
         jdbc.execute("insert into transaction (tx_hash, block, tx_index, slot, block_hash, invalid) "
                 + "select md5('t' || b || '/' || i) || md5('u' || b || '/' || i), b, i, b * 20, lpad(to_hex(b), 64, '0'), false "
                 + "from generate_series(1, 4000) b, generate_series(0, 7) i");
