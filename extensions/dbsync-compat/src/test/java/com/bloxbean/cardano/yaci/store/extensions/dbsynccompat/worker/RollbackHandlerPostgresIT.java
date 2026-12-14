@@ -68,7 +68,7 @@ class RollbackHandlerPostgresIT {
             ScriptUtils.executeSqlScript(c, new ClassPathResource("seed-chain.sql"));
         }
         jdbc = new JdbcTemplate(yaciDs);
-        processor = new RangeProcessor(yaciDs, properties);
+        processor = new RangeProcessor(yaciDs, properties, RangeProcessorPostgresIT.nonceWriter(yaciDs, properties));
         handler = new RollbackHandler(yaciDs, properties);
         seedOldChainTail();
     }
@@ -76,7 +76,6 @@ class RollbackHandlerPostgresIT {
     @Test
     void deepRollbackAcrossEpochBoundary() {
         Checkpoint cp = processor.process(GENESIS, 20);
-        seedNonces(true);
         // the old chain left side rows past the fork point in every table
         assertThat(countWhere("watched_asset_output", "block > 11")).isEqualTo(1);
         assertThat(countWhere("watched_tx_in", "block > 11")).isEqualTo(2);
@@ -106,9 +105,8 @@ class RollbackHandlerPostgresIT {
         Map<String, List<Map<String, Object>>> afterRollback = sideTables();
         Map<String, Object> stateAfterRollback = state();
 
-        // a fresh run over the new chain, with the nonce rows the nonce writer would have made up to the fork
+        // a fresh run over the new chain
         reset();
-        seedNonces(false);
         Checkpoint fresh = processor.process(GENESIS, 20);
 
         assertThat(caughtUp).isEqualTo(fresh).isEqualTo(new Checkpoint(20, 200, newHash(20)));
@@ -130,7 +128,6 @@ class RollbackHandlerPostgresIT {
     @Test
     void noRollback() {
         Checkpoint cp = processor.process(GENESIS, 20);
-        seedNonces(true);
         Map<String, List<Map<String, Object>>> before = sideTables();
         Map<String, Object> stateBefore = state();
 
@@ -145,7 +142,6 @@ class RollbackHandlerPostgresIT {
     void checkpointBlockGoneFromYaci() {
         // yaci rolled back to block 11 and has re-synced only up to 15 on the new chain
         Checkpoint cp = processor.process(GENESIS, 20);
-        seedNonces(true);
         forkAt12();
         jdbc.update("delete from block where number > 15");
 
@@ -168,7 +164,6 @@ class RollbackHandlerPostgresIT {
     @Test
     void noMatchingHashFallsBackToAFullRebuild() {
         Checkpoint cp = processor.process(GENESIS, 20);
-        seedNonces(true);
         jdbc.update("update block set hash = 'e' || substr(hash, 2)");
 
         assertThat(handler.check(cp)).contains(GENESIS);
@@ -268,14 +263,6 @@ class RollbackHandlerPostgresIT {
         insertOutput(e, 0, 14, "addr_test1other", "[{\"unit\":\"lovelace\",\"quantity\":1},{\"unit\":\"" + P + "a1\",\"quantity\":8}]", null);
         insertSpend("13".repeat(32), 0, 17, newHash(17), d);
         insertSpend(c, 0, 17, newHash(17), d);
-    }
-
-    /** Nonce rows as the nonce writer would leave them: epoch 0 (boundary block 1) and, on the old chain, epoch 1 (block 15). */
-    private void seedNonces(boolean withEpoch1) {
-        jdbc.update("insert into cexplorer.epoch_nonce (epoch, nonce, slot, block) values (0, decode('00', 'hex'), 10, 1)");
-        if (withEpoch1) {
-            jdbc.update("insert into cexplorer.epoch_nonce (epoch, nonce, slot, block) values (1, decode('01', 'hex'), 150, 15)");
-        }
     }
 
     private void insertTx(String hash, long block, int txIndex, String blockHash) {

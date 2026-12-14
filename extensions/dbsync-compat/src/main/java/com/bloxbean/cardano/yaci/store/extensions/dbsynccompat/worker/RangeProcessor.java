@@ -5,6 +5,7 @@ import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatPrope
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.datum.DatumJson;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.AssetPositions;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.Ids;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.NonceWriter;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,6 +45,9 @@ import java.util.regex.Pattern;
  * <p>The range is processed only if yaci's block at {@code from} still has {@code from}'s hash, read in the same
  * snapshot: a rollback yaci commits after the last {@link RollbackHandler#check} would otherwise stack new-chain
  * blocks on old-chain side rows under a checkpoint whose hash matches yaci, and go undetected for good.
+ *
+ * <p>When the range reaches into a new epoch, the same transaction writes that epoch's nonce row (and any before it
+ * that is missing) through {@link NonceWriter}.
  */
 @Slf4j
 public class RangeProcessor {
@@ -55,11 +59,13 @@ public class RangeProcessor {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     private final CheckpointStore checkpoints;
+    private final NonceWriter nonceWriter;
     private final String schema;
     private final String[] addresses;
     private final String[] policies;
 
-    public RangeProcessor(DataSource dataSource, DbSyncCompatProperties properties) {
+    public RangeProcessor(DataSource dataSource, DbSyncCompatProperties properties, NonceWriter nonceWriter) {
+        this.nonceWriter = nonceWriter;
         this.jdbc = new JdbcTemplate(dataSource);
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -98,7 +104,7 @@ public class RangeProcessor {
         if (maxBlock == null || toBlock > maxBlock) {
             throw new IllegalArgumentException("toBlock " + toBlock + " is beyond yaci's highest block " + maxBlock);
         }
-        List<Map<String, Object>> last = jdbc.queryForList("SELECT hash, slot FROM block WHERE number = ?", toBlock);
+        List<Map<String, Object>> last = jdbc.queryForList("SELECT hash, slot, epoch, era FROM block WHERE number = ?", toBlock);
         if (last.size() != 1) {
             throw new IllegalStateException("expected one yaci block with number " + toBlock + ", found " + last.size());
         }
@@ -111,13 +117,27 @@ public class RangeProcessor {
         int outputs = insertWatchedAssetOutputs(r);
         int spends = insertWatchedTxIns(r);
         int datums = upsertDatums(r);
+        int nonces = writeNonces(last.get(0));
 
         Checkpoint to = new Checkpoint(toBlock, ((Number) last.get(0).get("slot")).longValue(), (String) last.get(0).get("hash"));
         checkpoints.recordRecent(fromBlock, toBlock);
         checkpoints.save(to);
-        log.debug("dbsync-compat blocks {}..{}: {} multi_asset, {} watched outputs, {} watched spends, {} datums",
-                fromBlock, toBlock, assets, outputs, spends, datums);
+        log.debug("dbsync-compat blocks {}..{}: {} multi_asset, {} watched outputs, {} watched spends, {} datums, {} epoch nonces",
+                fromBlock, toBlock, assets, outputs, spends, datums, nonces);
         return to;
+    }
+
+    /**
+     * Epoch nonce rows of every epoch boundary the range crossed: up to the epoch of {@code toBlock}, whose first block
+     * is processed by now. One indexed lookup when the range crossed none. Byron blocks have no nonce.
+     */
+    private int writeNonces(Map<String, Object> toBlockRow) {
+        Number era = (Number) toBlockRow.get("era");
+        Number epoch = (Number) toBlockRow.get("epoch");
+        if (era == null || era.intValue() < 2 || epoch == null) {
+            return 0;
+        }
+        return nonceWriter.writeBoundary(epoch.intValue() - 1);
     }
 
     /** Units first minted in the range get the next ids, in (block, tx_index, unit) order, dense from max(id) + 1. */

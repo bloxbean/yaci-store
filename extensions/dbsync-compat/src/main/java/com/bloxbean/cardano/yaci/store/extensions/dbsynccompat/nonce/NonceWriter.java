@@ -1,0 +1,135 @@
+package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce;
+
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import javax.sql.DataSource;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Keeps {@code ${schema}.epoch_nonce} current from yaci's {@code block} and {@code epoch_param} tables. Runs inside the
+ * caller's transaction ({@link com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.RangeProcessor}'s), on
+ * the same data source, so its rows commit or roll back with the batch.
+ *
+ * <p>The row of epoch E is computed from every block of epoch E-1 and the stored state of epoch E-1's row, and saved
+ * with {@code block}/{@code slot} of E's first block: a rollback that deletes rows past the fork point removes exactly
+ * the rows whose inputs it changed. With no row yet, the first Shelley epoch's row is the genesis state
+ * ({@link NonceCalculator#genesis}); the writer never replays from genesis otherwise.
+ *
+ * <p>yaci's tables are read unqualified, through the connection's current schema.
+ */
+@Slf4j
+public class NonceWriter {
+
+    private static final HexFormat HEX = HexFormat.of();
+
+    private final JdbcTemplate jdbc;
+    private final String schema;
+    private final NonceCalculator calculator;
+    private final byte[] shelleyGenesisFileBytes;
+
+    public NonceWriter(DataSource dataSource, String schema, NonceCalculator calculator, byte[] shelleyGenesisFileBytes) {
+        this.jdbc = new JdbcTemplate(dataSource);
+        this.schema = SchemaInstaller.requireSafe(schema, "store.dbsync-compat.schema");
+        this.calculator = calculator;
+        this.shelleyGenesisFileBytes = shelleyGenesisFileBytes.clone();
+    }
+
+    /**
+     * Writes the rows of every epoch up to {@code completedEpoch + 1} that has none yet, each from the row before it.
+     * A no-op when that row exists. Every block of {@code completedEpoch} must be in yaci.
+     *
+     * @return rows written
+     * @throws IllegalStateException if an epoch before Babbage has no {@code epoch_param} row in yaci yet (its extra
+     *                               entropy is part of the nonce); nothing should be committed, the caller retries
+     */
+    public int writeBoundary(int completedEpoch) {
+        int target = completedEpoch + 1;
+        NonceState state = latest();
+        if (state != null && state.epoch() >= target) {
+            return 0;
+        }
+        int written = 0;
+        if (state == null) {
+            List<Integer> firstShelley = jdbc.queryForList(
+                    "SELECT epoch FROM block WHERE era >= 2 ORDER BY number LIMIT 1", Integer.class);
+            if (firstShelley.isEmpty() || firstShelley.get(0) > target) {
+                return 0;
+            }
+            state = NonceCalculator.genesis(shelleyGenesisFileBytes, firstShelley.get(0));
+            save(state, firstBlockOf(state.epoch()));
+            written++;
+        }
+        while (state.epoch() < target) {
+            int newEpoch = state.epoch() + 1;
+            FirstBlock first = firstBlockOf(newEpoch);
+            byte[] extraEntropy = first.era() < NonceCalculator.BABBAGE ? extraEntropy(newEpoch) : null;
+            state = calculator.next(state, blocksOf(state.epoch()), extraEntropy);
+            save(state, first);
+            written++;
+        }
+        log.debug("dbsync-compat: epoch nonce rows written up to epoch {} ({} new)", target, written);
+        return written;
+    }
+
+    private NonceState latest() {
+        List<NonceState> rows = jdbc.query("SELECT epoch, nonce, evolving_nonce, candidate_nonce, lab_nonce FROM "
+                        + schema + ".epoch_nonce ORDER BY epoch DESC LIMIT 1",
+                (rs, i) -> new NonceState(rs.getInt("epoch"), rs.getBytes("nonce"), rs.getBytes("evolving_nonce"),
+                        rs.getBytes("candidate_nonce"), rs.getBytes("lab_nonce")));
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private List<BlockVrf> blocksOf(int epoch) {
+        return jdbc.query("SELECT slot, epoch_slot, era, prev_hash, "
+                        + "       coalesce(vrf_result ->> 'output', nonce_vrf ->> 'output') AS vrf "
+                        + "FROM block WHERE epoch = ? ORDER BY slot",
+                (rs, i) -> {
+                    int era = rs.getInt("era");
+                    long slot = rs.getLong("slot");
+                    Number epochSlot = (Number) rs.getObject("epoch_slot");
+                    if (epochSlot == null && era >= 2) {
+                        throw new IllegalStateException("yaci block at slot " + slot + " has no epoch_slot");
+                    }
+                    String vrf = rs.getString("vrf");
+                    return new BlockVrf(slot, epochSlot == null ? 0 : epochSlot.longValue(), era, rs.getString("prev_hash"),
+                            vrf == null || vrf.isEmpty() ? null : HEX.parseHex(vrf));
+                }, epoch);
+    }
+
+    /** The first block of {@code epoch}, or of the first epoch after it that has blocks. */
+    private FirstBlock firstBlockOf(int epoch) {
+        List<FirstBlock> rows = jdbc.query("SELECT number, slot, era FROM block "
+                        + "WHERE epoch = (SELECT min(epoch) FROM block WHERE epoch >= ?) ORDER BY slot LIMIT 1",
+                (rs, i) -> new FirstBlock(rs.getLong("number"), rs.getLong("slot"), rs.getInt("era")), epoch);
+        if (rows.isEmpty()) {
+            throw new IllegalStateException("yaci has no block in epoch " + epoch + " or later");
+        }
+        return rows.get(0);
+    }
+
+    private byte[] extraEntropy(int epoch) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT params ->> 'extra_entropy' AS extra_entropy FROM epoch_param WHERE epoch = ?", epoch);
+        if (rows.isEmpty()) {
+            throw new IllegalStateException("yaci has no epoch_param row for epoch " + epoch
+                    + " yet; its extra entropy is part of the epoch nonce");
+        }
+        return NonceCalculator.extraEntropy((String) rows.get(0).get("extra_entropy"));
+    }
+
+    private void save(NonceState s, FirstBlock first) {
+        jdbc.update("INSERT INTO " + schema + ".epoch_nonce "
+                        + "(epoch, nonce, evolving_nonce, candidate_nonce, lab_nonce, slot, block) VALUES (?, ?, ?, ?, ?, ?, ?) "
+                        + "ON CONFLICT (epoch) DO UPDATE SET nonce = EXCLUDED.nonce, evolving_nonce = EXCLUDED.evolving_nonce, "
+                        + "candidate_nonce = EXCLUDED.candidate_nonce, lab_nonce = EXCLUDED.lab_nonce, "
+                        + "slot = EXCLUDED.slot, block = EXCLUDED.block",
+                s.epoch(), s.nonce(), s.evolving(), s.candidate(), s.lab(), first.slot(), first.number());
+    }
+
+    private record FirstBlock(long number, long slot, int era) {
+    }
+}

@@ -46,3 +46,16 @@ All under `store.dbsync-compat`.
 | `lag.alert-blocks` | unset | Lag in blocks above which health reports it; unset means half the security parameter. |
 
 The module's own migrations live in `db/dbsync-compat/postgresql` and run only when the module is enabled.
+
+## Epoch nonce
+
+`epoch_param.nonce` comes from the side table `epoch_nonce`, which the worker fills as it passes each epoch boundary,
+in the same transaction as the batch. yaci-store's own epoch-nonce module is not needed: the nonce is computed with the
+same algorithm from the VRF outputs yaci-store keeps on every `block` row, and each row stores the evolving, candidate
+and last-block nonces the next epoch continues from. The row of epoch E is saved with E's first block, so a rollback
+past that block removes it.
+
+- The first Shelley epoch's nonce is the Blake2b-256 hash of the Shelley genesis file, read from yaci-store's
+  `store.cardano.shelley-genesis-file`, or yaci-store's bundled file for mainnet, preprod and preview when unset.
+- Epochs before Babbage combine the extra entropy of yaci-store's `epoch_param` (mainnet epoch 259). A batch that
+  reaches such an epoch before yaci-store has written its `epoch_param` row fails and is retried.

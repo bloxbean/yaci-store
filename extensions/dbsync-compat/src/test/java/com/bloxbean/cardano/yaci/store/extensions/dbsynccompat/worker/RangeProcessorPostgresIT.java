@@ -4,6 +4,8 @@ import com.bloxbean.cardano.client.crypto.Blake2bUtil;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.AssetPositions;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.Ids;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.NonceWriter;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.PreviewNonceFixture;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,7 +65,7 @@ class RangeProcessorPostgresIT {
             ScriptUtils.executeSqlScript(c, new ClassPathResource("seed-chain.sql"));
         }
         jdbc = new JdbcTemplate(yaciDs);
-        processor = new RangeProcessor(yaciDs, properties);
+        processor = new RangeProcessor(yaciDs, properties, nonceWriter(yaciDs, properties));
     }
 
     @Test
@@ -211,6 +213,7 @@ class RangeProcessorPostgresIT {
         assertThat(count("watched_tx_in")).isZero();
         assertThat(count("datum")).isZero();
         assertThat(count("recent_block")).isZero();
+        assertThat(count("epoch_nonce")).isZero();
         assertThat(jdbc.queryForMap("select block, slot, block_hash, data from store_state where state_id = 'dbsync_compat'"))
                 .containsEntry("block", 0L).containsEntry("slot", 0L).containsEntry("block_hash", null)
                 .containsEntry("data", "{\"keep\":1}");
@@ -302,6 +305,61 @@ class RangeProcessorPostgresIT {
 
     private int count(String table) {
         return jdbc.queryForObject("select count(*) from cexplorer." + table, Integer.class);
+    }
+
+    /**
+     * One batch crossing several epoch boundaries, and ending exactly on an epoch's first block, writes a nonce row per
+     * epoch at that epoch's first block; the rows do not depend on the batch size.
+     */
+    @Test
+    void writesANonceRowAtEveryEpochBoundaryItCrosses() {
+        jdbc.update("update block set epoch = 1, epoch_slot = slot - 80 where number between 8 and 14");
+        jdbc.update("update block set epoch = 2, epoch_slot = slot - 150 where number >= 15");
+        String genesisNonce = "363498d1024f84bb39d3fa9593ce391483cb40d479b87233f868d6e57c3a400d";
+
+        Checkpoint cp = processor.process(GENESIS, 15);
+
+        // no VRF output in these blocks: every later nonce is the genesis nonce, carried forward
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "select epoch, encode(nonce, 'hex') nonce, slot, block from cexplorer.epoch_nonce order by epoch");
+        assertThat(rows).containsExactly(
+                Map.of("epoch", 0, "nonce", genesisNonce, "slot", 10L, "block", 1L),
+                Map.of("epoch", 1, "nonce", genesisNonce, "slot", 80L, "block", 8L),
+                Map.of("epoch", 2, "nonce", genesisNonce, "slot", 150L, "block", 15L));
+        processor.process(cp, 20);
+        assertThat(count("epoch_nonce")).isEqualTo(3);
+
+        for (String table : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "epoch_nonce", "recent_block")) {
+            jdbc.update("delete from cexplorer." + table);
+        }
+        jdbc.update("delete from store_state");
+        Checkpoint step = GENESIS;
+        for (long b = 1; b <= 20; b++) {
+            step = processor.process(step, b);
+        }
+        assertThat(jdbc.queryForList(
+                "select epoch, encode(nonce, 'hex') nonce, slot, block from cexplorer.epoch_nonce order by epoch")).isEqualTo(rows);
+    }
+
+    /** A nonce that cannot be computed fails the whole batch: no nonce row, no side row, no checkpoint move. */
+    @Test
+    void nonceFailureLeavesNoPartialBatch() {
+        // a TPraos epoch 1 from block 15, whose extra entropy row yaci has not written
+        jdbc.update("update block set era = 5");
+        jdbc.update("update block set epoch = 1, epoch_slot = slot - 150 where number >= 15");
+
+        assertThatThrownBy(() -> processor.process(GENESIS, 20)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("epoch 1");
+        assertThat(count("epoch_nonce") + count("multi_asset") + count("watched_asset_output") + count("recent_block")).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from store_state", Integer.class)).isZero();
+
+        jdbc.update("insert into epoch_param (epoch, params) values (1, '{\"extra_entropy\":\"0,\"}'::jsonb)");
+        assertThat(processor.process(GENESIS, 20).block()).isEqualTo(20);
+        assertThat(jdbc.queryForList("select epoch from cexplorer.epoch_nonce order by epoch", Integer.class)).containsExactly(0, 1);
+    }
+
+    static NonceWriter nonceWriter(DriverManagerDataSource ds, DbSyncCompatProperties properties) {
+        return new NonceWriter(ds, properties.getSchema(), PreviewNonceFixture.calculator(), PreviewNonceFixture.genesis());
     }
 
     private static String blockHash(long n) {

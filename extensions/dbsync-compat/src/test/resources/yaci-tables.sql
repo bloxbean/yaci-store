@@ -30,6 +30,7 @@ create table block
     update_datetime    timestamp
 );
 create index idx_block_number on block(number);
+create index idx_block_epoch on block(epoch);
 
 create table transaction
 (
