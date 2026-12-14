@@ -64,9 +64,9 @@ public class RangeProcessor {
      * Processes blocks {@code from.block + 1 .. toBlock} and saves the checkpoint at {@code toBlock}.
      *
      * @return the new checkpoint; {@code from} itself when {@code toBlock <= from.block}
-     * @throws IllegalArgumentException if {@code toBlock} is beyond yaci's highest block
-     * @throws ChainMovedException      if yaci's block at {@code from.block} (above 0) no longer has
-     *                                  {@code from.blockHash}; nothing is written
+     * @throws ChainMovedException if {@code toBlock} is beyond yaci's highest block (yaci rolled back after the
+     *                             cursor was read), or yaci's block at {@code from.block} (above 0) no longer has
+     *                             {@code from.blockHash}; nothing is written
      */
     public Checkpoint process(Checkpoint from, long toBlock) {
         if (toBlock <= from.block()) {
@@ -85,7 +85,8 @@ public class RangeProcessor {
         long fromBlock = from.block() + 1;
         Long maxBlock = jdbc.queryForObject("SELECT max(number) FROM block", Long.class);
         if (maxBlock == null || toBlock > maxBlock) {
-            throw new IllegalArgumentException("toBlock " + toBlock + " is beyond yaci's highest block " + maxBlock);
+            // yaci rolled back after the worker read its cursor
+            throw new ChainMovedException("toBlock " + toBlock + " is beyond yaci's highest block " + maxBlock);
         }
         List<Map<String, Object>> last = jdbc.queryForList("SELECT hash, slot, epoch, era FROM block WHERE number = ?", toBlock);
         if (last.size() != 1) {
@@ -122,7 +123,7 @@ public class RangeProcessor {
 
     /** Units first minted in the range get the next ids, in (block, tx_index, unit) order, dense from max(id) + 1. */
     private int insertMultiAssets(WatchedRows.Range r) {
-        // max(id) + row_number rather than the sequence: nextval is not rolled back, so a failed batch would leave
+        // max(id) + row_number rather than a sequence: nextval is not rolled back, so a failed batch would leave
         // gaps and the retry would assign different ids than db-sync.
         return jdbc.update("INSERT INTO " + schema + ".multi_asset (id, policy, name, fingerprint, first_block, first_slot) "
                 + "SELECT coalesce((SELECT max(id) FROM " + schema + ".multi_asset), 0) "

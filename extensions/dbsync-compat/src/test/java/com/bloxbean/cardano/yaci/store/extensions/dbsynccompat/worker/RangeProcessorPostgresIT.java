@@ -282,7 +282,9 @@ class RangeProcessorPostgresIT {
 
     @Test
     void toBlockBeyondYaciIsRejected() {
-        assertThatThrownBy(() -> processor.process(GENESIS, 21)).isInstanceOf(IllegalArgumentException.class);
+        // yaci rolled back below toBlock after the worker read its cursor: the worker checks the chain again
+        assertThatThrownBy(() -> processor.process(GENESIS, 21)).isInstanceOf(ChainMovedException.class)
+                .hasMessageContaining("21");
         assertThat(jdbc.queryForObject("select count(*) from store_state", Integer.class)).isZero();
     }
 

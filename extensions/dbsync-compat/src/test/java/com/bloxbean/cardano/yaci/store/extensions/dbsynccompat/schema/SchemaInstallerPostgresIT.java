@@ -78,6 +78,17 @@ class SchemaInstallerPostgresIT {
                 + "where table_schema = 'cexplorer' and table_name = 'recent_block' and constraint_type = 'PRIMARY KEY'", Integer.class))
                 .isEqualTo(1);
 
+        // multi_asset ids are assigned by the worker (max + row_number), not by a sequence
+        assertThat(jdbc.queryForObject("select count(*) from information_schema.sequences where sequence_schema = 'cexplorer'",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForMap("select column_default from information_schema.columns "
+                + "where table_schema = 'cexplorer' and table_name = 'multi_asset' and column_name = 'id'"))
+                .containsEntry("column_default", null);
+        // datum.id as in db-sync
+        assertThat(jdbc.queryForMap("select data_type, is_identity from information_schema.columns "
+                + "where table_schema = 'cexplorer' and table_name = 'datum' and column_name = 'id'"))
+                .containsEntry("data_type", "bigint").containsEntry("is_identity", "YES");
+
         try (Connection c = yaciDs.getConnection();
              var rs = c.createStatement().executeQuery("select block_no from cexplorer.block limit 0")) {
             ResultSetMetaData md = rs.getMetaData();

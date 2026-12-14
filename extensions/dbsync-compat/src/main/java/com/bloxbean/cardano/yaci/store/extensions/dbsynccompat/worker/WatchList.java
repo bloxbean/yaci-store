@@ -17,8 +17,8 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /**
- * The watch list in normal form: addresses trimmed (otherwise as given), policy ids lowercase hex, each list sorted
- * and without duplicates. Two configurations that differ only in order, case of a policy id or duplicates are the
+ * The watch list in normal form: addresses trimmed (otherwise as given), policy ids lowercase hex, blank entries
+ * dropped, each list sorted and without duplicates. Two configurations that differ only in order, case of a policy id, blank entries or duplicates are the
  * same list and have the same {@link #fingerprint()}.
  *
  * @param addresses watched addresses
@@ -38,8 +38,9 @@ public record WatchList(List<String> addresses, List<String> policies) {
      * @throws IllegalArgumentException if a configured policy id is not 56 hex characters
      */
     public static WatchList of(DbSyncCompatProperties properties) {
-        List<String> addresses = properties.getWatchAddresses().stream().map(String::trim).toList();
-        List<String> policies = properties.getWatchPolicies().stream().map(WatchList::policyId).toList();
+        List<String> addresses = properties.getWatchAddresses().stream().map(String::trim).filter(a -> !a.isEmpty()).toList();
+        List<String> policies = properties.getWatchPolicies().stream().map(String::trim).filter(p -> !p.isEmpty())
+                .map(WatchList::policyId).toList();
         return new WatchList(addresses, policies);
     }
 
