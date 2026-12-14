@@ -46,6 +46,11 @@ Differences from db-sync to know about:
   stored per output by the worker (side table `watched_output`), so `tx_out.id = x`, `tx_out.tx_id = x` and the
   bounds lookups (`tx_id <= x ORDER BY tx_id DESC LIMIT 1`) are index lookups. Every `tx_in` row's spent output is in
   `tx_out`.
+  A bounds lookup therefore returns the nearest *watched* output, not an output of the boundary transaction: the
+  `tx_out` and `tx_in` bounds can be looser than db-sync's (an earlier low bound, a later high bound) but never
+  tighter, so a range filter on them never drops a watched row.
+- `V1__schema.sql` changed during development; a database that applied an earlier draft must drop the schema
+  (and its `dbsync_compat_schema_history` table) and start again.
 - Genesis transactions (yaci-store's block `-1`) have no `tx_index`, so their `tx.id` is NULL; db-sync gives them
   ids. Genesis outputs are never in `tx_out` (the worker processes blocks from 1).
 
