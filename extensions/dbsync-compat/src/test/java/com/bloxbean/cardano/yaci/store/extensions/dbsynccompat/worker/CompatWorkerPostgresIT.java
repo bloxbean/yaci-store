@@ -259,10 +259,11 @@ class CompatWorkerPostgresIT {
         assertThat(b.status().lastError()).contains("another instance");
         assertThat(storedLastError()).isNull(); // a standby instance does not touch the active one's state
 
-        addBlocks(21, 30);
-        setCursor(30);
+        // stopped before the new blocks arrive, so only the standby instance can process them
         a.stop();
         assertThat(a.threadAlive()).isFalse();
+        addBlocks(21, 30);
+        setCursor(30);
 
         await().atMost(SETTLE).until(() -> b.status().state() == WorkerStatus.State.CURRENT && checkpointBlock() == 30);
         assertThat(second.toBlocks).containsExactly(30L);
