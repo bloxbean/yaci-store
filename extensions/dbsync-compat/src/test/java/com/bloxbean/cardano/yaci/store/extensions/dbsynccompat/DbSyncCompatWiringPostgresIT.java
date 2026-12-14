@@ -160,8 +160,8 @@ class DbSyncCompatWiringPostgresIT {
             assertThat(context).hasNotFailed();
             startWorker(context);
 
-            await().atMost(Duration.ofSeconds(60)).until(() -> reason(context).contains("RETRYING"));
-            assertThat(reason(context)).contains("Flyway").contains("cexplorer");
+            await().atMost(Duration.ofSeconds(60)).until(() -> reason(context).contains("Flyway"));
+            assertThat(context.getBean(CompatWorker.class).status().lastError()).contains("cexplorer");
             assertThat(context.getBean(CompatWorker.class).isRunning()).isTrue();
 
             // the operator removes the obstacle: the next retry installs the schema and the worker catches up
@@ -183,8 +183,8 @@ class DbSyncCompatWiringPostgresIT {
             assertThat(context).hasNotFailed();
             startWorker(context);
 
-            await().atMost(Duration.ofSeconds(60)).until(() -> reason(context).contains("RETRYING"));
-            assertThat(reason(context)).contains(offending);
+            await().atMost(Duration.ofSeconds(60)).until(() -> reason(context).contains(offending));
+            assertThat(context.getBean(CompatWorker.class).status().lastError()).contains(offending);
             assertThat(context.getBean(CompatWorker.class).isRunning()).isTrue();
         });
     }
@@ -202,8 +202,9 @@ class DbSyncCompatWiringPostgresIT {
                     assertThat(context).hasNotFailed();
                     startWorker(context);
 
-                    await().atMost(Duration.ofSeconds(60)).until(() -> reason(context).contains("RETRYING"));
-                    assertThat(reason(context)).contains("store.cardano.shelley-genesis-file");
+                    await().atMost(Duration.ofSeconds(60))
+                            .until(() -> reason(context).contains("store.cardano.shelley-genesis-file"));
+                    assertThat(context.getBean(CompatWorker.class).status().lastError()).contains("protocol magic 42");
                 });
     }
 

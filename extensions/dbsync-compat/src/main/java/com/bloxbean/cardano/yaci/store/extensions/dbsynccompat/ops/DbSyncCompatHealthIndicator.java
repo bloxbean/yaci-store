@@ -75,10 +75,10 @@ public class DbSyncCompatHealthIndicator implements HealthIndicator {
                     + " yaci-store's create-index.sql; the extension does not build it");
         }
         if (!standby) {
-            if (status.state() == WorkerStatus.State.RETRYING && status.lastError() != null) {
-                reasons.add("the worker is RETRYING: " + status.lastError());
-            } else if (status.state() != WorkerStatus.State.CURRENT) {
-                reasons.add("the worker is " + status.state());
+            if (status.state() != WorkerStatus.State.CURRENT) {
+                // the error stays in the reason while the next attempt runs (a retry passes through BUILDING_INDEXES)
+                reasons.add("the worker is " + status.state()
+                        + (status.lastError() == null ? "" : ": " + status.lastError()));
             }
             if (!lag.ok()) {
                 reasons.add("the lag cannot be read");
