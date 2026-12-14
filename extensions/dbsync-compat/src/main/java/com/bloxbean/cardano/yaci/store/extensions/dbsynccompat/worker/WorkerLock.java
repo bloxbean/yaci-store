@@ -66,6 +66,14 @@ public class WorkerLock {
         return acquired;
     }
 
+    /**
+     * True while this process holds the lock as of the last {@link #tryAcquire()}: false before it, after a refused or
+     * failed attempt, and after {@link #release()}.
+     */
+    public boolean held() {
+        return connection != null;
+    }
+
     /** Unlocks and closes the connection; a no-op when not held. Never throws. */
     public void release() {
         if (connection == null) {

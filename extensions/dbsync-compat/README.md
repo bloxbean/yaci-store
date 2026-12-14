@@ -64,7 +64,8 @@ stops yaci-store's sync. It starts once the module's schema is installed and, in
 
 A failed iteration is retried from the same checkpoint after `worker.retry-backoff` (doubling, capped at 10 minutes),
 with the error in `store_state.data.lastError` and `store_state.status = 'RETRYING'` until the next success. A
-rollback by yaci-store during a batch, and PostgreSQL serialization failures, are retried at once.
+rollback by yaci-store during a batch, and PostgreSQL serialization failures, are retried at once, up to 10 times in
+a row; after that they back off like any other error. Only the instance holding the lock writes `store_state`.
 
 ## Epoch nonce
 

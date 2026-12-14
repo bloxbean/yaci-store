@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * Postgres serialization failures are retried at once, a bounded number of times in a row; anything else is recorded
  * in {@code store_state.data.lastError}, sets {@link WorkerStatus.State#RETRYING} and is retried from the same
  * checkpoint after {@code worker.retry-backoff}, doubling up to 10 minutes. The next success clears the error.
+ * Only the lock holder writes {@code store_state}; a process without the lock keeps its error in {@link #status()}.
  *
  * <p>Not auto-started: the schema installer starts it once the schema exists. {@link #stop()} interrupts the thread
  * and joins it.
@@ -165,10 +166,25 @@ public class CompatWorker implements SmartLifecycle {
                     if (!running) {
                         break;
                     }
-                    failed(t, stopSignal);
+                    try {
+                        failed(t, stopSignal);
+                    } catch (Throwable inHandler) {
+                        // last resort: the handler itself failed (an Error while logging or recording); keep the thread
+                        setStatus(WorkerStatus.State.RETRYING, describe(t));
+                        await(stopSignal, MAX_BACKOFF);
+                    }
                 }
             }
         } finally {
+            boolean unexpected;
+            synchronized (this) {
+                unexpected = running;
+                running = false;
+            }
+            if (unexpected) {
+                setStatus(WorkerStatus.State.RETRYING, "the dbsync-compat worker thread ended unexpectedly");
+                log.error("dbsync-compat: the worker thread ended unexpectedly; start() can start it again");
+            }
             lock.release();
             log.info("dbsync-compat: worker stopped");
         }
@@ -226,11 +242,15 @@ public class CompatWorker implements SmartLifecycle {
         String error = describe(t);
         setStatus(WorkerStatus.State.RETRYING, error);
         log.warn("dbsync-compat: worker iteration failed, retrying in {}: {}", backoff, error, t);
-        try {
-            checkpoints.recordError(error);
-            errorMayBeStored = true;
-        } catch (RuntimeException e) {
-            log.warn("dbsync-compat: could not record the error in store_state: {}", e.toString());
+        // store_state belongs to the lock holder: a process without the lock (a standby that could not even
+        // try it) must not mark the active instance's row, which would never clear it
+        if (lock.held()) {
+            try {
+                checkpoints.recordError(error);
+                errorMayBeStored = true;
+            } catch (Throwable e) {
+                log.warn("dbsync-compat: could not record the error in store_state: {}", e.toString());
+            }
         }
         await(stopSignal, backoff);
         Duration doubled = backoff.multipliedBy(2);

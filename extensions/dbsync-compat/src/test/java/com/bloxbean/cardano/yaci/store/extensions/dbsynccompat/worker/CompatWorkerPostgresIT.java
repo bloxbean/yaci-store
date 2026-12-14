@@ -13,6 +13,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.CannotSerializeTransactionException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -22,7 +23,9 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -276,6 +279,79 @@ class CompatWorkerPostgresIT {
         assertThat(jdbc.queryForObject("select count(*) from pg_locks where locktype = 'advisory'", Integer.class)).isZero();
     }
 
+    /** An Error from the batch and then from recording it must not end the thread. */
+    @Test
+    void errorsThrownWhileHandlingAFailureDoNotKillTheThread() {
+        addBlocks(1, 20);
+        setCursor(20);
+        AtomicBoolean fatal = new AtomicBoolean(true);
+        AtomicInteger recordErrors = new AtomicInteger();
+        RangeProcessor processor = new RangeProcessor(yaciDs, properties, RangeProcessorPostgresIT.nonceWriter(yaciDs, properties)) {
+            @Override
+            public Checkpoint process(Checkpoint from, long toBlock) {
+                if (fatal.get()) {
+                    throw new AssertionError("fatal in batch");
+                }
+                return super.process(from, toBlock);
+            }
+        };
+        CheckpointStore store = new CheckpointStore(yaciDs, properties.getSchema()) {
+            @Override
+            void recordError(String error) {
+                if (recordErrors.incrementAndGet() <= 2) {
+                    throw new Error("simulated while recording");
+                }
+                super.recordError(error);
+            }
+        };
+        CompatWorker worker = worker(new IndexBuilder(yaciDs), processor, store, new WorkerLock(yaciDs, properties.getSchema()),
+                Duration.ofMinutes(5));
+
+        worker.start();
+
+        await().atMost(SETTLE).until(() -> recordErrors.get() >= 3);
+        assertThat(worker.threadAlive()).isTrue();
+        assertThat(worker.isRunning()).isTrue();
+        assertThat(worker.status().state()).isEqualTo(WorkerStatus.State.RETRYING);
+        assertThat(worker.status().lastError()).contains("fatal in batch");
+
+        fatal.set(false);
+        await().atMost(SETTLE).until(() -> worker.status().state() == WorkerStatus.State.CURRENT);
+        assertThat(checkpointBlock()).isEqualTo(20);
+    }
+
+    /** A standby that cannot even reach the database never writes the active instance's store_state. */
+    @Test
+    void standbyLockFailureLeavesStoreStateUntouched() {
+        addBlocks(1, 20);
+        setCursor(20);
+        CompatWorker active = worker(new CountingProcessor(), Duration.ofMillis(100));
+        active.start();
+        await().atMost(SETTLE).until(() -> active.status().state() == WorkerStatus.State.CURRENT);
+        String before = jdbc.queryForObject("select coalesce(status, '-') || '|' || data from store_state where state_id = 'dbsync_compat'",
+                String.class);
+
+        DataSource unreachable = new DelegatingDataSource(yaciDs) {
+            @Override
+            public Connection getConnection() throws SQLException {
+                throw new SQLException("connection refused (simulated)", "08001");
+            }
+        };
+        CountingProcessor standbyProcessor = new CountingProcessor();
+        CompatWorker standby = worker(new IndexBuilder(yaciDs), standbyProcessor, new CheckpointStore(yaciDs, properties.getSchema()),
+                new WorkerLock(unreachable, properties.getSchema()), Duration.ofMillis(100));
+        standby.start();
+
+        await().atMost(SETTLE).until(() -> standby.status().state() == WorkerStatus.State.RETRYING);
+        assertThat(standby.status().lastError()).contains("connection refused");
+        await().pollDelay(Duration.ofMillis(500)).atMost(SETTLE).until(() -> true); // several failed attempts
+        assertThat(jdbc.queryForObject("select coalesce(status, '-') || '|' || data from store_state where state_id = 'dbsync_compat'",
+                String.class)).isEqualTo(before);
+        assertThat(storedLastError()).isNull();
+        assertThat(standbyProcessor.calls.get()).isZero();
+        assertThat(standby.threadAlive()).isTrue();
+    }
+
     // ---- helpers ----
 
     private CompatWorker worker(RangeProcessor processor, Duration idleWait) {
@@ -283,9 +359,15 @@ class CompatWorkerPostgresIT {
     }
 
     private CompatWorker worker(IndexBuilder indexBuilder, RangeProcessor processor, Duration idleWait) {
-        CompatWorker worker = new CompatWorker(properties, new WorkerLock(yaciDs, properties.getSchema()), indexBuilder,
+        return worker(indexBuilder, processor, new CheckpointStore(yaciDs, properties.getSchema()),
+                new WorkerLock(yaciDs, properties.getSchema()), idleWait);
+    }
+
+    private CompatWorker worker(IndexBuilder indexBuilder, RangeProcessor processor, CheckpointStore store, WorkerLock lock,
+                                Duration idleWait) {
+        CompatWorker worker = new CompatWorker(properties, lock, indexBuilder,
                 new WatchListSync(), new RollbackHandler(yaciDs, properties), processor,
-                new CheckpointStore(yaciDs, properties.getSchema()), new CursorReader(yaciDs, 1L));
+                store, new CursorReader(yaciDs, 1L));
         worker.setIdleWait(idleWait);
         workers.add(worker);
         return worker;
