@@ -53,10 +53,16 @@ class WatchedRows {
     /**
      * Blocks {@code fromBlock..toBlock} with their slot bounds (yaci indexes its tables by slot, not block number);
      * empty when yaci has no block in that range.
+     *
+     * <p>The bounds are the slots of the range's first and last block, each read through the block-number index
+     * (slot grows with the block number). Not min/max(slot) over the range: PostgreSQL answers those by walking the
+     * slot index from either end and filtering on the number, which reads every block from the tip down to the range.
      */
     Optional<Range> range(long fromBlock, long toBlock) {
         Map<String, Object> slots = jdbc.queryForMap(
-                "SELECT min(slot) AS lo, max(slot) AS hi FROM block WHERE number BETWEEN ? AND ?", fromBlock, toBlock);
+                "SELECT (SELECT slot FROM block WHERE number BETWEEN ? AND ? ORDER BY number LIMIT 1) AS lo, "
+                        + "(SELECT slot FROM block WHERE number BETWEEN ? AND ? ORDER BY number DESC LIMIT 1) AS hi",
+                fromBlock, toBlock, fromBlock, toBlock);
         if (slots.get("lo") == null) {
             return Optional.empty();
         }
@@ -131,15 +137,19 @@ class WatchedRows {
             assetFilter = " AND " + identOfScopePolicies("w");
             args.add(scope.policies());
         }
-        return jdbc.update("INSERT INTO " + schema + ".watched_output (tx_out_id, tx_id, tx_hash, output_index, block, slot) "
+        return jdbc.update("INSERT INTO " + schema + ".watched_output (tx_out_id, tx_id, tx_hash, output_index, block, slot, "
+                        + "data_hash) "
                         + "SELECT (t.block << 36) | (t.tx_index::bigint << 24) | (au.output_index::bigint << 12), "
-                        + "       (t.block << 36) | (t.tx_index::bigint << 24), au.tx_hash, au.output_index, au.block, au.slot "
+                        + "       (t.block << 36) | (t.tx_index::bigint << 24), au.tx_hash, au.output_index, au.block, au.slot, "
+                        + "       au.data_hash "
                         + "FROM address_utxo au "
                         + "JOIN transaction t ON t.tx_hash = au.tx_hash "
                         + "WHERE au.slot BETWEEN ? AND ? AND au.block BETWEEN ? AND ? AND au.owner_addr = ANY (?) "
                         + "UNION "
-                        + "SELECT w.tx_out_id, (w.tx_out_id >> 24) << 24, w.tx_hash, w.output_index, w.block, w.slot "
+                        + "SELECT w.tx_out_id, (w.tx_out_id >> 24) << 24, w.tx_hash, w.output_index, w.block, w.slot, "
+                        + "       au.data_hash "
                         + "FROM " + schema + ".watched_asset_output w "
+                        + "JOIN address_utxo au ON au.tx_hash = w.tx_hash AND au.output_index = w.output_index "
                         + "WHERE w.block BETWEEN ? AND ?" + assetFilter
                         + (scope.onlyAdded() ? " ON CONFLICT DO NOTHING" : ""),
                 args.toArray());
@@ -224,8 +234,8 @@ class WatchedRows {
         // (b) CBOR first seen in the range (often the spender's witness set, before Babbage) for a datum hash of a
         // watched output from any block up to toBlock that has no datum row yet: datums created by a transaction of the
         // range (yaci's idx_transaction_slot, then cx_datum_created_at_tx), and datums whose creating transaction yaci
-        // rolled back, by datum.slot (yaci's idx_datum_slot). Watched outputs: watched_output, then address_utxo's
-        // primary key.
+        // rolled back, by datum.slot (yaci's idx_datum_slot). Watched outputs by their stored data_hash
+        // (cx_watched_output_data_hash), not by reading every watched output up to toBlock.
         putByHash(datums, jdbc.queryForList(
                 "SELECT d.hash, d.datum FROM ("
                         + "  SELECT d.hash, d.datum FROM transaction ct JOIN datum d ON d.created_at_tx = ct.tx_hash "
@@ -234,9 +244,7 @@ class WatchedRows {
                         + "  SELECT d.hash, d.datum FROM datum d WHERE d.slot BETWEEN ? AND ? "
                         + "    AND NOT EXISTS (SELECT 1 FROM transaction ct WHERE ct.tx_hash = d.created_at_tx)) d "
                         + "WHERE NOT EXISTS (SELECT 1 FROM " + schema + ".datum x WHERE x.hash = decode(d.hash, 'hex')) "
-                        + "  AND d.hash IN (SELECT au.data_hash FROM " + schema + ".watched_output o "
-                        + "                 JOIN address_utxo au ON au.tx_hash = o.tx_hash AND au.output_index = o.output_index "
-                        + "                 WHERE au.data_hash IS NOT NULL AND o.block <= ?)",
+                        + "  AND EXISTS (SELECT 1 FROM " + schema + ".watched_output o WHERE o.data_hash = d.hash AND o.block <= ?)",
                 r.loSlot(), r.hiSlot(), r.loSlot(), r.hiSlot(), r.toBlock()));
 
         List<Object[]> upserts = new ArrayList<>(datums.size());

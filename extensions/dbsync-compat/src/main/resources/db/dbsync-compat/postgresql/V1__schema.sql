@@ -83,7 +83,8 @@ CREATE INDEX IF NOT EXISTS cx_watched_asset_output_block     ON ${schema}.watche
 -- watched_output: one row per output at a watched address or holding a watched asset (collateral returns included),
 -- with its synthesized ids stored, so tx_out.id = x, tx_out.tx_id = x and the bounds lookups (tx_id <= x ORDER BY tx_id
 -- DESC LIMIT 1) are plain index scans; an id spanning transaction and address_utxo would have no index path. Every
--- spend in watched_tx_in is of an output here.
+-- spend in watched_tx_in is of an output here. data_hash is address_utxo's, so the worker finds the watched outputs of
+-- a datum hash by index instead of reading every watched output.
 CREATE TABLE IF NOT EXISTS ${schema}.watched_output (
   tx_out_id    bigint      PRIMARY KEY,
   tx_id        bigint      NOT NULL,
@@ -91,10 +92,12 @@ CREATE TABLE IF NOT EXISTS ${schema}.watched_output (
   output_index smallint    NOT NULL,
   block        bigint      NOT NULL,
   slot         bigint      NOT NULL,
+  data_hash    varchar(64),
   UNIQUE (tx_hash, output_index)
 );
 CREATE INDEX IF NOT EXISTS cx_watched_output_tx_id ON ${schema}.watched_output (tx_id);
 CREATE INDEX IF NOT EXISTS cx_watched_output_block ON ${schema}.watched_output (block);
+CREATE INDEX IF NOT EXISTS cx_watched_output_data_hash ON ${schema}.watched_output (data_hash);
 
 CREATE OR REPLACE VIEW ${schema}.block AS
 SELECT b.number                                         AS id,

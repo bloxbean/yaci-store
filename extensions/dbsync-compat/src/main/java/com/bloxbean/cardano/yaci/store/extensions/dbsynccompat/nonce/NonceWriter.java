@@ -66,8 +66,7 @@ public class NonceWriter {
         }
         int written = 0;
         if (state == null) {
-            List<Integer> firstShelley = jdbc.queryForList(
-                    "SELECT epoch FROM block WHERE era >= 2 ORDER BY number LIMIT 1", Integer.class);
+            List<Integer> firstShelley = jdbc.queryForList(FIRST_SHELLEY_EPOCH, Integer.class);
             if (firstShelley.isEmpty() || firstShelley.get(0) > target) {
                 return 0;
             }
@@ -94,6 +93,19 @@ public class NonceWriter {
      * 1) or a Byron block (yaci then has every block from some Byron block on, so every Shelley block). One indexed read,
      * only before the first row is written.
      */
+    /**
+     * The first epoch whose blocks are Shelley or later. A skip scan over the epoch index, one block per epoch (an
+     * epoch's blocks share its era: hard forks happen at epoch boundaries), so it reads one row per Byron epoch, not
+     * every Byron block, which "era >= 2 ORDER BY number LIMIT 1" would walk.
+     */
+    static final String FIRST_SHELLEY_EPOCH = "WITH RECURSIVE e (epoch, era) AS ("
+            + "  (SELECT epoch, era FROM block WHERE epoch IS NOT NULL ORDER BY epoch LIMIT 1) "
+            + "  UNION ALL "
+            + "  SELECT n.epoch, n.era FROM e "
+            + "  CROSS JOIN LATERAL (SELECT b.epoch, b.era FROM block b WHERE b.epoch > e.epoch ORDER BY b.epoch LIMIT 1) n "
+            + "  WHERE coalesce(e.era, 0) < 2) "
+            + "SELECT epoch FROM e WHERE era >= 2 LIMIT 1";
+
     private void requireHistoryFromChainStart() {
         List<Map<String, Object>> lowest = jdbc.queryForList("SELECT number, era FROM block ORDER BY number LIMIT 1");
         if (lowest.isEmpty()) {
@@ -134,10 +146,15 @@ public class NonceWriter {
                 }, epoch);
     }
 
-    /** The first block of {@code epoch}, or of the first epoch after it that has blocks. */
+    /**
+     * The first block of {@code epoch}, or of the first epoch after it that has blocks. The epoch's blocks are read
+     * through the epoch index (the materialized CTE): "epoch = x ORDER BY slot LIMIT 1" alone lets PostgreSQL walk the
+     * slot index from genesis and filter on the epoch.
+     */
     private FirstBlock firstBlockOf(int epoch) {
-        List<FirstBlock> rows = jdbc.query("SELECT number, slot, era FROM block "
-                        + "WHERE epoch = (SELECT min(epoch) FROM block WHERE epoch >= ?) ORDER BY slot LIMIT 1",
+        List<FirstBlock> rows = jdbc.query("WITH e AS MATERIALIZED (SELECT number, slot, era FROM block "
+                        + "  WHERE epoch = (SELECT min(epoch) FROM block WHERE epoch >= ?)) "
+                        + "SELECT number, slot, era FROM e ORDER BY slot LIMIT 1",
                 (rs, i) -> new FirstBlock(rs.getLong("number"), rs.getLong("slot"), rs.getInt("era")), epoch);
         if (rows.isEmpty()) {
             throw new IllegalStateException("yaci has no block in epoch " + epoch + " or later");

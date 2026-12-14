@@ -373,9 +373,9 @@ class WatchListSyncPostgresIT {
                     r.get("tx_out_id"), r.get("id"), r.get("block"), r.get("slot"));
         }
         for (Map<String, Object> r : tables.get("watched_output")) {
-            jdbc.update("insert into cexplorer.watched_output (tx_out_id, tx_id, tx_hash, output_index, block, slot) "
-                    + "values (?, ?, ?, ?, ?, ?)", r.get("tx_out_id"), r.get("tx_id"), r.get("tx_hash"), r.get("output_index"),
-                    r.get("block"), r.get("slot"));
+            jdbc.update("insert into cexplorer.watched_output (tx_out_id, tx_id, tx_hash, output_index, block, slot, data_hash) "
+                    + "values (?, ?, ?, ?, ?, ?, ?)", r.get("tx_out_id"), r.get("tx_id"), r.get("tx_hash"), r.get("output_index"),
+                    r.get("block"), r.get("slot"), r.get("data_hash"));
         }
         for (Map<String, Object> r : tables.get("watched_tx_in")) {
             jdbc.update("insert into cexplorer.watched_tx_in (tx_in_id, tx_out_id, tx_out_index, block, slot) values (?, ?, ?, ?, ?)",
