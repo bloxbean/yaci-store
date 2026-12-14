@@ -22,7 +22,7 @@ Column names and types match db-sync 13.7 exactly, because some clients decode t
 |-------|---------|
 | `block` | `id`, `hash`, `epoch_no`, `slot_no`, `epoch_slot_no`, `block_no`, `time`, `tx_count` |
 | `tx` | `id`, `hash`, `block_id`, `block_index`, `valid_contract` |
-| `tx_out` | `id`, `tx_id`, `index`, `address`, `value`, `data_hash`, `consumed_by_tx_id` |
+| `tx_out` | `id`, `tx_id`, `index`, `address`, `value`, `data_hash`, `consumed_by_tx_id` (watched outputs only) |
 | `tx_in` | `id`, `tx_in_id`, `tx_out_id`, `tx_out_index`, `redeemer_id` (spends of watched outputs only) |
 | `ma_tx_out` | `id`, `quantity`, `tx_out_id`, `ident` (watched assets only) |
 | `multi_asset` | `id`, `policy`, `name`, `fingerprint`, `unit` |
@@ -41,13 +41,13 @@ Differences from db-sync to know about:
   `id` (db-sync numbers each input). Join on `tx_in_id`, `tx_out_id` and `tx_out_index`, not on `id`.
 - As in db-sync, an invalid transaction's collateral-return output is in `tx_out` (and its watched assets in
   `ma_tx_out`), and its collateral inputs count as consumed by it (`tx_out.consumed_by_tx_id`, `tx_in`).
-- Genesis transactions and their outputs (yaci-store's block `-1`) have no `tx_index`, so their `tx.id`,
-  `tx_out.id` and `tx_out.tx_id` are NULL. db-sync gives them ids; clients that never read genesis outputs are not
-  affected.
-- `tx_out` has no index path for a lookup by `id` alone (`WHERE tx_out.id = x`): the id combines the transaction's
-  position (`transaction`) with the output index (`address_utxo`), and PostgreSQL cannot turn an equality on an
-  expression over two tables into an index condition on each. Lookups by `tx_id` (and `index`), by `address`, and
-  joins from `ma_tx_out` / `tx_in` that also constrain the transaction are indexed.
+- `tx_out` lists **watched outputs only**, as `ma_tx_out` and `tx_in` do: outputs at a watched address or holding a
+  watched asset. Every other output is absent, so a client must only ask for outputs of what it watches. The ids are
+  stored per output by the worker (side table `watched_output`), so `tx_out.id = x`, `tx_out.tx_id = x` and the
+  bounds lookups (`tx_id <= x ORDER BY tx_id DESC LIMIT 1`) are index lookups. Every `tx_in` row's spent output is in
+  `tx_out`.
+- Genesis transactions (yaci-store's block `-1`) have no `tx_index`, so their `tx.id` is NULL; db-sync gives them
+  ids. Genesis outputs are never in `tx_out` (the worker processes blocks from 1).
 
 ## Preconditions
 
@@ -73,21 +73,24 @@ The views and the worker read yaci-store's own tables, so the stores that write 
   `transaction_metadata.tx_index`, `assets.tx_index` and `datum.slot` without a backfill, so a database synced before
   those versions has NULLs there. The module never reads them: ids take `tx_index` from the `transaction` row of the
   same transaction, and a datum's first-seen slot is the slot of the transaction that created it
-  (`datum.created_at_tx`). What it does read must be filled: `transaction.tx_index` on every row outside genesis, and
+  (`datum.created_at_tx`), or `datum.slot` when yaci-store rolled that transaction back (it never rolls back datum
+  rows); a datum with neither counts as known from the start. What it does read must be filled: `transaction.tx_index` on every row outside genesis, and
   `datum.created_at_tx`; yaci-store has always written both. After building its indexes the worker checks for NULLs
   there (on `cx_tx_id` and `cx_datum_created_at_tx`) and advances nothing while any exist: it reports `RETRYING`, with
   a health `reason` naming the table and column, and continues on its next retry once they are filled.
-- **yaci-store's `idx_address_utxo_owner_addr` index.** yaci-store ships it in its `create-index.sql` (run after the
-  initial sync), not in a migration. The address lookups and the watch-list backfill need it. The extension does not
-  build it; health reports `DEGRADED` while it is missing (see below). `tx_metadata` lookups by `tx_id` likewise use
-  yaci-store's `idx_txn_metadata_tx_hash` from the same `create-index.sql`; without it they scan
-  `transaction_metadata` (health does not report it).
+- **yaci-store's `create-index.sql` indexes.** yaci-store ships these in its `create-index.sql` (run after the
+  initial sync), not in a migration, and the extension does not build them:
+  - `idx_address_utxo_owner_addr`: the address lookups and the watch-list batches and backfill;
+  - `idx_transaction_block`: the consumer's bounds, registration and asset queries (transactions of a block);
+  - `idx_txn_metadata_tx_hash`: `tx_metadata` lookups by `tx_id`.
+
+  Health reports `DEGRADED` while any of them is missing, naming it (see below).
 - **Disk and I/O** for the `cx_*` indexes the worker builds on yaci-store's tables: `cx_block_no` and `cx_block_hash`
-  on `block`, `cx_tx_id` and `cx_tx_hash` on `transaction`, `cx_tx_out_tx_hash` on `address_utxo` (its `tx_hash`, the
-  largest of them) and `cx_datum_created_at_tx` on `datum`. An install that already has an index on
-  `datum (created_at_tx)` under another name can drop one of the two after the build. An install where an earlier
-  version of the module, or a prototype, built `cx_tx_out_tx_id`, `cx_tx_out_id` or `cx_tx_metadata_tx_id` can drop
-  them: nothing uses them any more.
+  on `block`, `cx_tx_id` and `cx_tx_hash` on `transaction`, and `cx_datum_created_at_tx` on `datum`. None is on
+  `address_utxo`. An install that already has an index on `datum (created_at_tx)` under another name can drop one of
+  the two after the build. An install where an earlier version of the module, or a prototype, built
+  `cx_tx_out_tx_id`, `cx_tx_out_id`, `cx_tx_metadata_tx_id` or `cx_tx_out_tx_hash` can drop them: nothing uses them
+  any more.
 - PostgreSQL only.
 
 ## Properties
@@ -149,8 +152,9 @@ The side tables hold rows only for the watched addresses and policies. The list 
 both sorted, duplicates dropped, so order and case do not count as a change). When the configured list differs, the
 worker, before advancing, in one transaction that holds the checkpoint row:
 
-- **removed identifier:** deletes the `ma_tx_out` rows of a removed policy, then the `tx_in` rows of outputs that are
-  neither at a watched address nor hold a watched asset any more. Datums stay; `multi_asset` is global and stays.
+- **removed identifier:** deletes the `ma_tx_out` rows of a removed policy, then the `tx_out` rows (`watched_output`)
+  of outputs that are neither at a watched address nor hold a watched asset any more, and the `tx_in` rows of their
+  spends. Datums stay; `multi_asset` is global and stays.
 - **added identifier:** backfills its outputs, spends and datums from block 1 up to the checkpoint, with the same
   queries as the batches, in slices of `worker.batch-blocks` blocks (so memory holds one slice's rows at a time), so
   the result is what a run that always watched it would have written.
@@ -188,11 +192,11 @@ checkpoint, read from the database, so it keeps growing while the worker is stuc
 | Status | When |
 |--------|------|
 | `UP` | The worker is `CURRENT` and the lag is below `lag.alert-blocks`. |
-| `UP`, `role: standby` | Another instance holds the worker lock; this one is passive and reports nothing about the active one's progress, unless yaci-store's `idx_address_utxo_owner_addr` is missing (then `DEGRADED`, as below). |
-| `DEGRADED` | The worker is `BUILDING_INDEXES`, `BACKFILLING`, `CATCHING_UP` or `RETRYING` (for `RETRYING` the `reason` carries the error: an invalid configuration, a failed schema install, an unmet precondition, a failed batch); the lag is at or over `lag.alert-blocks`; the lag cannot be read; or yaci-store's `idx_address_utxo_owner_addr` is missing (the `reason` detail names it). |
+| `UP`, `role: standby` | Another instance holds the worker lock; this one is passive and reports nothing about the active one's progress, unless one of yaci-store's `create-index.sql` indexes is missing (then `DEGRADED`, as below). |
+| `DEGRADED` | The worker is `BUILDING_INDEXES`, `BACKFILLING`, `CATCHING_UP` or `RETRYING` (for `RETRYING` the `reason` carries the error: an invalid configuration, a failed schema install, an unmet precondition, a failed batch); the lag is at or over `lag.alert-blocks`; the lag cannot be read; or one of yaci-store's `create-index.sql` indexes the module needs (`idx_address_utxo_owner_addr`, `idx_transaction_block`, `idx_txn_metadata_tx_hash`) is missing (the `reason` detail names them). |
 
 Details: `state`, `role` (`active` or `standby`), `checkpointBlock`, `cursorBlock`, `lagBlocks`, `lagAlertBlocks`,
-`ownerAddrIndex`, and when set `lastError` (the last failed iteration's error, kept in memory, so it is there even
+`yaciIndexes` (`PRESENT`, `MISSING` or `UNKNOWN`), `missingYaciIndexes` when any is missing, and when set `lastError` (the last failed iteration's error, kept in memory, so it is there even
 before the instance first wrote `store_state`) and `reason`.
 
 The contributor never reports `DOWN` and never throws: a lagging extension must not fail yaci-store's readiness and get
@@ -201,8 +205,8 @@ it restarted. When the module is enabled it registers `DEGRADED` in the aggregat
 (HTTP 200) while `dbsyncCompat` shows `DEGRADED`. An application that sets that property itself keeps its own order
 and should list `DEGRADED` in it. Alert on the metric, or on the component's status, not on the overall status.
 
-Each health call or scrape reads the cursor and the checkpoint at most once every 5 seconds; the owner_addr index is
-looked up in the catalog at most every 10 minutes while present, every minute while missing.
+Each health call or scrape reads the cursor and the checkpoint at most once every 5 seconds; yaci-store's
+`create-index.sql` indexes are looked up in the catalog at most every 10 minutes while present, every minute while missing.
 
 Micrometer meters (Prometheus names):
 
