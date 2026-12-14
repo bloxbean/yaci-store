@@ -57,6 +57,29 @@ class SchemaInstallerPostgresIT {
         return properties;
     }
 
+    /**
+     * A schema installed from scratch while store_state still holds a checkpoint (the schema was dropped, e.g. after a
+     * draft V1): the side tables are empty, so the checkpoint and the watch list recorded for them are deleted and the
+     * worker starts from block 1. A schema that already exists keeps its checkpoint.
+     */
+    @Test
+    void aFreshSchemaDropsALeftoverCheckpoint() {
+        String insert = "insert into store_state (state_id, block, slot, block_hash, data) "
+                + "values ('dbsync_compat', 500, 5000, 'aa', '{\"watchFingerprint\":\"x\"}')";
+        jdbc.update(insert);
+        jdbc.update("insert into store_state (state_id, block) values ('other_store', 7)");
+
+        new SchemaInstaller(yaciDs, properties()).install();
+
+        assertThat(jdbc.queryForList("select state_id from store_state", String.class)).containsExactly("other_store");
+
+        jdbc.update(insert);
+        new SchemaInstaller(yaciDs, properties()).install();
+
+        assertThat(jdbc.queryForObject("select block from store_state where state_id = 'dbsync_compat'", Long.class))
+                .isEqualTo(500);
+    }
+
     @Test
     void installsSchemaViewsAndNameHolders() throws Exception {
         new SchemaInstaller(yaciDs, properties("idx_a", "idx_b")).install();
