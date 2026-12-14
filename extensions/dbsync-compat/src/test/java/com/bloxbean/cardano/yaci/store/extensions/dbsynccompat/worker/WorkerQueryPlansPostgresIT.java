@@ -74,7 +74,7 @@ class WorkerQueryPlansPostgresIT {
             "EXISTS (SELECT 1 FROM cexplorer.watched_output o WHERE o.data_hash = d.hash AND o.block <= $",
             "SELECT DISTINCT ON (number) number, hash FROM block WHERE number BETWEEN",
             "SELECT hash, slot, epoch, era FROM block WHERE number = $1 ORDER BY slot DESC LIMIT 1",
-            "SELECT hash FROM block WHERE number = $1 ORDER BY slot DESC LIMIT 1",
+            "SELECT EXISTS (SELECT 1 FROM block WHERE number = $1 AND hash = $2)",
             // preconditions
             "SELECT 1 FROM transaction WHERE",
             // batch

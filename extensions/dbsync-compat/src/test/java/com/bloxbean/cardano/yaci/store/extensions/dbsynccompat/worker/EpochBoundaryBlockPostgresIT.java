@@ -28,6 +28,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * lowest-slot row of a number is its block and EBBs are not listed (db-sync lists them with block_no NULL), so
  * lookups by block_no, by id and by hash see one block per number.
  *
+ * <p>yaci commits a number's main block before its EBB, and the worker may checkpoint in between: a checkpoint is on
+ * yaci's chain while yaci has a row with its number and hash. The main row and the EBB of a number are equivalent
+ * checkpoints (the EBB carries no data).
+ *
  * <p>Chain: blocks 1-20, slot 10 * number, Byron. Block 10 (slot 100, epoch 0) is followed by the EBB of epoch 1, also
  * number 10, at slot 101. Each main block has one transaction whose output 0 is at the watched address and spends
  * the previous block's.
@@ -146,6 +150,70 @@ class EpochBoundaryBlockPostgresIT {
         assertThat(sideTables()).isEqualTo(split);
     }
 
+    /** yaci syncing Byron one block at a time: the worker checkpoints block 10 before its EBB is committed. */
+    @Test
+    void anEbbCommittedAfterTheCheckpointDoesNotStallTheWorker() {
+        jdbc.update("delete from block where hash = " + ebbHash(""));
+        Checkpoint cp = processor.process(GENESIS, EBB);
+        assertThat(cp).isEqualTo(new Checkpoint(EBB, 100, hashOf(mainHash("10", ""))));
+        jdbc.update("insert into block (hash, number, slot, epoch, epoch_slot, prev_hash, no_of_txs, era) "
+                + "values (" + ebbHash("") + ", 10, 101, 1, null, " + mainHash("10", "") + ", 0, 1)");
+
+        assertThat(new RollbackHandler(yaciDs, properties).check(cp)).isEmpty();
+        // a watch-list change reads the checkpoint the same way
+        DbSyncCompatProperties more = new DbSyncCompatProperties();
+        more.setWatchAddresses(List.of(WATCHED, "addr_test1other"));
+        new WatchListSync(yaciDs, more).sync();
+        new WatchListSync(yaciDs, properties).sync();
+        cp = processor.process(cp, EBB + 5);
+        processor.process(cp, 20);
+        Map<String, List<Map<String, Object>>> split = sideTables();
+
+        reset();
+        processor.process(GENESIS, 20);
+        Map<String, List<Map<String, Object>>> one = sideTables();
+        assertThat(split.get("watched_output")).isEqualTo(one.get("watched_output"));
+        assertThat(split.get("watched_tx_in")).isEqualTo(one.get("watched_tx_in"));
+        assertThat(split.get("checkpoint")).isEqualTo(one.get("checkpoint"));
+        // recent_block keeps the main row the worker saw at 10: an equivalent checkpoint
+        assertThat(split.get("recent_block")).hasSize(20);
+    }
+
+    /** Checkpoint at the main row, the EBB arrives, then yaci rolls back below the number. */
+    @Test
+    void aRollbackBelowTheNumberAfterALateEbbForksBelowIt() {
+        jdbc.update("delete from block where hash = " + ebbHash(""));
+        Checkpoint cp = processor.process(GENESIS, EBB);
+        jdbc.update("insert into block (hash, number, slot, epoch, epoch_slot, prev_hash, no_of_txs, era) "
+                + "values (" + ebbHash("") + ", 10, 101, 1, null, " + mainHash("10", "") + ", 0, 1)");
+        cp = processor.process(cp, 20);
+        yaciRollsBackAbove(8);
+        chain(9, 15, "f");
+
+        Checkpoint fork = new RollbackHandler(yaciDs, properties).check(cp).orElseThrow();
+
+        assertThat(fork).isEqualTo(new Checkpoint(8, 80, hashOf(mainHash("8", ""))));
+        processor.process(fork, 15);
+        Map<String, List<Map<String, Object>>> after = sideTables();
+
+        reset();
+        processor.process(GENESIS, 15);
+        assertThat(sideTables()).isEqualTo(after);
+    }
+
+    /** The checkpoint is the main row of 10 when yaci drops block 10 and below 9 re-syncs on a fork. */
+    @Test
+    void aCheckpointAtTheMainRowIsGoneWhenYaciRollsBackBelowIt() {
+        jdbc.update("delete from block where hash = " + ebbHash(""));
+        Checkpoint cp = processor.process(GENESIS, EBB);
+        yaciRollsBackAbove(8);
+        chain(9, 12, "f");
+
+        Checkpoint fork = new RollbackHandler(yaciDs, properties).check(cp).orElseThrow();
+
+        assertThat(fork).isEqualTo(new Checkpoint(8, 80, hashOf(mainHash("8", ""))));
+    }
+
     @Test
     void aRollbackAcrossTheNumberForksBelowIt() {
         Checkpoint cp = processor.process(GENESIS, 20);
@@ -179,6 +247,9 @@ class EpochBoundaryBlockPostgresIT {
 
     @Test
     void theBlockViewListsTheMainBlockOfTheNumberAndNotTheEbb() {
+        // the genesis EBB, as yaci stores it: number 0, Byron, no transactions
+        jdbc.update("insert into block (hash, number, slot, epoch, epoch_slot, prev_hash, no_of_txs, era) "
+                + "values (rpad('9e', 64, 'e'), 0, 0, 0, 0, null, 0, 1)");
         assertThat(jdbc.queryForList("select id, block_no, slot_no, epoch_no, tx_count from cexplorer.block "
                 + "where slot_no in (100, 101)")).containsExactly(
                 Map.of("id", 10L, "block_no", 10, "slot_no", 100L, "epoch_no", 0, "tx_count", 1L));

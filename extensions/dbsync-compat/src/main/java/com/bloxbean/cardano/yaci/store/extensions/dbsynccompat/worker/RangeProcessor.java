@@ -103,10 +103,7 @@ public class RangeProcessor {
                     + "): another worker moved it");
         }
         if (from.block() > 0) {
-            String yaciHash = checkpoints.yaciHash(from.block());
-            if (yaciHash == null || !yaciHash.equals(from.blockHash())) {
-                throw new ChainMovedException(from, yaciHash);
-            }
+            checkpoints.requireOnYaciChain(from);
         }
         long fromBlock = from.block() + 1;
         Long maxBlock = jdbc.queryForObject("SELECT max(number) FROM block", Long.class);

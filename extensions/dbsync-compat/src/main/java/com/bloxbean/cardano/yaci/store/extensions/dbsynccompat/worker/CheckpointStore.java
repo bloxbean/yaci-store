@@ -115,6 +115,25 @@ public class CheckpointStore {
         return hashes.isEmpty() ? null : hashes.get(0);
     }
 
+    /**
+     * True when yaci has a block with this number and hash: the checkpoint is on yaci's chain. A Byron number can have
+     * two rows (the main block, then the epoch boundary block, committed separately); a checkpoint at either is the
+     * same point, as the epoch boundary block carries no data. A null hash is never on the chain.
+     */
+    boolean yaciHasHash(long number, String hash) {
+        return hash != null && Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM block WHERE number = ? AND hash = ?)", Boolean.class, number, hash));
+    }
+
+    /**
+     * @throws ChainMovedException unless yaci has a block with the checkpoint's number and hash
+     */
+    void requireOnYaciChain(Checkpoint cp) {
+        if (!yaciHasHash(cp.block(), cp.blockHash())) {
+            throw new ChainMovedException(cp, yaciHash(cp.block()));
+        }
+    }
+
     /** Upserts the checkpoint columns; {@code data} is created as an empty JSON object and otherwise left alone. */
     void save(Checkpoint cp) {
         jdbc.update("INSERT INTO store_state (state_id, slot, block, block_hash, data, update_datetime) "

@@ -106,10 +106,7 @@ public class WatchListSync {
         }
         String storedJson = checkpoints.dataText(LIST_KEY);
         if (cp.block() > 0) {
-            String yaciHash = checkpoints.yaciHash(cp.block());
-            if (yaciHash == null || !yaciHash.equals(cp.blockHash())) {
-                throw new ChainMovedException(cp, yaciHash);
-            }
+            checkpoints.requireOnYaciChain(cp);
             if (storedJson == null) {
                 log.warn("dbsync-compat: no watch list is recorded for the side tables at block {}; "
                         + "assuming they were built for the configured one", cp.block());

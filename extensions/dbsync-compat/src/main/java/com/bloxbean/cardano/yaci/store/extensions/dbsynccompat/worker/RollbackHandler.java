@@ -42,12 +42,12 @@ public class RollbackHandler {
     }
 
     /**
-     * @return empty when yaci's block at {@code cp.block} still has {@code cp.blockHash} (or nothing is processed
-     * yet); otherwise the checkpoint at the fork point, after the side rows past it are deleted. A checkpoint block
+     * @return empty when yaci still has a block numbered {@code cp.block} with {@code cp.blockHash} (or nothing is
+     * processed yet; a Byron epoch boundary block committed after a checkpoint at its number's main block keeps it); otherwise the checkpoint at the fork point, after the side rows past it are deleted. A checkpoint block
      * yaci no longer has (rolled back below it, not yet re-synced) counts as a mismatch.
      */
     public Optional<Checkpoint> check(Checkpoint cp) {
-        if (cp.block() <= 0 || (cp.blockHash() != null && cp.blockHash().equals(checkpoints.yaciHash(cp.block())))) {
+        if (cp.block() <= 0 || checkpoints.yaciHasHash(cp.block(), cp.blockHash())) {
             return Optional.empty();
         }
         SchemaInstaller.requireSafe(schema, "store.dbsync-compat.schema");
