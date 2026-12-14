@@ -5,6 +5,8 @@ import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatPrope
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.AssetPositions;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.Ids;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -118,8 +120,13 @@ class RangeProcessorPostgresIT {
                 .containsEntry("ok", true).containsEntry("bytes", "182a").containsEntry("cbor_md5", null);
 
         assertThat(jdbc.queryForMap("select block, slot, block_hash, data from store_state where state_id = 'dbsync_compat'"))
-                .containsEntry("block", 20L).containsEntry("slot", 200L).containsEntry("block_hash", blockHash(20))
-                .containsEntry("data", "{}");
+                .containsEntry("block", 20L).containsEntry("slot", 200L).containsEntry("block_hash", blockHash(20));
+        // data holds only the recent-hash list: one [block, hash] pair per processed block, oldest first
+        JsonNode data = data();
+        assertThat(data.size()).isEqualTo(1);
+        assertThat(data.get("recentHashes")).hasSize(20);
+        assertThat(data.get("recentHashes").get(0).toString()).isEqualTo("[1,\"" + blockHash(1) + "\"]");
+        assertThat(data.get("recentHashes").get(19).toString()).isEqualTo("[20,\"" + blockHash(20) + "\"]");
     }
 
     @Test
@@ -216,8 +223,8 @@ class RangeProcessorPostgresIT {
         processor.process(GENESIS, 20);
         assertThat(jdbc.queryForList("select id from cexplorer.multi_asset order by id", Long.class))
                 .containsExactly(1L, 2L, 3L, 4L);
-        assertThat(jdbc.queryForObject("select data from store_state where state_id = 'dbsync_compat'", String.class))
-                .isEqualTo("{\"keep\":1}");
+        assertThat(data().get("keep").asInt()).isEqualTo(1);
+        assertThat(data().get("recentHashes")).hasSize(20);
     }
 
     @Test
@@ -276,6 +283,15 @@ class RangeProcessorPostgresIT {
                 "watched_tx_in", jdbc.queryForList("select * from cexplorer.watched_tx_in order by tx_out_id, tx_out_index"),
                 "datum", jdbc.queryForList("select encode(hash, 'hex') h, value::text v, encode(bytes, 'hex') b, cbor_md5 "
                         + "from cexplorer.datum order by hash"));
+    }
+
+    private JsonNode data() {
+        try {
+            return new ObjectMapper().readTree(
+                    jdbc.queryForObject("select data from store_state where state_id = 'dbsync_compat'", String.class));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private int count(String table) {

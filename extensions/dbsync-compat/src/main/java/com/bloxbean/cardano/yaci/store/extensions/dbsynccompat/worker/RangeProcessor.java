@@ -38,18 +38,20 @@ import java.util.regex.Pattern;
  *
  * <p>The checkpoint is written to yaci's {@code store_state} with plain JDBC in the same transaction, not through
  * {@code StoreStateService}: that service is JPA-backed, and plain JDBC on the same connection is atomic with the
- * side rows under any transaction manager. {@code store_state.data} is a JSON object owned by the extension and is
- * never overwritten here.
+ * side rows under any transaction manager. The same save appends the range's (block, hash) pairs to the recent-hash
+ * list in {@code store_state.data} that {@link RollbackHandler} finds fork points in; other keys of {@code data} are
+ * kept (see {@link CheckpointStore}).
  */
 @Slf4j
 public class RangeProcessor {
 
-    public static final String STATE_ID = "dbsync_compat";
+    public static final String STATE_ID = CheckpointStore.STATE_ID;
     private static final Pattern POLICY_ID = Pattern.compile("^[0-9a-f]{56}$");
     private static final HexFormat HEX = HexFormat.of();
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
+    private final CheckpointStore checkpoints;
     private final String schema;
     private final String[] addresses;
     private final String[] policies;
@@ -58,6 +60,7 @@ public class RangeProcessor {
         this.jdbc = new JdbcTemplate(dataSource);
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        this.checkpoints = new CheckpointStore(jdbc);
         this.schema = SchemaInstaller.requireSafe(properties.getSchema(), "store.dbsync-compat.schema");
         this.addresses = properties.getWatchAddresses().stream().map(String::trim).distinct().toArray(String[]::new);
         this.policies = properties.getWatchPolicies().stream()
@@ -79,6 +82,7 @@ public class RangeProcessor {
     }
 
     private Checkpoint processInTransaction(long fromBlock, long toBlock) {
+        CheckpointStore.State state = checkpoints.load();
         Long maxBlock = jdbc.queryForObject("SELECT max(number) FROM block", Long.class);
         if (maxBlock == null || toBlock > maxBlock) {
             throw new IllegalArgumentException("toBlock " + toBlock + " is beyond yaci's highest block " + maxBlock);
@@ -98,7 +102,7 @@ public class RangeProcessor {
         int datums = upsertDatums(r);
 
         Checkpoint to = new Checkpoint(toBlock, ((Number) last.get(0).get("slot")).longValue(), (String) last.get(0).get("hash"));
-        saveCheckpoint(to);
+        checkpoints.save(to, state, recentHashes(state, fromBlock, toBlock));
         log.debug("dbsync-compat blocks {}..{}: {} multi_asset, {} watched outputs, {} watched spends, {} datums",
                 fromBlock, toBlock, assets, outputs, spends, datums);
         return to;
@@ -292,14 +296,21 @@ public class RangeProcessor {
         }
     }
 
-    /** Upserts the checkpoint columns; {@code data} is created as an empty JSON object and otherwise left alone. */
-    private void saveCheckpoint(Checkpoint to) {
-        jdbc.update("INSERT INTO store_state (state_id, slot, block, block_hash, data, update_datetime) "
-                        + "VALUES (?, ?, ?, ?, '{}', now()) "
-                        + "ON CONFLICT (state_id) DO UPDATE SET slot = EXCLUDED.slot, block = EXCLUDED.block, "
-                        + "  block_hash = EXCLUDED.block_hash, data = coalesce(store_state.data, EXCLUDED.data), "
-                        + "  update_datetime = EXCLUDED.update_datetime",
-                STATE_ID, to.slot(), to.block(), to.blockHash());
+    /**
+     * The stored pairs below the range, then one pair per yaci block in the range, oldest first. Only the newest
+     * {@link CheckpointStore#RECENT_HASH_LIMIT} are kept, so a long first range reads only its tail.
+     */
+    private List<CheckpointStore.BlockHash> recentHashes(CheckpointStore.State state, long fromBlock, long toBlock) {
+        List<CheckpointStore.BlockHash> recent = new ArrayList<>();
+        for (CheckpointStore.BlockHash b : state.recent()) {
+            if (b.block() < fromBlock) {
+                recent.add(b);
+            }
+        }
+        long lo = Math.max(fromBlock, toBlock - CheckpointStore.RECENT_HASH_LIMIT + 1);
+        recent.addAll(jdbc.query("SELECT number, hash FROM block WHERE number BETWEEN ? AND ? ORDER BY number",
+                (rs, i) -> new CheckpointStore.BlockHash(rs.getLong("number"), rs.getString("hash")), lo, toBlock));
+        return recent;
     }
 
     private static String policyId(String configured) {
