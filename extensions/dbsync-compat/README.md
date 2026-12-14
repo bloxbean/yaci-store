@@ -50,14 +50,15 @@ Differences from db-sync to know about:
   `tx_out` and `tx_in` bounds can be looser than db-sync's (an earlier low bound, a later high bound) but never
   tighter, so a range filter on them never drops a watched row.
 - `V1__schema.sql` changed during development; a database that applied an earlier draft must drop the schema
-  (and its `dbsync_compat_schema_history` table) and start again. The installer then deletes the worker's leftover
-  checkpoint (the `dbsync_compat` row of yaci's `store_state`), so the worker starts again from block 1 instead of
-  resuming over empty side tables.
+  (and its `dbsync_compat_schema_history` table) and start again. Applying V1 deletes the worker's leftover
+  checkpoint (the `dbsync_compat` row of yaci's `store_state`) in the same transaction, so the worker starts again
+  from block 1 instead of resuming over empty side tables; an install that fails keeps it.
 - Byron epoch boundary blocks (mainnet has 175) share their number with the previous epoch's last block, one slot
   later. `block` lists one block per number, the lowest-slot one, so `block_no` and `id` are unique; the epoch
-  boundary blocks are not listed (db-sync lists them with `block_no` NULL). They have no transactions. The worker
-  takes a number's highest-slot row as its block (the epoch boundary block when there is one) for checkpoints,
-  rollback and `recent_block`, so a batch ending on such a number covers both rows.
+  boundary blocks are not listed, nor is the genesis one (Byron block 0); db-sync lists them with `block_no` NULL.
+  They have no transactions. A batch ending on such a number covers both rows and checkpoints its highest-slot row;
+  a checkpoint is on yaci's chain while yaci has a row with its number and hash, so a checkpoint taken at the main
+  block before yaci commits the epoch boundary block stays valid.
 - Genesis transactions (yaci-store's block `-1`) have no `tx_index`, so their `tx.id` is NULL; db-sync gives them
   ids. Genesis outputs are never in `tx_out` (the worker processes blocks from 1).
 
