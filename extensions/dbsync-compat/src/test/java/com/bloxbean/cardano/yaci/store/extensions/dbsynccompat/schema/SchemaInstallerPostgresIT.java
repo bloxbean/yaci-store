@@ -69,7 +69,7 @@ class SchemaInstallerPostgresIT {
                 .contains("idx_a", "idx_b");
         assertThat(jdbc.queryForList(
                 "select tablename from pg_tables where schemaname = 'cexplorer'", String.class))
-                .contains("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "epoch_nonce", "index_name_holder",
+                .contains("multi_asset", "watched_asset_output", "watched_output", "watched_tx_in", "datum", "epoch_nonce", "index_name_holder",
                         "recent_block");
         // rollbacks delete multi_asset rows by first_block; recent_block is keyed by block
         assertThat(jdbc.queryForList("select indexdef from pg_indexes where schemaname = 'cexplorer' and tablename = 'multi_asset'",
@@ -118,40 +118,39 @@ class SchemaInstallerPostgresIT {
     }
 
     /**
-     * Every id takes tx_index from yaci's transaction row: address_utxo.tx_index and transaction_metadata.tx_index are
-     * NULL on rows synced before yaci added them. Genesis rows (block -1) have no tx_index and keep NULL ids.
+     * tx_out lists the watched outputs only (watched_output, filled by the worker), with the ids stored there and the
+     * other columns from address_utxo; ids never depend on yaci's sparse columns. tx_metadata and tx take tx_index from
+     * yaci's transaction row: address_utxo.tx_index and transaction_metadata.tx_index are NULL on rows synced before
+     * yaci added them. Genesis transactions (block -1) have no tx_index and keep NULL ids.
      */
     @Test
-    void viewIdsTakeTxIndexFromTheTransactionRow() throws Exception {
+    void txOutListsWatchedOutputsWithStoredIds() throws Exception {
         new SchemaInstaller(yaciDs, properties()).install();
         try (Connection c = yaciDs.getConnection()) {
             ScriptUtils.executeSqlScript(c, new ClassPathResource("seed-chain.sql"));
         }
         jdbc.update("insert into transaction_metadata (id, slot, tx_hash, label, body, block, tx_index) "
                 + "values (gen_random_uuid(), 30, ?, '674', '{\"a\":1}', 3, 1)", "21".repeat(32));
-        String genesisTx = "9a".repeat(32);
-        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot) values (?, -1, null, 0)", genesisTx);
-        jdbc.update("insert into address_utxo (tx_hash, output_index, block, slot, owner_addr, lovelace_amount) "
-                + "values (?, 0, -1, 0, 'addr_test1genesis', 1)", genesisTx);
-        List<Map<String, Object>> outputs = jdbc.queryForList(
-                "select id, tx_id, index, consumed_by_tx_id from cexplorer.tx_out where tx_id is not null order by id");
-        assertThat(outputs).hasSize(10);
-
+        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot) values (?, -1, null, 0)", "9a".repeat(32));
+        // as the worker leaves them: T1#0 (spent by T3) and T1c#0
+        jdbc.update("insert into cexplorer.watched_output (tx_out_id, tx_id, tx_hash, output_index, block, slot) values "
+                        + "(?, ?, ?, 0, 2, 20), (?, ?, ?, 0, 2, 20)",
+                Ids.txOutId(2, 0, 0), Ids.txId(2, 0), "11".repeat(32), Ids.txOutId(2, 2, 0), Ids.txId(2, 2), "13".repeat(32));
         YaciSparseColumns.nullOut(jdbc);
 
-        assertThat(jdbc.queryForList(
-                "select id, tx_id, index, consumed_by_tx_id from cexplorer.tx_out where tx_id is not null order by id"))
-                .isEqualTo(outputs);
-        // T1c#0 is output 0 of tx 2 in block 2; T1#0 is consumed by T3 (block 5, tx 0)
-        assertThat(jdbc.queryForMap("select id, tx_id from cexplorer.tx_out where address = 'addr_test1watched' and value = 1400000"))
-                .containsEntry("id", Ids.txOutId(2, 2, 0)).containsEntry("tx_id", Ids.txId(2, 2));
-        assertThat(jdbc.queryForObject("select consumed_by_tx_id from cexplorer.tx_out where id = ?", Long.class,
-                Ids.txOutId(2, 0, 0))).isEqualTo(Ids.txId(5, 0));
+        // only the watched outputs; T1#0 is consumed by T3 (block 5, tx 0)
+        assertThat(jdbc.queryForList("select id from cexplorer.tx_out order by id", Long.class))
+                .containsExactly(Ids.txOutId(2, 0, 0), Ids.txOutId(2, 2, 0));
+        assertThat(jdbc.queryForMap("select tx_id, index, address, value::text as value, consumed_by_tx_id "
+                + "from cexplorer.tx_out where id = ?", Ids.txOutId(2, 0, 0)))
+                .containsEntry("tx_id", Ids.txId(2, 0)).containsEntry("index", 0).containsEntry("address", "addr_test1other")
+                .containsEntry("value", "2000000").containsEntry("consumed_by_tx_id", Ids.txId(5, 0));
+        assertThat(jdbc.queryForMap("select tx_id, address, consumed_by_tx_id from cexplorer.tx_out where id = ?",
+                Ids.txOutId(2, 2, 0)))
+                .containsEntry("tx_id", Ids.txId(2, 2)).containsEntry("address", "addr_test1watched")
+                .containsEntry("consumed_by_tx_id", null);
         assertThat(jdbc.queryForMap("select tx_id, key::text as key, json::text as json from cexplorer.tx_metadata"))
                 .containsEntry("tx_id", Ids.txId(3, 1)).containsEntry("key", "674").containsEntry("json", "{\"a\": 1}");
-        // genesis outputs keep NULL ids
-        assertThat(jdbc.queryForMap("select id, tx_id from cexplorer.tx_out where address = 'addr_test1genesis'"))
-                .containsEntry("id", null).containsEntry("tx_id", null);
         assertThat(jdbc.queryForObject("select count(*) from cexplorer.tx where id is null", Integer.class)).isEqualTo(1);
     }
 

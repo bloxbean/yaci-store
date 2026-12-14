@@ -17,7 +17,8 @@ import java.util.Optional;
  *
  * <p>On a mismatch the fork point is the highest block recorded in {@code recent_block} (see
  * {@link CheckpointStore}) whose hash yaci still has at that number. In one transaction every side row past the fork
- * is deleted ({@code watched_asset_output}, {@code watched_tx_in}, {@code epoch_nonce} and {@code recent_block} by
+ * is deleted ({@code watched_asset_output}, {@code watched_output}, {@code watched_tx_in}, {@code epoch_nonce} and
+ * {@code recent_block} by
  * block, {@code multi_asset} by {@code first_block}) and the checkpoint moves to the fork, so
  * {@link RangeProcessor} then rebuilds exactly what a fresh run over the new chain would. Datum rows are
  * content-addressed and stay. If no stored block matches, the side tables are rebuilt from block 0.
@@ -65,15 +66,17 @@ public class RollbackHandler {
         }
 
         long f = fork.block();
-        int outputs = jdbc.update("DELETE FROM " + schema + ".watched_asset_output WHERE block > ?", f);
+        int assetOutputs = jdbc.update("DELETE FROM " + schema + ".watched_asset_output WHERE block > ?", f);
+        int outputs = jdbc.update("DELETE FROM " + schema + ".watched_output WHERE block > ?", f);
         int spends = jdbc.update("DELETE FROM " + schema + ".watched_tx_in WHERE block > ?", f);
         int assets = jdbc.update("DELETE FROM " + schema + ".multi_asset WHERE first_block > ?", f);
         int nonces = jdbc.update("DELETE FROM " + schema + ".epoch_nonce WHERE block > ?", f);
 
         checkpoints.cutRecent(f);
         checkpoints.save(fork);
-        log.info("dbsync-compat: rollback from block {} to fork block {}: deleted {} watched outputs, {} watched spends, "
-                + "{} multi_asset, {} epoch nonces", cp.block(), f, outputs, spends, assets, nonces);
+        log.info("dbsync-compat: rollback from block {} to fork block {}: deleted {} watched outputs, {} watched asset "
+                + "outputs, {} watched spends, {} multi_asset, {} epoch nonces", cp.block(), f, outputs, assetOutputs, spends,
+                assets, nonces);
         return fork;
     }
 }

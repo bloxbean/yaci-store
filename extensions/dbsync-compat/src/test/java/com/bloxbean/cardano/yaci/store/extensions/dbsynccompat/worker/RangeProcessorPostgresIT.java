@@ -104,6 +104,23 @@ class RangeProcessorPostgresIT {
         assertThat(jdbc.queryForObject("select quantity::text from cexplorer.watched_asset_output where tx_hash = ?",
                 String.class, T2)).isEqualTo("9");
 
+        // every output at the watched address or holding a watched asset, with its ids stored: T1#0 (asset), T1#1
+        // (address), T1c#0 (address), T2#0 (asset), T2#1 (address), T9#0 (asset); tx_out lists exactly these
+        assertThat(jdbc.queryForList("select tx_out_id, tx_id, tx_hash, output_index, block, slot from cexplorer.watched_output "
+                + "order by tx_out_id"))
+                .containsExactly(
+                        watchedOutput(2, 0, T1, 0, 20), watchedOutput(2, 0, T1, 1, 20),
+                        watchedOutput(2, 2, "13".repeat(32), 0, 20),
+                        watchedOutput(3, 1, T2, 0, 30), watchedOutput(3, 1, T2, 1, 30),
+                        watchedOutput(9, 0, "91".repeat(32), 0, 90));
+        assertThat(jdbc.queryForList("select id from cexplorer.tx_out order by id", Long.class))
+                .isEqualTo(jdbc.queryForList("select tx_out_id from cexplorer.watched_output order by tx_out_id", Long.class));
+        assertThat(jdbc.queryForMap("select tx_id, index, address, value::text as value, consumed_by_tx_id "
+                + "from cexplorer.tx_out where id = ?", Ids.txOutId(2, 0, 1)))
+                .containsEntry("tx_id", Ids.txId(2, 0)).containsEntry("index", 1).containsEntry("address", WATCHED_ADDRESS)
+                .containsEntry("value", "3000000").containsEntry("consumed_by_tx_id", Ids.txId(5, 0));
+        assertThat(spendsWithoutWatchedOutput()).isZero();
+
         // spends of T1#0 (watched asset) and T1#1 (watched address) by T3; U0#0 is not watched
         assertThat(jdbc.queryForList("select tx_in_id, tx_out_id, tx_out_index, block, slot from cexplorer.watched_tx_in "
                 + "order by tx_out_index"))
@@ -163,6 +180,36 @@ class RangeProcessorPostgresIT {
         assertThat(jdbc.queryForMap("select value = '{\"int\":99}'::jsonb as ok, encode(bytes, 'hex') as bytes, cbor_md5 "
                 + "from cexplorer.datum where hash = decode(?, 'hex')", d7))
                 .containsEntry("ok", true).containsEntry("bytes", "1863").containsEntry("cbor_md5", null);
+        Map<String, List<Map<String, Object>>> twoBatches = sideTables();
+
+        reset();
+        processor.process(GENESIS, 10);
+        assertThat(sideTables()).isEqualTo(twoBatches);
+    }
+
+    /**
+     * yaci never rolls back datum rows, but it does delete the transaction that first carried a datum's CBOR: the datum's
+     * created_at_tx then names no transaction. Its first-seen slot falls back to datum.slot; with neither, the time the
+     * CBOR was first seen is unknown and it counts as known to every batch (direction (a), by the output's datum hash).
+     */
+    @ParameterizedTest(name = "datum.slot kept: {0}")
+    @ValueSource(booleans = {true, false})
+    void datumWhoseCreatingTransactionIsGone(boolean slotKept) {
+        String d7 = "d7".repeat(32);
+        jdbc.update("delete from transaction where tx_hash = ?", "71".repeat(32));
+        if (!slotKept) {
+            jdbc.update("update datum set slot = null where hash = ?", d7);
+        }
+
+        Checkpoint cp = processor.process(GENESIS, 5);
+        // datum.slot 70: first seen after block 5; no slot at all: known from the start
+        assertThat(jdbc.queryForObject("select count(*) from cexplorer.datum where hash = decode(?, 'hex')", Integer.class, d7))
+                .isEqualTo(slotKept ? 0 : 1);
+
+        processor.process(cp, 10);
+        assertThat(jdbc.queryForMap("select value = '{\"int\":99}'::jsonb as ok, encode(bytes, 'hex') as bytes "
+                + "from cexplorer.datum where hash = decode(?, 'hex')", d7))
+                .containsEntry("ok", true).containsEntry("bytes", "1863");
         Map<String, List<Map<String, Object>>> twoBatches = sideTables();
 
         reset();
@@ -244,6 +291,7 @@ class RangeProcessorPostgresIT {
                 .isEqualTo(badTx);
         assertThat(jdbc.queryForList("select tx_in_id from cexplorer.tx_in where tx_out_id = ? and tx_out_index = 1",
                 Long.class, Ids.txId(3, 1))).containsExactly(badTx);
+        assertThat(spendsWithoutWatchedOutput()).isZero();
     }
 
     @Test
@@ -258,6 +306,7 @@ class RangeProcessorPostgresIT {
 
         assertThat(count("multi_asset")).isZero();
         assertThat(count("watched_asset_output")).isEqualTo(1);
+        assertThat(count("watched_output")).isZero();
         assertThat(count("watched_tx_in")).isZero();
         assertThat(count("datum")).isZero();
         assertThat(count("recent_block")).isZero();
@@ -297,7 +346,8 @@ class RangeProcessorPostgresIT {
         Checkpoint cp = processor.process(storedCheckpoint(10), 15);
 
         assertThat(cp).isEqualTo(new Checkpoint(15, 150, blockHash(15)));
-        assertThat(count("multi_asset") + count("watched_asset_output") + count("watched_tx_in") + count("datum")).isZero();
+        assertThat(count("multi_asset") + count("watched_asset_output") + count("watched_output") + count("watched_tx_in")
+                + count("datum")).isZero();
         assertThat(jdbc.queryForObject("select block from store_state where state_id = 'dbsync_compat'", Long.class))
                 .isEqualTo(15L);
     }
@@ -366,7 +416,7 @@ class RangeProcessorPostgresIT {
     }
 
     private void reset() {
-        for (String t : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "recent_block")) {
+        for (String t : List.of("multi_asset", "watched_asset_output", "watched_output", "watched_tx_in", "datum", "recent_block")) {
             jdbc.update("delete from cexplorer." + t);
         }
         jdbc.update("delete from store_state");
@@ -377,9 +427,21 @@ class RangeProcessorPostgresIT {
                 "multi_asset", jdbc.queryForList("select id, encode(policy, 'hex') p, encode(name, 'hex') n, fingerprint, first_block, first_slot "
                         + "from cexplorer.multi_asset order by id"),
                 "watched_asset_output", jdbc.queryForList("select * from cexplorer.watched_asset_output order by id"),
+                "watched_output", jdbc.queryForList("select * from cexplorer.watched_output order by tx_out_id"),
                 "watched_tx_in", jdbc.queryForList("select * from cexplorer.watched_tx_in order by tx_out_id, tx_out_index"),
                 "datum", jdbc.queryForList("select encode(hash, 'hex') h, value::text v, encode(bytes, 'hex') b, cbor_md5 "
                         + "from cexplorer.datum order by hash"));
+    }
+
+    /** Spends whose spent output has no watched_output row: always none. */
+    private int spendsWithoutWatchedOutput() {
+        return jdbc.queryForObject("select count(*) from cexplorer.watched_tx_in i where not exists (select 1 from "
+                + "cexplorer.watched_output o where o.tx_out_id = i.tx_out_id | (i.tx_out_index::bigint << 12))", Integer.class);
+    }
+
+    private static Map<String, Object> watchedOutput(long block, int txIndex, String txHash, int outputIndex, long slot) {
+        return Map.of("tx_out_id", Ids.txOutId(block, txIndex, outputIndex), "tx_id", Ids.txId(block, txIndex),
+                "tx_hash", txHash, "output_index", outputIndex, "block", block, "slot", slot);
     }
 
     private int count(String table) {
@@ -408,7 +470,8 @@ class RangeProcessorPostgresIT {
         processor.process(cp, 20);
         assertThat(count("epoch_nonce")).isEqualTo(3);
 
-        for (String table : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "epoch_nonce", "recent_block")) {
+        for (String table : List.of("multi_asset", "watched_asset_output", "watched_output", "watched_tx_in", "datum", "epoch_nonce",
+                "recent_block")) {
             jdbc.update("delete from cexplorer." + table);
         }
         jdbc.update("delete from store_state");

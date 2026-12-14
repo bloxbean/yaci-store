@@ -78,6 +78,8 @@ class RollbackHandlerPostgresIT {
         Checkpoint cp = processor.process(GENESIS, 20);
         // the old chain left side rows past the fork point in every table
         assertThat(countWhere("watched_asset_output", "block > 11")).isEqualTo(1);
+        // A#0 (watched asset) and A#1 (watched address)
+        assertThat(countWhere("watched_output", "block > 11")).isEqualTo(2);
         assertThat(countWhere("watched_tx_in", "block > 11")).isEqualTo(2);
         assertThat(countWhere("multi_asset", "first_block > 11")).isEqualTo(1);
         assertThat(countWhere("epoch_nonce", "block > 11")).isEqualTo(1);
@@ -88,11 +90,13 @@ class RollbackHandlerPostgresIT {
 
         assertThat(fork).contains(new Checkpoint(11, 110, blockHash(11)));
         assertThat(countWhere("watched_asset_output", "block > 11")).isZero();
+        assertThat(countWhere("watched_output", "block > 11")).isZero();
         assertThat(countWhere("watched_tx_in", "block > 11")).isZero();
         assertThat(countWhere("multi_asset", "first_block > 11")).isZero();
         assertThat(jdbc.queryForList("select epoch from cexplorer.epoch_nonce order by epoch", Integer.class)).containsExactly(0);
         // rows at or before the fork are kept, datums are never deleted
         assertThat(countWhere("watched_asset_output", "true")).isEqualTo(3);
+        assertThat(countWhere("watched_output", "true")).isEqualTo(6);
         assertThat(countWhere("watched_tx_in", "true")).isEqualTo(2);
         assertThat(countWhere("multi_asset", "true")).isEqualTo(4);
         assertThat(countWhere("datum", "hash = decode('" + inlineDatumHash(ORPHAN_DATUM) + "', 'hex')")).isEqualTo(1);
@@ -111,7 +115,8 @@ class RollbackHandlerPostgresIT {
 
         assertThat(caughtUp).isEqualTo(fresh).isEqualTo(new Checkpoint(20, 200, newHash(20)));
         Map<String, List<Map<String, Object>>> freshTables = sideTables();
-        for (String table : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "epoch_nonce", "recent_block")) {
+        for (String table : List.of("multi_asset", "watched_asset_output", "watched_output", "watched_tx_in", "epoch_nonce",
+                "recent_block")) {
             assertThat(afterRollback.get(table)).as(table).isEqualTo(freshTables.get(table));
         }
         // datum: the fresh run's rows plus the orphan of the old chain, which a rollback leaves
@@ -146,7 +151,8 @@ class RollbackHandlerPostgresIT {
         jdbc.update("delete from block where number > 15");
 
         assertThat(handler.check(cp)).contains(new Checkpoint(11, 110, blockHash(11)));
-        assertThat(countWhere("watched_asset_output", "block > 11") + countWhere("watched_tx_in", "block > 11")
+        assertThat(countWhere("watched_asset_output", "block > 11") + countWhere("watched_output", "block > 11")
+                + countWhere("watched_tx_in", "block > 11")
                 + countWhere("multi_asset", "first_block > 11") + countWhere("epoch_nonce", "block > 11")).isZero();
         assertThat(recentHashes()).isEqualTo(pairs(1, 11));
     }
@@ -167,7 +173,8 @@ class RollbackHandlerPostgresIT {
         jdbc.update("update block set hash = 'e' || substr(hash, 2)");
 
         assertThat(handler.check(cp)).contains(GENESIS);
-        assertThat(countWhere("watched_asset_output", "true") + countWhere("watched_tx_in", "true")
+        assertThat(countWhere("watched_asset_output", "true") + countWhere("watched_output", "true")
+                + countWhere("watched_tx_in", "true")
                 + countWhere("multi_asset", "true") + countWhere("epoch_nonce", "true")).isZero();
         assertThat(countWhere("datum", "true")).isEqualTo(4);
         assertThat(jdbc.queryForMap("select block, slot, block_hash from store_state where state_id = 'dbsync_compat'"))
@@ -290,7 +297,8 @@ class RollbackHandlerPostgresIT {
     // --- helpers ----------------------------------------------------------------------------------------------
 
     private void reset() {
-        for (String t : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "epoch_nonce", "recent_block")) {
+        for (String t : List.of("multi_asset", "watched_asset_output", "watched_output", "watched_tx_in", "datum", "epoch_nonce",
+                "recent_block")) {
             jdbc.update("delete from cexplorer." + t);
         }
         jdbc.update("delete from store_state");
@@ -301,6 +309,7 @@ class RollbackHandlerPostgresIT {
         tables.put("multi_asset", jdbc.queryForList("select id, encode(policy, 'hex') p, encode(name, 'hex') n, fingerprint, "
                 + "first_block, first_slot from cexplorer.multi_asset order by id"));
         tables.put("watched_asset_output", jdbc.queryForList("select * from cexplorer.watched_asset_output order by id"));
+        tables.put("watched_output", jdbc.queryForList("select * from cexplorer.watched_output order by tx_out_id"));
         tables.put("watched_tx_in", jdbc.queryForList("select * from cexplorer.watched_tx_in order by tx_out_id, tx_out_index"));
         tables.put("datum", jdbc.queryForList("select encode(hash, 'hex') h, value::text v, encode(bytes, 'hex') b, cbor_md5 "
                 + "from cexplorer.datum order by hash"));

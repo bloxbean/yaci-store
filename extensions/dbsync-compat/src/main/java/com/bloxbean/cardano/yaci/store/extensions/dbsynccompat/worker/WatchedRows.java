@@ -23,7 +23,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The watched side rows of a block range: watched asset outputs, spends of watched outputs and their datums, read
+ * The watched side rows of a block range: watched asset outputs, watched outputs, spends of watched outputs and their
+ * datums, read
  * from yaci's committed tables on the caller's transaction. Shared by {@link RangeProcessor} (the whole watch list,
  * the next range) and {@link WatchListSync} (only the identifiers just added, every block up to the checkpoint), so
  * a backfilled identifier gets exactly the rows a run that always watched it would have.
@@ -32,9 +33,9 @@ import java.util.Set;
  * {@code schema}. {@code multi_asset} must already hold every unit of the range.
  *
  * <p>Every tx_index is read from yaci's {@code transaction} row of the same tx_hash (its primary key), and a datum's
- * first-seen slot is the slot of the transaction that created it ({@code datum.created_at_tx}):
- * {@code address_utxo.tx_index} and {@code datum.slot} were added by yaci without a backfill and are NULL on rows
- * synced before.
+ * first-seen slot is the slot of the transaction that created it ({@code datum.created_at_tx}), or {@code datum.slot}
+ * when yaci rolled that transaction back (yaci never rolls back datum rows): {@code address_utxo.tx_index} and
+ * {@code datum.slot} were added by yaci without a backfill and are NULL on rows synced before.
  */
 @Slf4j
 class WatchedRows {
@@ -118,30 +119,53 @@ class WatchedRows {
     }
 
     /**
-     * Spends in the range of an output in scope. The spent output may come from any earlier block, so watched assets
-     * are looked up in the side table, not in this range: {@link #insertAssetOutputs} runs first. A spend already
-     * recorded (its output was watched before for another identifier) is kept as is.
+     * One watched_output row per output created in the range at a scope address or holding a scope asset, with its
+     * ids. Runs after {@link #insertAssetOutputs}, whose rows carry the asset outputs' ids. In a backfill an output
+     * already watched for another identifier is kept as is; in a full-list range a conflict is a bug and fails the batch.
+     */
+    int insertOutputs(Range r, Scope scope) {
+        List<Object> args = new ArrayList<>(List.of(r.loSlot(), r.hiSlot(), r.fromBlock(), r.toBlock(), scope.addresses(),
+                r.fromBlock(), r.toBlock()));
+        String assetFilter = "";
+        if (scope.onlyAdded()) {
+            assetFilter = " AND " + identOfScopePolicies("w");
+            args.add(scope.policies());
+        }
+        return jdbc.update("INSERT INTO " + schema + ".watched_output (tx_out_id, tx_id, tx_hash, output_index, block, slot) "
+                        + "SELECT (t.block << 36) | (t.tx_index::bigint << 24) | (au.output_index::bigint << 12), "
+                        + "       (t.block << 36) | (t.tx_index::bigint << 24), au.tx_hash, au.output_index, au.block, au.slot "
+                        + "FROM address_utxo au "
+                        + "JOIN transaction t ON t.tx_hash = au.tx_hash "
+                        + "WHERE au.slot BETWEEN ? AND ? AND au.block BETWEEN ? AND ? AND au.owner_addr = ANY (?) "
+                        + "UNION "
+                        + "SELECT w.tx_out_id, (w.tx_out_id >> 24) << 24, w.tx_hash, w.output_index, w.block, w.slot "
+                        + "FROM " + schema + ".watched_asset_output w "
+                        + "WHERE w.block BETWEEN ? AND ?" + assetFilter
+                        + (scope.onlyAdded() ? " ON CONFLICT DO NOTHING" : ""),
+                args.toArray());
+    }
+
+    /**
+     * Spends in the range of a watched output. The spent output may come from any earlier block, so it is looked up in
+     * watched_output, not in this range: {@link #insertOutputs} runs first. A spend already recorded (in a backfill, its
+     * output was watched before for another identifier) is kept as is.
      */
     int insertTxIns(Range r, Scope scope) {
-        List<Object> args = new ArrayList<>(List.of(r.fromBlock(), r.toBlock()));
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT st.block AS in_block, st.tx_index AS in_tx_index, st.slot AS in_slot, "
-                        + "       ot.block, ot.tx_index, au.output_index "
+                "SELECT st.block AS in_block, st.tx_index AS in_tx_index, st.slot AS in_slot, o.tx_id, o.output_index "
                         + "FROM tx_input ti "
-                        + "JOIN address_utxo au ON au.tx_hash = ti.tx_hash AND au.output_index = ti.output_index "
-                        + "JOIN transaction ot ON ot.tx_hash = au.tx_hash "
+                        + "JOIN " + schema + ".watched_output o ON o.tx_hash = ti.tx_hash AND o.output_index = ti.output_index "
                         + "JOIN transaction st ON st.tx_hash = ti.spent_tx_hash "
                         + "WHERE ti.spent_at_block BETWEEN ? AND ? "
-                        + "  AND " + watchedOutput(scope, args) + " "
-                        + "ORDER BY st.block, st.tx_index, ot.block, ot.tx_index, au.output_index",
-                args.toArray());
+                        + "ORDER BY st.block, st.tx_index, o.tx_out_id",
+                r.fromBlock(), r.toBlock());
 
         List<Object[]> inserts = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
             long inBlock = ((Number) row.get("in_block")).longValue();
             inserts.add(new Object[]{
                     Ids.txId(inBlock, ((Number) row.get("in_tx_index")).intValue()),
-                    Ids.txId(((Number) row.get("block")).longValue(), ((Number) row.get("tx_index")).intValue()),
+                    ((Number) row.get("tx_id")).longValue(),
                     ((Number) row.get("output_index")).intValue(),
                     inBlock, row.get("in_slot")});
         }
@@ -153,21 +177,20 @@ class WatchedRows {
     }
 
     /**
-     * Datums of outputs in scope: inline and by-hash datums of outputs created in the range, plus by-hash datums of
-     * earlier outputs in scope whose CBOR first reached yaci in the range. Every lookup is bounded by toBlock. Datums
+     * Datums of watched outputs: inline and by-hash datums of outputs created in the range, plus by-hash datums of
+     * earlier watched outputs whose CBOR first reached yaci in the range. Every lookup is bounded by toBlock. Datums
      * are content-addressed and shared between outputs, so the insert is idempotent; an inline use fills a cbor_md5 a
-     * hash-only use left empty.
+     * hash-only use left empty. In a backfill the outputs of identifiers watched before are read too: their datums are
+     * already stored, so this changes nothing.
      */
     int upsertDatums(Range r, Scope scope) {
-        List<Object> args = new ArrayList<>(List.of(r.loSlot(), r.hiSlot(), r.fromBlock(), r.toBlock()));
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT au.data_hash, au.inline_datum FROM address_utxo au "
-                        + "JOIN transaction t ON t.tx_hash = au.tx_hash "
-                        + "WHERE au.slot BETWEEN ? AND ? AND au.block BETWEEN ? AND ? "
+                "SELECT au.data_hash, au.inline_datum FROM " + schema + ".watched_output o "
+                        + "JOIN address_utxo au ON au.tx_hash = o.tx_hash AND au.output_index = o.output_index "
+                        + "WHERE o.block BETWEEN ? AND ? "
                         + "  AND (au.data_hash IS NOT NULL OR au.inline_datum IS NOT NULL) "
-                        + "  AND " + watchedOutput(scope, args) + " "
-                        + "ORDER BY au.block, t.tx_index, au.output_index",
-                args.toArray());
+                        + "ORDER BY o.tx_out_id",
+                r.fromBlock(), r.toBlock());
 
         Map<String, DatumRow> datums = new LinkedHashMap<>();
         Set<String> byHash = new HashSet<>();
@@ -182,13 +205,14 @@ class WatchedRows {
             }
         }
         // (a) CBOR of by-hash datums of outputs created in the range, as yaci knew it at toBlock: a datum row counts
-        // only if the transaction that created it is at or before toBlock's slot, so the result does not depend on how
-        // far yaci is ahead. Datum and transaction by primary key.
+        // only if it was first seen at or before toBlock's slot, so the result does not depend on how far yaci is
+        // ahead. First seen: the slot of the transaction that created it; datum.slot when yaci rolled that transaction
+        // back; with neither, the time is unknown and the row counts as known. Datum and transaction by primary key.
         byHash.removeAll(datums.keySet());
         if (!byHash.isEmpty()) {
             List<Map<String, Object>> found = jdbc.queryForList(
-                    "SELECT d.hash, d.datum FROM datum d JOIN transaction ct ON ct.tx_hash = d.created_at_tx "
-                            + "WHERE d.hash = ANY (?) AND ct.slot <= ?",
+                    "SELECT d.hash, d.datum FROM datum d LEFT JOIN transaction ct ON ct.tx_hash = d.created_at_tx "
+                            + "WHERE d.hash = ANY (?) AND coalesce(ct.slot, d.slot, -1) <= ?",
                     byHash.toArray(String[]::new), r.hiSlot());
             putByHash(datums, found);
             if (found.size() < byHash.size()) {
@@ -197,29 +221,23 @@ class WatchedRows {
             }
         }
 
-        // (b) CBOR first seen in the range (often the spender's witness set, before Babbage) for a datum hash of an
-        // output in scope from any block up to toBlock that has no datum row yet: datums created by a transaction of
-        // the range. Indexes: yaci's idx_transaction_slot and cx_datum_created_at_tx for the range;
-        // idx_address_utxo_owner_addr (yaci's create-index.sql) for watched-address outputs; the side table plus
-        // address_utxo's primary key for watched-asset outputs.
-        List<Object> lateArgs = new ArrayList<>(List.of(r.loSlot(), r.hiSlot(), scope.addresses(), r.toBlock(), r.toBlock()));
-        String assetFilter = "";
-        if (scope.onlyAdded()) {
-            assetFilter = " AND " + identOfScopePolicies("w");
-            lateArgs.add(scope.policies());
-        }
+        // (b) CBOR first seen in the range (often the spender's witness set, before Babbage) for a datum hash of a
+        // watched output from any block up to toBlock that has no datum row yet: datums created by a transaction of the
+        // range (yaci's idx_transaction_slot, then cx_datum_created_at_tx), and datums whose creating transaction yaci
+        // rolled back, by datum.slot (yaci's idx_datum_slot). Watched outputs: watched_output, then address_utxo's
+        // primary key.
         putByHash(datums, jdbc.queryForList(
-                "SELECT d.hash, d.datum FROM transaction ct "
-                        + "JOIN datum d ON d.created_at_tx = ct.tx_hash "
-                        + "WHERE ct.slot BETWEEN ? AND ? "
-                        + "  AND NOT EXISTS (SELECT 1 FROM " + schema + ".datum x WHERE x.hash = decode(d.hash, 'hex')) "
-                        + "  AND d.hash IN (SELECT au.data_hash FROM address_utxo au "
-                        + "                 WHERE au.owner_addr = ANY (?) AND au.data_hash IS NOT NULL AND au.block <= ? "
-                        + "                 UNION "
-                        + "                 SELECT au.data_hash FROM " + schema + ".watched_asset_output w "
-                        + "                 JOIN address_utxo au ON au.tx_hash = w.tx_hash AND au.output_index = w.output_index "
-                        + "                 WHERE au.data_hash IS NOT NULL AND w.block <= ?" + assetFilter + ")",
-                lateArgs.toArray()));
+                "SELECT d.hash, d.datum FROM ("
+                        + "  SELECT d.hash, d.datum FROM transaction ct JOIN datum d ON d.created_at_tx = ct.tx_hash "
+                        + "  WHERE ct.slot BETWEEN ? AND ? "
+                        + "  UNION ALL "
+                        + "  SELECT d.hash, d.datum FROM datum d WHERE d.slot BETWEEN ? AND ? "
+                        + "    AND NOT EXISTS (SELECT 1 FROM transaction ct WHERE ct.tx_hash = d.created_at_tx)) d "
+                        + "WHERE NOT EXISTS (SELECT 1 FROM " + schema + ".datum x WHERE x.hash = decode(d.hash, 'hex')) "
+                        + "  AND d.hash IN (SELECT au.data_hash FROM " + schema + ".watched_output o "
+                        + "                 JOIN address_utxo au ON au.tx_hash = o.tx_hash AND au.output_index = o.output_index "
+                        + "                 WHERE au.data_hash IS NOT NULL AND o.block <= ?)",
+                r.loSlot(), r.hiSlot(), r.loSlot(), r.hiSlot(), r.toBlock()));
 
         List<Object[]> upserts = new ArrayList<>(datums.size());
         for (Map.Entry<String, DatumRow> d : datums.entrySet()) {
@@ -237,22 +255,6 @@ class WatchedRows {
                 + "VALUES (decode(?, 'hex'), ?::jsonb, ?, ?) "
                 + "ON CONFLICT (hash) DO UPDATE SET cbor_md5 = coalesce(d.cbor_md5, EXCLUDED.cbor_md5)", upserts);
         return upserts.size();
-    }
-
-    /**
-     * {@code au} is at a scope address or holds a scope asset (has a watched_asset_output row; in a backfill, one of
-     * an added policy). Appends its arguments to {@code args}.
-     */
-    private String watchedOutput(Scope scope, List<Object> args) {
-        args.add(scope.addresses());
-        String sql = "(au.owner_addr = ANY (?) "
-                + " OR EXISTS (SELECT 1 FROM " + schema + ".watched_asset_output w "
-                + "            WHERE w.tx_hash = au.tx_hash AND w.output_index = au.output_index";
-        if (scope.onlyAdded()) {
-            sql += " AND " + identOfScopePolicies("w");
-            args.add(scope.policies());
-        }
-        return sql + "))";
     }
 
     /** {@code alias.ident} is a unit of one of the scope's policies; one argument, the policies. */
@@ -288,9 +290,9 @@ class WatchedRows {
      *
      * @param addresses outputs at these addresses
      * @param policies  outputs holding units of these policies
-     * @param onlyAdded false: the whole watch list, and every watched_asset_output row counts as watched; true: only
-     *                  identifiers being backfilled, so only watched_asset_output rows of {@code policies} count, and
-     *                  spends already recorded are skipped
+     * @param onlyAdded false: the whole watch list; true: only identifiers being backfilled, so only
+     *                  watched_asset_output rows of {@code policies} become watched outputs, and outputs and spends
+     *                  already recorded (watched for another identifier) are kept as they are
      */
     record Scope(String[] addresses, String[] policies, boolean onlyAdded) {
 

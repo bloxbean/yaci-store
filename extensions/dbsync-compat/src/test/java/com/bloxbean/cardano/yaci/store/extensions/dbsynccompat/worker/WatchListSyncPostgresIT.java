@@ -111,8 +111,11 @@ class WatchListSyncPostgresIT {
         assertThat(jdbc.queryForList("select tx_out_id, position from cexplorer.watched_asset_output where ident = 2 order by id"))
                 .containsExactly(Map.of("tx_out_id", t1o0, "position", 1), Map.of("tx_out_id", tq1o0, "position", 1));
         assertThat(count("watched_tx_in where tx_out_id = " + Ids.txId(4, 0))).isEqualTo(1);
+        assertThat(count("watched_output where tx_out_id = " + tq1o0)).isEqualTo(1);
         assertThat(count("datum where bytes = '\\xd87a80'")).isEqualTo(1);
-        assertThat(count("watched_asset_output where block > 8") + count("watched_tx_in where block > 8")).isZero();
+        assertThat(count("watched_asset_output where block > 8") + count("watched_output where block > 8")
+                + count("watched_tx_in where block > 8")).isZero();
+        assertThat(spendsWithoutWatchedOutput()).isZero();
         Map<String, Object> state = jdbc.queryForMap("select block, block_hash, data::jsonb ->> 'keep' keep from store_state");
         assertThat(state).containsEntry("block", 8L).containsEntry("block_hash", blockHash(8)).containsEntry("keep", "1");
 
@@ -200,6 +203,8 @@ class WatchListSyncPostgresIT {
 
         // U0#0 (other2) spent by T3 in block 5; Tz#0's inline datum 182b
         assertThat(count("watched_tx_in where tx_out_id = " + Ids.txId(1, 0))).isEqualTo(1);
+        assertThat(count("watched_output where tx_out_id in (" + Ids.txOutId(1, 0, 0) + ", " + Ids.txOutId(3, 0, 0) + ")"))
+                .isEqualTo(2);
         assertThat(count("datum where bytes = '\\x182b'")).isEqualTo(1);
         assertThat(sideTables()).isEqualTo(freshRun(after, 20));
     }
@@ -207,6 +212,12 @@ class WatchListSyncPostgresIT {
     @ParameterizedTest(name = "sparse yaci columns NULL: {0}")
     @ValueSource(booleans = {false, true})
     void removedAddressIsPurged(boolean sparse) {
+        // TP#0 is at the address being removed and holds a watched asset: it stays a watched output
+        String tp = "44".repeat(32);
+        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot, invalid) values (?, 8, 0, 80, false)", tp);
+        jdbc.update("insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_addr, lovelace_amount, amounts) "
+                + "values (?, 0, 8, 0, 80, ?, 1, ?::jsonb)", tp, OTHER2,
+                "[{\"unit\":\"lovelace\",\"quantity\":1},{\"unit\":\"" + P + "03\",\"quantity\":1}]");
         sparse(sparse);
         DbSyncCompatProperties before = props(List.of(WATCHED, OTHER2), List.of(P));
         DbSyncCompatProperties after = props(List.of(WATCHED), List.of(P));
@@ -217,6 +228,11 @@ class WatchListSyncPostgresIT {
         new WatchListSync(yaciDs, after).sync();
 
         assertThat(count("watched_tx_in where tx_out_id = " + Ids.txId(1, 0))).isZero();
+        // U0#0 and Tz#0 (other2 only) are no longer watched outputs; TP#0 (other2, watched asset) stays
+        assertThat(count("watched_output where tx_out_id in (" + Ids.txOutId(1, 0, 0) + ", " + Ids.txOutId(3, 0, 0) + ")"))
+                .isZero();
+        assertThat(count("watched_output where tx_out_id = " + Ids.txOutId(8, 0, 0))).isEqualTo(1);
+        assertThat(spendsWithoutWatchedOutput()).isZero();
         // T1#1 (still a watched address) and T1#0 (still a watched asset) keep their spends
         assertThat(count("watched_tx_in where tx_out_id = " + Ids.txId(2, 0))).isEqualTo(2);
         Map<String, List<Map<String, Object>>> purged = sideTables();
@@ -241,6 +257,11 @@ class WatchListSyncPostgresIT {
                 Ids.txOutId(2, 0, 0))).containsExactly(2L);
         assertThat(count("watched_tx_in where tx_out_id = " + Ids.txId(2, 0) + " and tx_out_index = 0")).isEqualTo(1);
         assertThat(count("multi_asset")).isEqualTo(4);
+        // T1#0 stays (Q); T2#0 and T9#0 held only P at an unwatched address
+        assertThat(count("watched_output where tx_out_id = " + Ids.txOutId(2, 0, 0))).isEqualTo(1);
+        assertThat(count("watched_output where tx_out_id in (" + Ids.txOutId(3, 1, 0) + ", " + Ids.txOutId(9, 0, 0) + ")"))
+                .isZero();
+        assertThat(spendsWithoutWatchedOutput()).isZero();
         Map<String, List<Map<String, Object>>> purged = sideTables();
         assertThat(purged.get("datum")).isEqualTo(datumsBefore);
         Map<String, List<Map<String, Object>>> fresh = freshRun(after, 20);
@@ -279,7 +300,7 @@ class WatchListSyncPostgresIT {
         assertThat(state.get("block")).isNull();
         assertThat(state.get("fp")).isEqualTo(64);
         assertThat(state.get("list").toString()).isEqualTo("{\"policies\": [\"" + P + "\"], \"addresses\": [\"" + WATCHED + "\"]}");
-        assertThat(count("watched_asset_output") + count("watched_tx_in") + count("datum")).isZero();
+        assertThat(count("watched_asset_output") + count("watched_output") + count("watched_tx_in") + count("datum")).isZero();
 
         // then the first batch starts from genesis and keeps the list
         new RangeProcessor(yaciDs, onlyP, RangeProcessorPostgresIT.nonceWriter(yaciDs, onlyP)).process(GENESIS, 20);
@@ -330,7 +351,8 @@ class WatchListSyncPostgresIT {
     }
 
     private void clear() {
-        for (String t : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "datum", "recent_block", "epoch_nonce")) {
+        for (String t : List.of("multi_asset", "watched_asset_output", "watched_output", "watched_tx_in", "datum", "recent_block",
+                "epoch_nonce")) {
             jdbc.update("delete from cexplorer." + t);
         }
         jdbc.update("delete from store_state");
@@ -349,6 +371,11 @@ class WatchListSyncPostgresIT {
                     + "tx_out_id, id, block, slot) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     r.get("tx_hash"), r.get("output_index"), r.get("position"), r.get("ident"), r.get("quantity"),
                     r.get("tx_out_id"), r.get("id"), r.get("block"), r.get("slot"));
+        }
+        for (Map<String, Object> r : tables.get("watched_output")) {
+            jdbc.update("insert into cexplorer.watched_output (tx_out_id, tx_id, tx_hash, output_index, block, slot) "
+                    + "values (?, ?, ?, ?, ?, ?)", r.get("tx_out_id"), r.get("tx_id"), r.get("tx_hash"), r.get("output_index"),
+                    r.get("block"), r.get("slot"));
         }
         for (Map<String, Object> r : tables.get("watched_tx_in")) {
             jdbc.update("insert into cexplorer.watched_tx_in (tx_in_id, tx_out_id, tx_out_index, block, slot) values (?, ?, ?, ?, ?)",
@@ -372,6 +399,7 @@ class WatchListSyncPostgresIT {
         t.put("multi_asset", jdbc.queryForList("select id, encode(policy, 'hex') p, encode(name, 'hex') n, fingerprint, "
                 + "first_block, first_slot from cexplorer.multi_asset order by id"));
         t.put("watched_asset_output", jdbc.queryForList("select * from cexplorer.watched_asset_output order by id"));
+        t.put("watched_output", jdbc.queryForList("select * from cexplorer.watched_output order by tx_out_id"));
         t.put("watched_tx_in", jdbc.queryForList("select * from cexplorer.watched_tx_in order by tx_out_id, tx_out_index"));
         t.put("datum", jdbc.queryForList("select encode(hash, 'hex') h, value::text v, encode(bytes, 'hex') b, cbor_md5 "
                 + "from cexplorer.datum order by hash"));
@@ -383,6 +411,12 @@ class WatchListSyncPostgresIT {
     private Map<String, Object> storeState() {
         return jdbc.queryForMap("select state_id, block, slot, block_hash, data, status, update_datetime from store_state "
                 + "where state_id = 'dbsync_compat'");
+    }
+
+    /** Spends whose spent output has no watched_output row: always none. */
+    private int spendsWithoutWatchedOutput() {
+        return count("watched_tx_in i where not exists (select 1 from cexplorer.watched_output o "
+                + "where o.tx_out_id = i.tx_out_id | (i.tx_out_index::bigint << 12))");
     }
 
     private int count(String tableAndWhere) {

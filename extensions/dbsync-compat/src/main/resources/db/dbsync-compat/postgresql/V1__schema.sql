@@ -4,7 +4,7 @@
 --
 -- Every synthesized id takes tx_index from yaci's transaction row (joined by tx_hash, its primary key), never from
 -- address_utxo.tx_index or transaction_metadata.tx_index: yaci added those without a backfill, so they are NULL on
--- rows synced before. Genesis transactions (block -1) have no tx_index and keep NULL ids.
+-- rows synced before. Genesis transactions (block -1) have no tx_index and keep NULL ids in tx.
 
 -- multi_asset: one row per asset unit first seen, id assigned once in first-mint order by the worker
 -- (max(id) + row_number, not a sequence: a failed batch must not leave gaps).
@@ -80,6 +80,22 @@ CREATE INDEX IF NOT EXISTS cx_watched_asset_output_ident_id  ON ${schema}.watche
 CREATE INDEX IF NOT EXISTS cx_watched_asset_output_tx_out_id ON ${schema}.watched_asset_output (tx_out_id);
 CREATE INDEX IF NOT EXISTS cx_watched_asset_output_block     ON ${schema}.watched_asset_output (block);
 
+-- watched_output: one row per output at a watched address or holding a watched asset (collateral returns included),
+-- with its synthesized ids stored, so tx_out.id = x, tx_out.tx_id = x and the bounds lookups (tx_id <= x ORDER BY tx_id
+-- DESC LIMIT 1) are plain index scans; an id spanning transaction and address_utxo would have no index path. Every
+-- spend in watched_tx_in is of an output here.
+CREATE TABLE IF NOT EXISTS ${schema}.watched_output (
+  tx_out_id    bigint      PRIMARY KEY,
+  tx_id        bigint      NOT NULL,
+  tx_hash      varchar(64) NOT NULL,
+  output_index smallint    NOT NULL,
+  block        bigint      NOT NULL,
+  slot         bigint      NOT NULL,
+  UNIQUE (tx_hash, output_index)
+);
+CREATE INDEX IF NOT EXISTS cx_watched_output_tx_id ON ${schema}.watched_output (tx_id);
+CREATE INDEX IF NOT EXISTS cx_watched_output_block ON ${schema}.watched_output (block);
+
 CREATE OR REPLACE VIEW ${schema}.block AS
 SELECT b.number                                         AS id,
        decode(b.hash, 'hex')                            AS hash,
@@ -100,13 +116,11 @@ SELECT (t.block << 36) | (t.tx_index::bigint << 24) AS id,
        NOT coalesce(t.invalid, false)              AS valid_contract
 FROM ${yaci}.transaction t;
 
--- Collateral-return outputs of invalid txs are listed, as db-sync lists them in tx_out.
--- tx_id = x reaches transaction through cx_tx_id, then address_utxo through cx_tx_out_tx_hash (through its primary key
--- when index = y is given too); address = x reaches address_utxo through yaci's idx_address_utxo_owner_addr, then
--- transaction through its primary key. id = x alone has no index path: the id spans both tables.
+-- Watched outputs only, as ma_tx_out and tx_in; collateral-return outputs of invalid txs are listed, as db-sync lists
+-- them. Ids come from watched_output; the other columns from address_utxo by its primary key.
 CREATE OR REPLACE VIEW ${schema}.tx_out AS
-SELECT (t.block << 36) | (t.tx_index::bigint << 24) | (au.output_index::bigint << 12)   AS id,
-       (t.block << 36) | (t.tx_index::bigint << 24)                                     AS tx_id,
+SELECT o.tx_out_id                                                                      AS id,
+       o.tx_id                                                                          AS tx_id,
        au.output_index                                                                  AS index,
        au.owner_addr                                                                    AS address,
        au.lovelace_amount::numeric                                                      AS value,
@@ -116,8 +130,8 @@ SELECT (t.block << 36) | (t.tx_index::bigint << 24) | (au.output_index::bigint <
           FROM ${yaci}.tx_input ti
           JOIN ${yaci}.transaction st ON st.tx_hash = ti.spent_tx_hash
          WHERE ti.tx_hash = au.tx_hash AND ti.output_index = au.output_index)            AS consumed_by_tx_id
-FROM ${yaci}.address_utxo au
-JOIN ${yaci}.transaction t ON t.tx_hash = au.tx_hash;
+FROM ${schema}.watched_output o
+JOIN ${yaci}.address_utxo au ON au.tx_hash = o.tx_hash AND au.output_index = o.output_index;
 
 CREATE OR REPLACE VIEW ${schema}.tx_in AS
 SELECT w.tx_in_id     AS id,

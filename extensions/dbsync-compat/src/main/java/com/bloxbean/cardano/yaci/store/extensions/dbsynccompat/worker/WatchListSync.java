@@ -129,25 +129,27 @@ public class WatchListSync {
         if (removed.isEmpty()) {
             return;
         }
-        int outputs = 0;
+        int assetOutputs = 0;
         if (!removed.policies().isEmpty()) {
-            outputs = jdbc.update("DELETE FROM " + schema + ".watched_asset_output "
+            assetOutputs = jdbc.update("DELETE FROM " + schema + ".watched_asset_output "
                     + "WHERE ident IN (SELECT m.id FROM " + schema + ".multi_asset m WHERE encode(m.policy, 'hex') = ANY (?))",
                     (Object) removed.policyArray());
         }
-        // watched_tx_in.tx_out_id is the spent output's tx id: with the output index it is the output's tx_out id,
-        // which watched_asset_output.tx_out_id is keyed by; the tx id finds yaci's transaction through cx_tx_id, and
-        // its hash with the output index finds the output through address_utxo's primary key
-        int spends = jdbc.update("DELETE FROM " + schema + ".watched_tx_in i "
-                + "WHERE NOT EXISTS (SELECT 1 FROM " + schema + ".watched_asset_output w "
-                + "                  WHERE w.tx_out_id = i.tx_out_id | (i.tx_out_index::bigint << 12)) "
-                + "  AND NOT EXISTS (SELECT 1 FROM transaction t "
-                + "                  JOIN address_utxo au ON au.tx_hash = t.tx_hash AND au.output_index = i.tx_out_index "
-                + "                  WHERE ((t.block << 36) | (t.tx_index::bigint << 24)) = i.tx_out_id "
+        // an output stays while any identifier still watches it: a remaining watched asset, or a configured address
+        // (address_utxo by its primary key)
+        int outputs = jdbc.update("DELETE FROM " + schema + ".watched_output o "
+                + "WHERE NOT EXISTS (SELECT 1 FROM " + schema + ".watched_asset_output w WHERE w.tx_out_id = o.tx_out_id) "
+                + "  AND NOT EXISTS (SELECT 1 FROM address_utxo au "
+                + "                  WHERE au.tx_hash = o.tx_hash AND au.output_index = o.output_index "
                 + "                    AND au.owner_addr = ANY (?))",
                 (Object) configured.addressArray());
-        log.info("dbsync-compat: watch list lost {} addresses and {} policies: deleted {} watched outputs, {} watched spends",
-                removed.addresses().size(), removed.policies().size(), outputs, spends);
+        // watched_tx_in.tx_out_id is the spent output's tx id: with the output index it is the output's tx_out id
+        int spends = jdbc.update("DELETE FROM " + schema + ".watched_tx_in i "
+                + "WHERE NOT EXISTS (SELECT 1 FROM " + schema + ".watched_output o "
+                + "                  WHERE o.tx_out_id = i.tx_out_id | (i.tx_out_index::bigint << 12))");
+        log.info("dbsync-compat: watch list lost {} addresses and {} policies: deleted {} watched outputs, {} watched asset "
+                        + "outputs, {} watched spends",
+                removed.addresses().size(), removed.policies().size(), outputs, assetOutputs, spends);
     }
 
     private void backfill(WatchList added, Checkpoint cp) {
@@ -168,7 +170,8 @@ public class WatchListSync {
                 continue; // yaci has no block here (it started syncing later)
             }
             WatchedRows.Range r = slice.get();
-            outputs += watchedRows.insertAssetOutputs(r, scope);
+            watchedRows.insertAssetOutputs(r, scope);
+            outputs += watchedRows.insertOutputs(r, scope);
             spends += watchedRows.insertTxIns(r, scope);
             datums += watchedRows.upsertDatums(r, scope);
         }

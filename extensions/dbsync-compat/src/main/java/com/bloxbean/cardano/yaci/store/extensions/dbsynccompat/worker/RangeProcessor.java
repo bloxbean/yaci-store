@@ -121,7 +121,8 @@ public class RangeProcessor {
         WatchedRows.Range r = watchedRows.range(fromBlock, toBlock).orElseThrow(); // toBlock exists, checked above
 
         int assets = insertMultiAssets(r);
-        int outputs = watchedRows.insertAssetOutputs(r, scope);
+        int assetOutputs = watchedRows.insertAssetOutputs(r, scope);
+        int outputs = watchedRows.insertOutputs(r, scope);
         int spends = watchedRows.insertTxIns(r, scope);
         int datums = watchedRows.upsertDatums(r, scope);
         int nonces = writeNonces(last.get(0));
@@ -129,8 +130,8 @@ public class RangeProcessor {
         Checkpoint to = new Checkpoint(toBlock, ((Number) last.get(0).get("slot")).longValue(), (String) last.get(0).get("hash"));
         checkpoints.recordRecent(fromBlock, toBlock);
         checkpoints.save(to);
-        log.debug("dbsync-compat blocks {}..{}: {} multi_asset, {} watched outputs, {} watched spends, {} datums, {} epoch nonces",
-                fromBlock, toBlock, assets, outputs, spends, datums, nonces);
+        log.debug("dbsync-compat blocks {}..{}: {} multi_asset, {} watched asset outputs, {} watched outputs, {} watched spends, "
+                + "{} datums, {} epoch nonces", fromBlock, toBlock, assets, assetOutputs, outputs, spends, datums, nonces);
         return to;
     }
 
