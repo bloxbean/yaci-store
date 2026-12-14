@@ -1,0 +1,118 @@
+package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.datum;
+
+import com.bloxbean.cardano.client.plutus.spec.BigIntPlutusData;
+import com.bloxbean.cardano.client.plutus.spec.BytesPlutusData;
+import com.bloxbean.cardano.client.plutus.spec.ConstrPlutusData;
+import com.bloxbean.cardano.client.plutus.spec.ListPlutusData;
+import com.bloxbean.cardano.client.plutus.spec.MapPlutusData;
+import com.bloxbean.cardano.client.plutus.spec.PlutusData;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import co.nstant.in.cbor.CborDecoder;
+import co.nstant.in.cbor.model.Array;
+import co.nstant.in.cbor.model.DataItem;
+import co.nstant.in.cbor.model.MajorType;
+import co.nstant.in.cbor.model.Special;
+import co.nstant.in.cbor.model.Tag;
+
+import java.util.HexFormat;
+import java.util.Map;
+
+/** Converts a datum's CBOR to db-sync's "detailed schema" JSON ({@code datum.value}). */
+public final class DatumJson {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final JsonNodeFactory F = JsonNodeFactory.instance;
+
+    private DatumJson() {
+    }
+
+    /** @throws IllegalArgumentException if the CBOR is not Plutus data (bool, text, float, null, unknown tag) */
+    public static String toDbSyncJson(byte[] cbor) {
+        PlutusData data;
+        try {
+            // PlutusData.deserialize silently ignores tags it does not know (a tagged int comes back as a plain int),
+            // so check the raw CBOR first.
+            for (DataItem item : CborDecoder.decode(cbor)) {
+                checkTags(item);
+            }
+            data = PlutusData.deserialize(cbor);
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("not Plutus data: " + e.getMessage(), e);
+        }
+        try {
+            return MAPPER.writeValueAsString(convert(data));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    /** Only the tags Plutus data uses: 2/3 bignums, 102 and 121..127 and 1280..1400 constructors. */
+    private static void checkTags(DataItem item) {
+        for (Tag t = item.getTag(); t != null; t = t.getTag()) {
+            long v = t.getValue();
+            if (!(v == 2 || v == 3 || v == 102 || (v >= 121 && v <= 127) || (v >= 1280 && v <= 1400))) {
+                throw new IllegalArgumentException("unexpected CBOR tag " + v);
+            }
+        }
+        if (item == Special.BREAK) {
+            return; // terminator of an indefinite-length array, map or string
+        }
+        MajorType type = item.getMajorType();
+        if (type == MajorType.SPECIAL || type == MajorType.UNICODE_STRING) {
+            throw new IllegalArgumentException("not Plutus data: CBOR " + type);
+        }
+        if (item instanceof Array a) {
+            for (DataItem i : a.getDataItems()) {
+                checkTags(i);
+            }
+        } else if (item instanceof co.nstant.in.cbor.model.Map m) {
+            for (DataItem k : m.getKeys()) {
+                checkTags(k);
+                checkTags(m.get(k));
+            }
+        }
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode convert(PlutusData d) {
+        if (d instanceof ConstrPlutusData c) {
+            ObjectNode o = F.objectNode();
+            o.put("constructor", c.getAlternative());
+            ArrayNode fields = o.putArray("fields");
+            if (c.getData() != null) {
+                for (PlutusData f : c.getData().getPlutusDataList()) {
+                    fields.add(convert(f));
+                }
+            }
+            return o;
+        }
+        if (d instanceof BigIntPlutusData i) {
+            return F.objectNode().put("int", i.getValue());
+        }
+        if (d instanceof BytesPlutusData b) {
+            return F.objectNode().put("bytes", HexFormat.of().formatHex(b.getValue()));
+        }
+        if (d instanceof ListPlutusData l) {
+            ArrayNode list = F.arrayNode();
+            for (PlutusData e : l.getPlutusDataList()) {
+                list.add(convert(e));
+            }
+            return F.objectNode().set("list", list);
+        }
+        if (d instanceof MapPlutusData m) {
+            ArrayNode map = F.arrayNode();
+            for (Map.Entry<PlutusData, PlutusData> e : m.getMap().entrySet()) {
+                ObjectNode kv = F.objectNode();
+                kv.set("k", convert(e.getKey()));
+                kv.set("v", convert(e.getValue()));
+                map.add(kv);
+            }
+            return F.objectNode().set("map", map);
+        }
+        throw new IllegalArgumentException("unexpected Plutus data " + d.getClass().getSimpleName());
+    }
+}
