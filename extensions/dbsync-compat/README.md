@@ -32,7 +32,8 @@ Column names and types match db-sync 13.7 exactly, because some clients decode t
 
 Ids are synthesized from chain position: `block.id` is the block number, `tx.id = block << 36 | tx_index << 24`,
 `tx_out.id = tx.id | output_index << 12`, `ma_tx_out.id = tx_out.id | position` (position is 1-based among the
-non-lovelace entries of the output).
+non-lovelace entries of the output). `tx_index` always comes from yaci-store's `transaction` row of the same
+transaction, never from `address_utxo`, `transaction_metadata` or `assets`.
 
 Differences from db-sync to know about:
 
@@ -40,6 +41,13 @@ Differences from db-sync to know about:
   `id` (db-sync numbers each input). Join on `tx_in_id`, `tx_out_id` and `tx_out_index`, not on `id`.
 - As in db-sync, an invalid transaction's collateral-return output is in `tx_out` (and its watched assets in
   `ma_tx_out`), and its collateral inputs count as consumed by it (`tx_out.consumed_by_tx_id`, `tx_in`).
+- Genesis transactions and their outputs (yaci-store's block `-1`) have no `tx_index`, so their `tx.id`,
+  `tx_out.id` and `tx_out.tx_id` are NULL. db-sync gives them ids; clients that never read genesis outputs are not
+  affected.
+- `tx_out` has no index path for a lookup by `id` alone (`WHERE tx_out.id = x`): the id combines the transaction's
+  position (`transaction`) with the output index (`address_utxo`), and PostgreSQL cannot turn an equality on an
+  expression over two tables into an index condition on each. Lookups by `tx_id` (and `index`), by `address`, and
+  joins from `ma_tx_out` / `tx_in` that also constrain the transaction are indexed.
 
 ## Preconditions
 
@@ -61,17 +69,25 @@ The views and the worker read yaci-store's own tables, so the stores that write 
   must have synced from the chain start (`store.cardano.sync-start-slot` unset). On a database whose history starts
   later, the batch that would write the first `epoch_nonce` row fails, and the worker retries it with that reason
   (`RETRYING`, health `DEGRADED`) instead of writing wrong nonces.
-- **`tx_index` and `datum.slot` filled.** yaci-store added `address_utxo.tx_index`, `transaction.tx_index`,
-  `transaction_metadata.tx_index` and `datum.slot` without a backfill, so a database synced before those versions has
-  NULLs there, and the views would give those rows NULL ids. After building its indexes the worker checks for such
-  rows (on the `cx_*` indexes and `idx_datum_slot`) and advances nothing while any exist: it reports `RETRYING`, with a
-  health `reason` naming the table and column; run yaci-store's backfill of that column and the worker continues on its
-  next retry. `assets.tx_index` is not checked (no index covers it); a NULL there only reorders the `multi_asset` ids of
-  mints within one block.
+- **No `tx_index` or `datum.slot` backfill needed.** yaci-store added `address_utxo.tx_index`,
+  `transaction_metadata.tx_index`, `assets.tx_index` and `datum.slot` without a backfill, so a database synced before
+  those versions has NULLs there. The module never reads them: ids take `tx_index` from the `transaction` row of the
+  same transaction, and a datum's first-seen slot is the slot of the transaction that created it
+  (`datum.created_at_tx`). What it does read must be filled: `transaction.tx_index` on every row outside genesis, and
+  `datum.created_at_tx`; yaci-store has always written both. After building its indexes the worker checks for NULLs
+  there (on `cx_tx_id` and `cx_datum_created_at_tx`) and advances nothing while any exist: it reports `RETRYING`, with
+  a health `reason` naming the table and column, and continues on its next retry once they are filled.
 - **yaci-store's `idx_address_utxo_owner_addr` index.** yaci-store ships it in its `create-index.sql` (run after the
   initial sync), not in a migration. The address lookups and the watch-list backfill need it. The extension does not
-  build it; health reports `DEGRADED` while it is missing (see below).
-- **Disk and I/O** for the `cx_*` indexes the worker builds on yaci-store's tables (about 1.9 GB on preview).
+  build it; health reports `DEGRADED` while it is missing (see below). `tx_metadata` lookups by `tx_id` likewise use
+  yaci-store's `idx_txn_metadata_tx_hash` from the same `create-index.sql`; without it they scan
+  `transaction_metadata` (health does not report it).
+- **Disk and I/O** for the `cx_*` indexes the worker builds on yaci-store's tables: `cx_block_no` and `cx_block_hash`
+  on `block`, `cx_tx_id` and `cx_tx_hash` on `transaction`, `cx_tx_out_tx_hash` on `address_utxo` (its `tx_hash`, the
+  largest of them) and `cx_datum_created_at_tx` on `datum`. An install that already has an index on
+  `datum (created_at_tx)` under another name can drop one of the two after the build. An install where an earlier
+  version of the module, or a prototype, built `cx_tx_out_tx_id`, `cx_tx_out_id` or `cx_tx_metadata_tx_id` can drop
+  them: nothing uses them any more.
 - PostgreSQL only.
 
 ## Properties
@@ -109,7 +125,8 @@ stops yaci-store's sync. It starts once yaci-store has started (after yaci-store
    objects in `schema` that Flyway refuses to migrate over) is retried like any other and shown in health; it never
    fails yaci-store's startup;
 3. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist;
-4. once per process, checks the `tx_index`/`datum.slot` precondition above, and advances nothing until it holds;
+4. once per process, checks the `transaction.tx_index`/`datum.created_at_tx` precondition above, and advances
+   nothing until it holds;
 5. checks its checkpoint (`store_state` row `dbsync_compat`) against yaci-store's block hashes and rolls the side
    tables back to the fork point if they differ;
 6. if the watch list changed since the side tables were built, brings them to the new list (see below; state
