@@ -8,7 +8,7 @@ import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.ShelleyGene
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.DbSyncCompatHealthIndicator;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.DbSyncCompatMetrics;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.LagProbe;
-import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.OwnerAddrIndexCheck;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.YaciIndexCheck;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.YaciPreconditions;
@@ -124,16 +124,16 @@ public class DbSyncCompatConfiguration {
     }
 
     @Bean
-    OwnerAddrIndexCheck dbSyncCompatOwnerAddrIndexCheck(DataSource dataSource) {
-        return new OwnerAddrIndexCheck(dataSource);
+    YaciIndexCheck dbSyncCompatYaciIndexCheck(DataSource dataSource) {
+        return new YaciIndexCheck(dataSource);
     }
 
     /** Health contributor {@code dbsyncCompat}. */
     @Bean("dbsyncCompat")
     DbSyncCompatHealthIndicator dbSyncCompatHealthIndicator(CompatWorker worker, LagProbe lagProbe,
-                                                            OwnerAddrIndexCheck ownerAddrIndexCheck,
+                                                            YaciIndexCheck yaciIndexCheck,
                                                             DbSyncCompatProperties properties, GenesisConfig genesis) {
-        return new DbSyncCompatHealthIndicator(worker, lagProbe, ownerAddrIndexCheck,
+        return new DbSyncCompatHealthIndicator(worker, lagProbe, yaciIndexCheck,
                 DbSyncCompatHealthIndicator.lagAlertBlocks(properties.getLagAlertBlocks(), genesis.getSecurityParam()));
     }
 

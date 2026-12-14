@@ -3,31 +3,48 @@ package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.sql.DataSource;
+import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.LongSupplier;
 
 /**
- * Whether yaci's {@value #INDEX} exists (and is valid) in yaci's schema, the datasource's current schema. yaci ships
- * it in its {@code create-index.sql}, not in a migration, so an install can lack it; the watch-list backfill and the
- * address lookups need it. The extension does not build it.
+ * Whether yaci's indexes {@link #INDEXES} exist (and are valid) in yaci's schema, the datasource's current schema.
+ * yaci ships them in its {@code create-index.sql}, not in a migration, so an install can lack them; the extension does
+ * not build them. The watch-list backfill and the address lookups need {@code idx_address_utxo_owner_addr}; the
+ * consumer's bounds, registration and asset queries {@code idx_transaction_block}; tx_metadata by tx_id
+ * {@code idx_txn_metadata_tx_hash}.
  *
- * <p>The answer is cached: a present index is looked up again after {@code presentRecheck}, a missing or unknown one
+ * <p>The answer is cached: a complete set is looked up again after {@code presentRecheck}, an incomplete or unknown one
  * after {@code missingRecheck}, so an index an operator creates is noticed soon and no health call queries the
  * catalog by itself.
  */
 @Slf4j
-public class OwnerAddrIndexCheck {
+public class YaciIndexCheck {
 
-    public static final String INDEX = "idx_address_utxo_owner_addr";
+    public static final List<String> INDEXES =
+            List.of("idx_address_utxo_owner_addr", "idx_transaction_block", "idx_txn_metadata_tx_hash");
 
     public enum IndexState {
+        /** Every index exists. */
         PRESENT,
+        /** At least one is missing. */
         MISSING,
         /** The catalog could not be read. */
         UNKNOWN
+    }
+
+    /**
+     * @param missing the missing indexes, in {@link #INDEXES} order; empty unless {@code MISSING}
+     */
+    public record Reading(IndexState state, List<String> missing) {
+        public Reading {
+            missing = List.copyOf(missing);
+        }
     }
 
     private final DataSource dataSource;
@@ -35,23 +52,23 @@ public class OwnerAddrIndexCheck {
     private final long missingRecheckNanos;
     private final LongSupplier nanoTime;
 
-    private IndexState cached; // guarded by this
-    private long checkedAt;    // guarded by this
+    private Reading cached;   // guarded by this
+    private long checkedAt;   // guarded by this
 
-    public OwnerAddrIndexCheck(DataSource dataSource) {
+    public YaciIndexCheck(DataSource dataSource) {
         this(dataSource, Duration.ofMinutes(10), Duration.ofMinutes(1), System::nanoTime);
     }
 
-    OwnerAddrIndexCheck(DataSource dataSource, Duration presentRecheck, Duration missingRecheck, LongSupplier nanoTime) {
+    YaciIndexCheck(DataSource dataSource, Duration presentRecheck, Duration missingRecheck, LongSupplier nanoTime) {
         this.dataSource = dataSource;
         this.presentRecheckNanos = presentRecheck.toNanos();
         this.missingRecheckNanos = missingRecheck.toNanos();
         this.nanoTime = nanoTime;
     }
 
-    public synchronized IndexState state() {
+    public synchronized Reading read() {
         long now = nanoTime.getAsLong();
-        long ttl = cached == IndexState.PRESENT ? presentRecheckNanos : missingRecheckNanos;
+        long ttl = cached != null && cached.state() == IndexState.PRESENT ? presentRecheckNanos : missingRecheckNanos;
         if (cached == null || now - checkedAt >= ttl) {
             cached = lookUp();
             checkedAt = now;
@@ -59,26 +76,31 @@ public class OwnerAddrIndexCheck {
         return cached;
     }
 
-    private IndexState lookUp() {
+    private Reading lookUp() {
         try (Connection c = dataSource.getConnection();
              PreparedStatement ps = c.prepareStatement("""
-                     select count(*) from pg_index i
+                     select ic.relname from pg_index i
                      join pg_class ic on ic.oid = i.indexrelid
                      join pg_namespace n on n.oid = ic.relnamespace
-                     where n.nspname = current_schema() and ic.relname = ? and i.indisvalid""")) {
-            ps.setString(1, INDEX);
+                     where n.nspname = current_schema() and ic.relname = any (?) and i.indisvalid""")) {
+            Array names = c.createArrayOf("text", INDEXES.toArray());
+            ps.setArray(1, names);
+            List<String> present = new ArrayList<>();
             try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                IndexState state = rs.getInt(1) > 0 ? IndexState.PRESENT : IndexState.MISSING;
-                if (state == IndexState.MISSING) {
-                    log.warn("dbsync-compat: yaci-store's index {} is missing; create it with yaci-store's create-index.sql",
-                            INDEX);
+                while (rs.next()) {
+                    present.add(rs.getString(1));
                 }
-                return state;
             }
+            List<String> missing = INDEXES.stream().filter(name -> !present.contains(name)).toList();
+            if (missing.isEmpty()) {
+                return new Reading(IndexState.PRESENT, List.of());
+            }
+            log.warn("dbsync-compat: yaci-store's indexes {} are missing; create them with yaci-store's create-index.sql",
+                    missing);
+            return new Reading(IndexState.MISSING, missing);
         } catch (Throwable t) {
-            log.warn("dbsync-compat: could not look up the index {}: {}", INDEX, t.toString());
-            return IndexState.UNKNOWN;
+            log.warn("dbsync-compat: could not look up yaci-store's indexes {}: {}", INDEXES, t.toString());
+            return new Reading(IndexState.UNKNOWN, List.of());
         }
     }
 }

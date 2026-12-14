@@ -10,6 +10,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.Status;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -20,13 +22,13 @@ class DbSyncCompatHealthIndicatorTest {
 
     private final CompatWorker worker = mock(CompatWorker.class);
     private final LagProbe probe = mock(LagProbe.class);
-    private final OwnerAddrIndexCheck ownerIndex = mock(OwnerAddrIndexCheck.class);
+    private final YaciIndexCheck yaciIndexes = mock(YaciIndexCheck.class);
     private final DbSyncCompatHealthIndicator indicator =
-            new DbSyncCompatHealthIndicator(worker, probe, ownerIndex, THRESHOLD);
+            new DbSyncCompatHealthIndicator(worker, probe, yaciIndexes, THRESHOLD);
 
     @BeforeEach
-    void ownerIndexPresent() {
-        when(ownerIndex.state()).thenReturn(OwnerAddrIndexCheck.IndexState.PRESENT);
+    void yaciIndexesPresent() {
+        when(yaciIndexes.read()).thenReturn(new YaciIndexCheck.Reading(YaciIndexCheck.IndexState.PRESENT, List.of()));
     }
 
     private void given(State state, long checkpoint, long cursor, String lastError) {
@@ -90,22 +92,25 @@ class DbSyncCompatHealthIndicatorTest {
     }
 
     @Test
-    void missingOwnerAddrIndexIsDegradedWithAClearReason() {
+    void missingYaciIndexesAreDegradedWithAClearReason() {
         given(State.CURRENT, 1000, 1000, null);
-        when(ownerIndex.state()).thenReturn(OwnerAddrIndexCheck.IndexState.MISSING);
+        when(yaciIndexes.read()).thenReturn(new YaciIndexCheck.Reading(YaciIndexCheck.IndexState.MISSING,
+                List.of("idx_address_utxo_owner_addr", "idx_transaction_block")));
 
         Health h = indicator.health();
 
         assertThat(h.getStatus()).isEqualTo(DbSyncCompatHealthIndicator.DEGRADED);
         assertThat((String) h.getDetails().get("reason"))
-                .contains("idx_address_utxo_owner_addr")
+                .contains("idx_address_utxo_owner_addr, idx_transaction_block")
                 .contains("create-index.sql");
+        assertThat(h.getDetails()).containsEntry("yaciIndexes", "MISSING")
+                .containsEntry("missingYaciIndexes", List.of("idx_address_utxo_owner_addr", "idx_transaction_block"));
     }
 
     @Test
-    void unknownOwnerAddrIndexDoesNotDegradeByItself() {
+    void unknownYaciIndexesDoNotDegradeByThemselves() {
         given(State.CURRENT, 1000, 1000, null);
-        when(ownerIndex.state()).thenReturn(OwnerAddrIndexCheck.IndexState.UNKNOWN);
+        when(yaciIndexes.read()).thenReturn(new YaciIndexCheck.Reading(YaciIndexCheck.IndexState.UNKNOWN, List.of()));
 
         assertThat(indicator.health().getStatus()).isEqualTo(Status.UP);
     }
@@ -135,11 +140,12 @@ class DbSyncCompatHealthIndicatorTest {
     void noInputYieldsDown() {
         for (State state : State.values()) {
             for (long lag : new long[]{0, THRESHOLD - 1, THRESHOLD, 100 * THRESHOLD}) {
-                for (OwnerAddrIndexCheck.IndexState index : OwnerAddrIndexCheck.IndexState.values()) {
+                for (YaciIndexCheck.IndexState index : YaciIndexCheck.IndexState.values()) {
                     for (boolean readFails : new boolean[]{false, true}) {
                         when(worker.status()).thenReturn(new WorkerStatus(state, 5, lag, readFails ? "x" : null));
                         when(probe.read()).thenReturn(readFails ? LagReading.failed("x") : LagReading.of(5 + lag, 5));
-                        when(ownerIndex.state()).thenReturn(index);
+                        when(yaciIndexes.read()).thenReturn(new YaciIndexCheck.Reading(index,
+                                index == YaciIndexCheck.IndexState.MISSING ? YaciIndexCheck.INDEXES : List.of()));
 
                         Status status = indicator.health().getStatus();
 
@@ -151,7 +157,7 @@ class DbSyncCompatHealthIndicatorTest {
         }
         when(worker.status()).thenReturn(null);
         when(probe.read()).thenThrow(new RuntimeException("x"));
-        when(ownerIndex.state()).thenThrow(new RuntimeException("x"));
+        when(yaciIndexes.read()).thenThrow(new RuntimeException("x"));
         assertThat(indicator.health().getStatus()).isEqualTo(DbSyncCompatHealthIndicator.DEGRADED);
     }
 

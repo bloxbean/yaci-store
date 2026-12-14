@@ -17,11 +17,12 @@ import java.util.List;
  *     {@code role: standby}), which is passive and reports nothing about the active one's progress.</li>
  *     <li>{@link #DEGRADED}: building indexes, backfilling, catching up, retrying (the reason then carries the error:
  *     an install or configuration problem, an unmet yaci precondition, a failed batch), lag at or over the threshold,
- *     the lag cannot be read, or yaci's {@value OwnerAddrIndexCheck#INDEX} is missing.</li>
+ *     the lag cannot be read, or one of yaci's create-index.sql indexes ({@link YaciIndexCheck#INDEXES}) is
+ *     missing.</li>
  * </ul>
  * It never reports {@code DOWN} or {@code OUT_OF_SERVICE}, and never throws: a lagging extension must not fail
  * yaci-store's readiness and get it restarted. Its reads are a cached cursor and checkpoint read ({@link LagProbe})
- * and a cached catalog lookup ({@link OwnerAddrIndexCheck}).
+ * and a cached catalog lookup ({@link YaciIndexCheck}).
  */
 public class DbSyncCompatHealthIndicator implements HealthIndicator {
 
@@ -29,14 +30,14 @@ public class DbSyncCompatHealthIndicator implements HealthIndicator {
 
     private final CompatWorker worker;
     private final LagProbe probe;
-    private final OwnerAddrIndexCheck ownerIndex;
+    private final YaciIndexCheck yaciIndexes;
     private final long lagAlertBlocks;
 
-    public DbSyncCompatHealthIndicator(CompatWorker worker, LagProbe probe, OwnerAddrIndexCheck ownerIndex,
+    public DbSyncCompatHealthIndicator(CompatWorker worker, LagProbe probe, YaciIndexCheck yaciIndexes,
                                        long lagAlertBlocks) {
         this.worker = worker;
         this.probe = probe;
-        this.ownerIndex = ownerIndex;
+        this.yaciIndexes = yaciIndexes;
         this.lagAlertBlocks = lagAlertBlocks;
     }
 
@@ -67,12 +68,12 @@ public class DbSyncCompatHealthIndicator implements HealthIndicator {
         }
         boolean standby = status.state() == WorkerStatus.State.STANDBY;
         LagReading lag = probe.read();
-        OwnerAddrIndexCheck.IndexState index = ownerIndex.state();
+        YaciIndexCheck.Reading indexes = yaciIndexes.read();
 
         List<String> reasons = new ArrayList<>();
-        if (index == OwnerAddrIndexCheck.IndexState.MISSING) {
-            reasons.add("yaci-store's index " + OwnerAddrIndexCheck.INDEX + " on address_utxo is missing: create it with"
-                    + " yaci-store's create-index.sql; the extension does not build it");
+        if (indexes.state() == YaciIndexCheck.IndexState.MISSING) {
+            reasons.add("yaci-store's indexes " + String.join(", ", indexes.missing()) + " are missing: create them with"
+                    + " yaci-store's create-index.sql; the extension does not build them");
         }
         if (!standby) {
             if (status.state() != WorkerStatus.State.CURRENT) {
@@ -99,7 +100,10 @@ public class DbSyncCompatHealthIndicator implements HealthIndicator {
                     .withDetail("lagError", lag.error());
         }
         b.withDetail("lagAlertBlocks", lagAlertBlocks)
-                .withDetail("ownerAddrIndex", index.name());
+                .withDetail("yaciIndexes", indexes.state().name());
+        if (!indexes.missing().isEmpty()) {
+            b.withDetail("missingYaciIndexes", indexes.missing());
+        }
         if (status.lastError() != null) {
             b.withDetail("lastError", status.lastError());
         }

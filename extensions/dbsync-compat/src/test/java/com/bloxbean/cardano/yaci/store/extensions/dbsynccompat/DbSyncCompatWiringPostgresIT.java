@@ -7,7 +7,7 @@ import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.PreviewNonc
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.DbSyncCompatHealthIndicator;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.DbSyncCompatMetrics;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.LagProbe;
-import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.OwnerAddrIndexCheck;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.YaciIndexCheck;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.Checkpoint;
@@ -112,7 +112,7 @@ class DbSyncCompatWiringPostgresIT {
             assertThat(context).hasNotFailed();
             for (Class<?> type : new Class<?>[]{IndexBuilder.class, NonceWriter.class, RangeProcessor.class,
                     RollbackHandler.class, CheckpointStore.class, WatchListSync.class, CursorReader.class,
-                    CompatWorker.class, WakeUpListener.class, LagProbe.class, OwnerAddrIndexCheck.class,
+                    CompatWorker.class, WakeUpListener.class, LagProbe.class, YaciIndexCheck.class,
                     DbSyncCompatHealthIndicator.class, DbSyncCompatMetrics.class}) {
                 assertThat(context).hasSingleBean(type);
             }
@@ -132,10 +132,11 @@ class DbSyncCompatWiringPostgresIT {
                 SimpleMetricsExportAutoConfiguration.class)).run(context -> {
             HealthIndicator health = context.getBean("dbsyncCompat", HealthIndicator.class);
             var h = health.health();
-            assertThat(h.getStatus()).isEqualTo(DbSyncCompatHealthIndicator.DEGRADED); // worker not started, no owner_addr index
+            assertThat(h.getStatus()).isEqualTo(DbSyncCompatHealthIndicator.DEGRADED); // worker not started, no create-index.sql indexes
             assertThat(h.getDetails()).containsEntry("lagAlertBlocks", 216L)
                     .containsEntry("cursorBlock", 20L).containsEntry("checkpointBlock", 0L).containsEntry("lagBlocks", 20L);
-            assertThat((String) h.getDetails().get("reason")).contains("idx_address_utxo_owner_addr");
+            assertThat((String) h.getDetails().get("reason")).contains("idx_address_utxo_owner_addr")
+                    .contains("idx_transaction_block").contains("idx_txn_metadata_tx_hash");
 
             MeterRegistry meters = context.getBean(MeterRegistry.class);
             assertThat(meters.get(DbSyncCompatMetrics.LAG_BLOCKS).gauge().value()).isEqualTo(20);
