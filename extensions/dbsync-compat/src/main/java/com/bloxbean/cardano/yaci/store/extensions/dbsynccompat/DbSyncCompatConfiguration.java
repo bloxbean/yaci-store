@@ -80,8 +80,8 @@ public class DbSyncCompatConfiguration {
     }
 
     @Bean
-    WatchListSync dbSyncCompatWatchListSync() {
-        return new WatchListSync();
+    WatchListSync dbSyncCompatWatchListSync(DataSource dataSource, DbSyncCompatProperties properties) {
+        return new WatchListSync(dataSource, properties);
     }
 
     @Bean

@@ -30,6 +30,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -352,6 +354,59 @@ class CompatWorkerPostgresIT {
         assertThat(standby.threadAlive()).isTrue();
     }
 
+    /**
+     * A changed watch list is synced (state BACKFILLING) after the rollback check and before anything advances; the
+     * worker then catches up as usual.
+     */
+    @Test
+    void backfillsAChangedWatchListBeforeAdvancing() {
+        addBlocks(1, 30);
+        setCursor(20);
+        new WatchListSync(yaciDs, properties).sync();
+        new RangeProcessor(yaciDs, properties, RangeProcessorPostgresIT.nonceWriter(yaciDs, properties))
+                .process(new Checkpoint(0, 0, null), 20);
+        setCursor(30);
+        properties.setWatchAddresses(List.of("addr_test1added"));
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger syncs = new AtomicInteger();
+        WatchListSync gated = new WatchListSync(yaciDs, properties) {
+            @Override
+            public void sync() {
+                syncs.incrementAndGet();
+                try {
+                    release.await(SETTLE.toMillis(), TimeUnit.MILLISECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                super.sync();
+            }
+        };
+        CountingProcessor processor = new CountingProcessor();
+        CompatWorker worker = worker(new IndexBuilder(yaciDs), processor, gated,
+                new CheckpointStore(yaciDs, properties.getSchema()), new WorkerLock(yaciDs, properties.getSchema()),
+                Duration.ofMillis(100));
+
+        worker.start();
+
+        await().atMost(SETTLE).until(() -> worker.status().state() == WorkerStatus.State.BACKFILLING);
+        assertThat(processor.calls.get()).isZero();
+        assertThat(checkpointBlock()).isEqualTo(20);
+
+        release.countDown();
+        await().atMost(SETTLE).until(() -> worker.status().state() == WorkerStatus.State.CURRENT);
+        assertThat(checkpointBlock()).isEqualTo(30);
+        assertThat(processor.toBlocks).containsExactly(30L);
+        assertThat(gated.needsSync()).isFalse();
+        assertThat(jdbc.queryForObject("select data::jsonb -> 'watchList' ->> 'addresses' from store_state", String.class))
+                .isEqualTo("[\"addr_test1added\"]");
+        // once synced, later iterations do not sync again
+        worker.wakeUp();
+        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(5))
+                .until(() -> worker.status().state() == WorkerStatus.State.CURRENT);
+        assertThat(syncs.get()).isEqualTo(1);
+    }
+
     // ---- helpers ----
 
     private CompatWorker worker(RangeProcessor processor, Duration idleWait) {
@@ -365,8 +420,13 @@ class CompatWorkerPostgresIT {
 
     private CompatWorker worker(IndexBuilder indexBuilder, RangeProcessor processor, CheckpointStore store, WorkerLock lock,
                                 Duration idleWait) {
+        return worker(indexBuilder, processor, new WatchListSync(yaciDs, properties), store, lock, idleWait);
+    }
+
+    private CompatWorker worker(IndexBuilder indexBuilder, RangeProcessor processor, WatchListSync watchListSync,
+                                CheckpointStore store, WorkerLock lock, Duration idleWait) {
         CompatWorker worker = new CompatWorker(properties, lock, indexBuilder,
-                new WatchListSync(), new RollbackHandler(yaciDs, properties), processor,
+                watchListSync, new RollbackHandler(yaciDs, properties), processor,
                 store, new CursorReader(yaciDs, 1L));
         worker.setIdleWait(idleWait);
         workers.add(worker);

@@ -1,12 +1,140 @@
 package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
 
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import javax.sql.DataSource;
+
 /**
- * Reconciles the side tables with a changed watch list before the worker advances. A no-op until the watch-list
- * backfill is implemented.
+ * Reconciles the side tables with a watch list changed since the last run, before the worker advances.
+ *
+ * <p>The list the side tables were built for is kept in {@code store_state.data.watchList}, with its SHA-256
+ * {@code watchFingerprint} (see {@link WatchList}). When the configured list's fingerprint differs, one REPEATABLE
+ * READ transaction, holding the checkpoint row lock, and only if yaci still has the checkpoint's block hash:
+ * <ul>
+ *     <li>deletes the rows of removed identifiers: the {@code watched_asset_output} rows of a removed policy, then
+ *     every {@code watched_tx_in} row whose output is neither at a watched address nor holds a watched asset any
+ *     more. Datums stay (as on a rollback); {@code multi_asset} is global and is never purged;</li>
+ *     <li>inserts the rows of added identifiers for blocks 1 up to the checkpoint, with {@link RangeProcessor}'s
+ *     queries ({@link WatchedRows}) limited to those identifiers, so the side tables end as a run that always
+ *     watched them would leave them;</li>
+ *     <li>stores the new list and fingerprint, keeping the other keys of {@code data}.</li>
+ * </ul>
+ * With nothing processed yet (no checkpoint, or block 0), or no list stored by an earlier run, only the list is
+ * stored. The checkpoint does not move. A backfill over a long chain is one large transaction.
  */
+@Slf4j
 public class WatchListSync {
 
+    static final String FINGERPRINT_KEY = "watchFingerprint";
+    static final String LIST_KEY = "watchList";
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate transaction;
+    private final CheckpointStore checkpoints;
+    private final WatchedRows watchedRows;
+    private final String schema;
+    private final WatchList configured;
+    private final String fingerprint;
+
+    public WatchListSync(DataSource dataSource, DbSyncCompatProperties properties) {
+        this.jdbc = new JdbcTemplate(dataSource);
+        this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        this.schema = SchemaInstaller.requireSafe(properties.getSchema(), "store.dbsync-compat.schema");
+        this.checkpoints = new CheckpointStore(jdbc, schema);
+        this.watchedRows = new WatchedRows(jdbc, schema);
+        this.configured = WatchList.of(properties);
+        this.fingerprint = configured.fingerprint();
+    }
+
+    /** True when the side tables were built for another watch list (or none is recorded yet). One indexed read. */
+    public boolean needsSync() {
+        return !fingerprint.equals(checkpoints.dataText(FINGERPRINT_KEY));
+    }
+
+    /**
+     * Brings the side tables to the configured watch list; nothing when they are built for it already.
+     *
+     * @throws ChainMovedException if yaci's block at the checkpoint no longer has the checkpoint's hash; nothing is
+     *                             written, and the worker's rollback check runs first next time
+     */
     public void sync() {
-        // no-op: the watch-list fingerprint and backfill come in a later change
+        if (needsSync()) {
+            transaction.executeWithoutResult(status -> syncInTransaction());
+        }
+    }
+
+    private void syncInTransaction() {
+        Checkpoint cp = checkpoints.loadForUpdate();
+        if (!needsSync()) {
+            return; // another call got here first
+        }
+        String storedJson = checkpoints.dataText(LIST_KEY);
+        if (cp.block() > 0) {
+            String yaciHash = checkpoints.yaciHash(cp.block());
+            if (yaciHash == null || !yaciHash.equals(cp.blockHash())) {
+                throw new ChainMovedException(cp, yaciHash);
+            }
+            if (storedJson == null) {
+                log.warn("dbsync-compat: no watch list is recorded for the side tables at block {}; "
+                        + "assuming they were built for the configured one", cp.block());
+            } else {
+                WatchList stored = WatchList.fromJson(storedJson);
+                purge(stored.minus(configured));
+                backfill(configured.minus(stored), cp);
+            }
+        }
+        ObjectNode data = MAPPER.createObjectNode();
+        data.put(FINGERPRINT_KEY, fingerprint);
+        data.set(LIST_KEY, MAPPER.valueToTree(configured));
+        checkpoints.mergeData(data.toString());
+    }
+
+    private void purge(WatchList removed) {
+        if (removed.isEmpty()) {
+            return;
+        }
+        int outputs = 0;
+        if (!removed.policies().isEmpty()) {
+            outputs = jdbc.update("DELETE FROM " + schema + ".watched_asset_output "
+                    + "WHERE ident IN (SELECT m.id FROM " + schema + ".multi_asset m WHERE encode(m.policy, 'hex') = ANY (?))",
+                    (Object) removed.policyArray());
+        }
+        // watched_tx_in.tx_out_id is the spent output's tx id; with the output index it is the output's tx_out id,
+        // which watched_asset_output.tx_out_id and the cx_tx_out_id index on address_utxo are keyed by
+        int spends = jdbc.update("DELETE FROM " + schema + ".watched_tx_in t "
+                + "WHERE NOT EXISTS (SELECT 1 FROM " + schema + ".watched_asset_output w "
+                + "                  WHERE w.tx_out_id = t.tx_out_id | (t.tx_out_index::bigint << 12)) "
+                + "  AND NOT EXISTS (SELECT 1 FROM address_utxo au "
+                + "                  WHERE ((au.block << 36) | (au.tx_index::bigint << 24) | (au.output_index::bigint << 12)) "
+                + "                        = t.tx_out_id | (t.tx_out_index::bigint << 12) "
+                + "                    AND au.owner_addr = ANY (?))",
+                (Object) configured.addressArray());
+        log.info("dbsync-compat: watch list lost {} addresses and {} policies: deleted {} watched outputs, {} watched spends",
+                removed.addresses().size(), removed.policies().size(), outputs, spends);
+    }
+
+    private void backfill(WatchList added, Checkpoint cp) {
+        if (added.isEmpty()) {
+            return;
+        }
+        log.info("dbsync-compat: watch list gained {} addresses and {} policies; backfilling blocks 1..{}",
+                added.addresses().size(), added.policies().size(), cp.block());
+        WatchedRows.Range r = watchedRows.range(1, cp.block());
+        WatchedRows.Scope scope = WatchedRows.Scope.added(added);
+        int outputs = watchedRows.insertAssetOutputs(r, scope);
+        int spends = watchedRows.insertTxIns(r, scope);
+        int datums = watchedRows.upsertDatums(r, scope);
+        log.info("dbsync-compat: backfill to block {}: {} watched outputs, {} watched spends, {} datums",
+                cp.block(), outputs, spends, datums);
     }
 }

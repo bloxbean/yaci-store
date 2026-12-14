@@ -20,8 +20,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * <ol>
  *     <li>hold the cross-process {@link WorkerLock}, or stand by;</li>
  *     <li>until the {@code cx_*} indexes exist, build them ({@link IndexBuilder}) and advance nothing;</li>
- *     <li>{@link WatchListSync#sync()};</li>
  *     <li>{@link RollbackHandler#check} the checkpoint against yaci's chain;</li>
+ *     <li>when the watch list changed, {@link WatchListSync#sync()} it (state {@link WorkerStatus.State#BACKFILLING}
+ *     meanwhile), so nothing advances before an added identifier is backfilled;</li>
  *     <li>{@link RangeProcessor#process} up to {@code min(checkpoint + batch, cursor_)} — never past yaci's committed
  *     block;</li>
  *     <li>loop at once while behind; at yaci's block, sleep until woken ({@link WakeUpListener}) or the idle wait
@@ -204,12 +205,17 @@ public class CompatWorker implements SmartLifecycle {
             }
             indexesReady = true;
         }
-        watchListSync.sync();
-
         Checkpoint cp = checkpoints.load();
         Optional<Checkpoint> fork = rollbackHandler.check(cp);
         if (fork.isPresent()) {
             cp = fork.get();
+        }
+        // after the rollback check, whose deletes do not depend on the watch list: the backfill is fenced on the
+        // checkpoint's hash and would fail for good on a checkpoint yaci rolled back past
+        if (watchListSync.needsSync()) {
+            String previous = status.lastError();
+            setStatus(WorkerStatus.State.BACKFILLING, LOCK_HELD.equals(previous) ? null : previous);
+            watchListSync.sync();
         }
         long committed = cursor.highestBlock().orElse(0);
         long to = Math.min(cp.block() + batchBlocks, committed);

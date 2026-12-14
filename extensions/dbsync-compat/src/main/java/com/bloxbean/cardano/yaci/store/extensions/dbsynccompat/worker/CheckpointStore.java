@@ -14,7 +14,8 @@ import java.util.Optional;
  *
  * <p>The checkpoint is the extension's row in yaci's {@code store_state} (state_id {@value #STATE_ID}); its
  * {@code data} is a JSON object owned by the extension, created as {@code {}}; checkpoint writes never touch it, and
- * {@link #recordError}/{@link #clearError} change only its {@code lastError} key (and {@code status}). The hashes
+ * {@link #recordError}/{@link #clearError} change only its {@code lastError} key (and {@code status}),
+ * {@link #mergeData} only the keys it is given ({@link WatchListSync}'s {@code watchFingerprint} and {@code watchList}). The hashes
  * of the newest {@value #RECENT_BLOCK_LIMIT} processed blocks are in the side table {@code recent_block}.
  */
 public class CheckpointStore {
@@ -39,8 +40,20 @@ public class CheckpointStore {
 
     /** The saved checkpoint, or block 0 (nothing processed) when there is none yet. */
     Checkpoint load() {
+        return load("");
+    }
+
+    /**
+     * {@link #load()}, locking the row until the caller's transaction ends, so no batch moves the checkpoint
+     * meanwhile. Locks nothing when there is no row yet.
+     */
+    Checkpoint loadForUpdate() {
+        return load(" FOR UPDATE");
+    }
+
+    private Checkpoint load(String lock) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT block, slot, block_hash FROM store_state WHERE state_id = ?", STATE_ID);
+                "SELECT block, slot, block_hash FROM store_state WHERE state_id = ?" + lock, STATE_ID);
         if (rows.isEmpty() || rows.get(0).get("block") == null) {
             return new Checkpoint(0, 0, null);
         }
@@ -68,6 +81,28 @@ public class CheckpointStore {
         jdbc.update("UPDATE store_state SET status = NULL, "
                 + "  data = (coalesce(nullif(data, '')::jsonb, '{}'::jsonb) - 'lastError')::text, update_datetime = now() "
                 + "WHERE state_id = ? AND (status IS NOT NULL OR nullif(data, '')::jsonb -> 'lastError' IS NOT NULL)", STATE_ID);
+    }
+
+    /**
+     * The value of {@code data.key} as text (a string unquoted, an object or array as JSON), or null when there is no
+     * row or no such key.
+     */
+    String dataText(String key) {
+        List<String> v = jdbc.queryForList("SELECT nullif(data, '')::jsonb ->> ? FROM store_state WHERE state_id = ?",
+                String.class, key, STATE_ID);
+        return v.isEmpty() ? null : v.get(0);
+    }
+
+    /**
+     * Sets the keys of the JSON object {@code values} in {@code data}, keeping the others and the checkpoint columns.
+     * Creates the row (without a checkpoint) if there is none.
+     */
+    void mergeData(String values) {
+        jdbc.update("INSERT INTO store_state (state_id, data, update_datetime) VALUES (?, ?::jsonb::text, now()) "
+                        + "ON CONFLICT (state_id) DO UPDATE SET "
+                        + "  data = (coalesce(nullif(store_state.data, '')::jsonb, '{}'::jsonb) || EXCLUDED.data::jsonb)::text, "
+                        + "  update_datetime = EXCLUDED.update_datetime",
+                STATE_ID, values);
     }
 
     /** yaci's hash of block {@code number}, or null if yaci has no such block. */

@@ -57,15 +57,34 @@ stops yaci-store's sync. It starts once the module's schema is installed and, in
 2. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist;
 3. checks its checkpoint (`store_state` row `dbsync_compat`) against yaci-store's block hashes and rolls the side
    tables back to the fork point if they differ;
-4. processes the next `worker.batch-blocks` blocks, never past yaci-store's committed block (`cursor_`), in one
+4. if the watch list changed since the side tables were built, brings them to the new list (see below; state
+   `BACKFILLING`), before anything advances;
+5. processes the next `worker.batch-blocks` blocks, never past yaci-store's committed block (`cursor_`), in one
    transaction with the checkpoint;
-5. loops at once while behind; at yaci-store's block it sleeps until yaci-store commits a block or a rollback, or for
+6. loops at once while behind; at yaci-store's block it sleeps until yaci-store commits a block or a rollback, or for
    5 seconds.
 
 A failed iteration is retried from the same checkpoint after `worker.retry-backoff` (doubling, capped at 10 minutes),
 with the error in `store_state.data.lastError` and `store_state.status = 'RETRYING'` until the next success. A
 rollback by yaci-store during a batch, and PostgreSQL serialization failures, are retried at once, up to 10 times in
 a row; after that they back off like any other error. Only the instance holding the lock writes `store_state`.
+
+## Watch-list changes
+
+The side tables hold rows only for the watched addresses and policies. The list they were built for is stored in
+`store_state.data.watchList`, with its SHA-256 in `data.watchFingerprint` (addresses trimmed, policy ids lowercase,
+both sorted, duplicates dropped, so order and case do not count as a change). When the configured list differs, the
+worker, before advancing, in one transaction that holds the checkpoint row:
+
+- **removed identifier:** deletes the `ma_tx_out` rows of a removed policy, then the `tx_in` rows of outputs that are
+  neither at a watched address nor hold a watched asset any more. Datums stay; `multi_asset` is global and stays.
+- **added identifier:** backfills its outputs, spends and datums from block 1 up to the checkpoint, with the same
+  queries as the batches, so the result is what a run that always watched it would have written.
+- stores the new list and fingerprint.
+
+On the first start (nothing processed yet) only the list is stored. The backfill is a single transaction over the whole
+chain up to the checkpoint: on a synced mainnet database adding a policy scans every output and can take a long time
+and hold a long transaction; the worker reports `BACKFILLING` meanwhile.
 
 ## Epoch nonce
 
