@@ -60,6 +60,7 @@ public class CompatWorker implements SmartLifecycle {
 
     private final Semaphore wake = new Semaphore(0);
     private final AtomicLong wakeUps = new AtomicLong();
+    private final AtomicLong errors = new AtomicLong();
     private volatile Duration idleWait = DEFAULT_IDLE_WAIT;
     private volatile WorkerStatus status = new WorkerStatus(WorkerStatus.State.BUILDING_INDEXES, 0, 0, null);
     private volatile boolean running;
@@ -92,6 +93,14 @@ public class CompatWorker implements SmartLifecycle {
 
     public WorkerStatus status() {
         return status;
+    }
+
+    /**
+     * Failed iterations since this worker was built: each one that set {@link WorkerStatus.State#RETRYING}. Prompt
+     * retries (chain moved, serialization failure) count only once they give up and back off.
+     */
+    public long errorCount() {
+        return errors.get();
     }
 
     /** Asks the worker to look at yaci's tables now. Never blocks, never throws; extra signals coalesce. */
@@ -245,6 +254,7 @@ public class CompatWorker implements SmartLifecycle {
             return;
         }
         promptRetries = 0;
+        errors.incrementAndGet();
         String error = describe(t);
         setStatus(WorkerStatus.State.RETRYING, error);
         log.warn("dbsync-compat: worker iteration failed, retrying in {}: {}", backoff, error, t);

@@ -39,7 +39,7 @@ public class CheckpointStore {
     }
 
     /** The saved checkpoint, or block 0 (nothing processed) when there is none yet. */
-    Checkpoint load() {
+    public Checkpoint load() {
         return load("");
     }
 

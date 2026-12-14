@@ -30,6 +30,28 @@ Ids are synthesized from chain position: `block.id` is the block number, `tx.id 
 `tx_out.id = tx.id | output_index << 12`, `ma_tx_out.id = tx_out.id | position` (position is 1-based among the
 non-lovelace entries of the output).
 
+## Preconditions
+
+The views and the worker read yaci-store's own tables, so the stores that write them must be on, with full history:
+
+| yaci-store store | Tables read | For |
+|------------------|-------------|-----|
+| blocks (`store.blocks.enabled`) | `block` | `block`, the rollback check, the epoch nonce |
+| transaction (`store.transaction.enabled`) | `transaction` | `tx` |
+| utxo (`store.utxo.enabled`) | `address_utxo`, `tx_input` | `tx_out`, `tx_in`, `ma_tx_out` |
+| assets (`store.assets.enabled`) | `assets` | `multi_asset` |
+| script (`store.script.enabled`) | `datum` | `datum` of watched outputs |
+| metadata (`store.metadata.enabled`) | `transaction_metadata` | `tx_metadata` |
+| epoch (`store.epoch.enabled`) | `epoch_param` | `epoch_param`, and the extra entropy of the epoch nonce before Babbage |
+
+- **No pruning.** `store.utxo.pruning-enabled` and `store.transaction.pruning-enabled` must be false (their default):
+  pruned outputs and transactions disappear from the views, and a watch-list backfill could not find them.
+- **yaci-store's `idx_address_utxo_owner_addr` index.** yaci-store ships it in its `create-index.sql` (run after the
+  initial sync), not in a migration. The address lookups and the watch-list backfill need it. The extension does not
+  build it; health reports `DEGRADED` while it is missing (see below).
+- **Disk and I/O** for the `cx_*` indexes the worker builds on yaci-store's tables (about 1.9 GB on preview).
+- PostgreSQL only.
+
 ## Properties
 
 All under `store.dbsync-compat`.
@@ -43,7 +65,7 @@ All under `store.dbsync-compat`.
 | `name-holder-indexes` | empty | db-sync index names to create on an empty table, for clients that look them up in `pg_indexes`. |
 | `worker.batch-blocks` | `500` | Blocks the worker processes per batch. |
 | `worker.retry-backoff` | `30s` | First retry delay after a failure; doubles, capped at 10 minutes. |
-| `lag.alert-blocks` | unset | Lag in blocks above which health reports it; unset means half the security parameter. |
+| `lag.alert-blocks` | unset | Lag in blocks at which health turns `DEGRADED`; unset (or not positive) means half the network's security parameter, from yaci-store's genesis config: 1080 on mainnet and preprod, 216 on preview. |
 
 The module's own migrations live in `db/dbsync-compat/postgresql` and run only when the module is enabled.
 
@@ -53,7 +75,9 @@ One background thread keeps the side tables current; it never runs inside yaci-s
 stops yaci-store's sync. It starts once the module's schema is installed and, in a loop:
 
 1. takes a PostgreSQL session advisory lock (keyed by `schema`), so only one yaci-store instance on the database
-   works; the others report `STANDBY` and take over when the lock frees;
+   works; the others report `STANDBY` and take over when the lock frees. The lock lives on a session, so the active
+   instance holds **one connection of yaci-store's pool for as long as the worker runs** (and takes a second one
+   while a batch runs); size the pool with that in mind. A standby takes a connection only for each short attempt;
 2. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist;
 3. checks its checkpoint (`store_state` row `dbsync_compat`) against yaci-store's block hashes and rolls the side
    tables back to the fork point if they differ;
@@ -103,3 +127,50 @@ past that block removes it.
   `store.cardano.shelley-genesis-file`, or yaci-store's bundled file for mainnet, preprod and preview when unset.
 - Epochs before Babbage combine the extra entropy of yaci-store's `epoch_param` (mainnet epoch 259). A batch that
   reaches such an epoch before yaci-store has written its `epoch_param` row fails and is retried.
+
+## Health and metrics
+
+Health contributor `dbsyncCompat` (in `/actuator/health`). Lag is yaci-store's committed block (`cursor_`) minus the
+checkpoint, read from the database, so it keeps growing while the worker is stuck.
+
+| Status | When |
+|--------|------|
+| `UP` | The worker is `CURRENT` and the lag is below `lag.alert-blocks`. |
+| `UP`, `role: standby` | Another instance holds the worker lock; this one is passive and reports nothing about the active one's progress. |
+| `DEGRADED` | The worker is `BUILDING_INDEXES`, `BACKFILLING`, `CATCHING_UP` or `RETRYING`; the lag is at or over `lag.alert-blocks`; the lag cannot be read; or yaci-store's `idx_address_utxo_owner_addr` is missing (the `reason` detail names it). |
+
+Details: `state`, `role` (`active` or `standby`), `checkpointBlock`, `cursorBlock`, `lagBlocks`, `lagAlertBlocks`,
+`ownerAddrIndex`, and when set `lastError` (the last failed iteration's error, kept in memory, so it is there even
+before the instance first wrote `store_state`) and `reason`.
+
+The contributor never reports `DOWN` and never throws: a lagging extension must not fail yaci-store's readiness and get
+it restarted. When the module is enabled it registers `DEGRADED` in the aggregator order below `UP`
+(`management.endpoint.health.status.order=DOWN,OUT_OF_SERVICE,UP,DEGRADED,UNKNOWN`), so the overall status stays `UP`
+(HTTP 200) while `dbsyncCompat` shows `DEGRADED`. An application that sets that property itself keeps its own order
+and should list `DEGRADED` in it. Alert on the metric, or on the component's status, not on the overall status.
+
+Each health call or scrape reads the cursor and the checkpoint at most once every 5 seconds; the owner_addr index is
+looked up in the catalog at most every 10 minutes while present, every minute while missing.
+
+Micrometer meters (Prometheus names):
+
+| Meter | Type | Meaning |
+|-------|------|---------|
+| `dbsync_compat_lag_blocks` (`dbsync.compat.lag.blocks`) | gauge | yaci-store's committed block minus the checkpoint. |
+| `dbsync_compat_checkpoint_block` (`dbsync.compat.checkpoint.block`) | gauge | Last block the side tables are kept to. |
+| `dbsync_compat_errors_total` (`dbsync.compat.errors`) | counter | Failed worker iterations of this process since it started; prompt retries count only once the 10-in-a-row cap makes them back off. |
+
+A gauge that cannot be read reports NaN.
+
+## Snapshots
+
+yaci-store's snapshot export and import cover the tables in yaci-store's own schema, each classified by a spec under
+`src/main/resources/snapshot/` of its module. The extension's tables are not among them: they live in their own schema
+(`schema`), are created by the extension's own migrations only when it is enabled, and some share a name with a
+yaci-store table (`datum`, `epoch_nonce`), which the spec registry, keyed by unqualified table name, would refuse. So
+the module ships no snapshot spec. Its checkpoint is the `store_state` row `dbsync_compat`, and `store_state` is not
+restored (`store-state.yml`), so a restored store has no checkpoint.
+
+After restoring a snapshot, drop the extension's schema if the database still has one (`DROP SCHEMA cexplorer
+CASCADE`, or your `schema`) before starting with the module enabled: the worker then installs it again and rebuilds
+the side tables from yaci-store's tables, block 1 onward.

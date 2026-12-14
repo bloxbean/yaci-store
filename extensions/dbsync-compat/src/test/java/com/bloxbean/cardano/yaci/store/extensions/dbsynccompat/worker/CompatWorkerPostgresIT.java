@@ -155,6 +155,7 @@ class CompatWorkerPostgresIT {
                 && processor.calls.get() >= 3);
         assertThat(worker.status().lastError()).contains("boom");
         assertThat(storedLastError()).contains("boom");
+        assertThat(worker.errorCount()).isGreaterThanOrEqualTo(3); // every failed iteration counts
         assertThat(jdbc.queryForObject("select status from store_state where state_id = 'dbsync_compat'", String.class))
                 .isEqualTo("RETRYING");
         assertThat(worker.threadAlive()).isTrue();
@@ -217,6 +218,7 @@ class CompatWorkerPostgresIT {
         assertThat(calls.get()).isEqualTo(3);
         assertThat(checkpointBlock()).isEqualTo(20);
         assertThat(storedLastError()).isNull();
+        assertThat(worker.errorCount()).isZero(); // prompt retries are not errors
     }
 
     @Test

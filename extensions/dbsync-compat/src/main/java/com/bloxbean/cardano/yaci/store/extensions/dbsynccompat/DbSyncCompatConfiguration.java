@@ -5,6 +5,10 @@ import com.bloxbean.cardano.yaci.store.core.configuration.GenesisConfig;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.NonceCalculator;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.NonceWriter;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.ShelleyGenesisFile;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.DbSyncCompatHealthIndicator;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.DbSyncCompatMetrics;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.LagProbe;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.OwnerAddrIndexCheck;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.CheckpointStore;
@@ -100,5 +104,30 @@ public class DbSyncCompatConfiguration {
     @Bean
     WakeUpListener dbSyncCompatWakeUpListener(CompatWorker worker) {
         return new WakeUpListener(worker);
+    }
+
+    @Bean
+    LagProbe dbSyncCompatLagProbe(CursorReader cursorReader, CheckpointStore checkpointStore) {
+        return new LagProbe(cursorReader, checkpointStore);
+    }
+
+    @Bean
+    OwnerAddrIndexCheck dbSyncCompatOwnerAddrIndexCheck(DataSource dataSource) {
+        return new OwnerAddrIndexCheck(dataSource);
+    }
+
+    /** Health contributor {@code dbsyncCompat}. */
+    @Bean("dbsyncCompat")
+    DbSyncCompatHealthIndicator dbSyncCompatHealthIndicator(CompatWorker worker, LagProbe lagProbe,
+                                                            OwnerAddrIndexCheck ownerAddrIndexCheck,
+                                                            DbSyncCompatProperties properties, GenesisConfig genesis) {
+        return new DbSyncCompatHealthIndicator(worker, lagProbe, ownerAddrIndexCheck,
+                DbSyncCompatHealthIndicator.lagAlertBlocks(properties.getLagAlertBlocks(), genesis.getSecurityParam()));
+    }
+
+    /** A {@code MeterBinder}: Spring Boot's metrics auto-configuration binds it to the application's registries. */
+    @Bean
+    DbSyncCompatMetrics dbSyncCompatMetrics(CompatWorker worker, LagProbe lagProbe) {
+        return new DbSyncCompatMetrics(worker, lagProbe);
     }
 }

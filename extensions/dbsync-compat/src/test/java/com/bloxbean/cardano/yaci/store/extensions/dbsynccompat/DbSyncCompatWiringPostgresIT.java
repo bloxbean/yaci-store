@@ -4,6 +4,10 @@ import com.bloxbean.cardano.yaci.store.common.config.StoreProperties;
 import com.bloxbean.cardano.yaci.store.core.configuration.GenesisConfig;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.NonceWriter;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.PreviewNonceFixture;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.DbSyncCompatHealthIndicator;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.DbSyncCompatMetrics;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.LagProbe;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops.OwnerAddrIndexCheck;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.Checkpoint;
@@ -17,7 +21,11 @@ import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.WatchListS
 import com.bloxbean.cardano.yaci.store.starter.dbsynccompat.DbSyncCompatAutoConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.health.contributor.HealthIndicator;
+import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsAutoConfiguration;
+import org.springframework.boot.micrometer.metrics.autoconfigure.export.simple.SimpleMetricsExportAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -88,11 +96,35 @@ class DbSyncCompatWiringPostgresIT {
             assertThat(context).hasNotFailed();
             for (Class<?> type : new Class<?>[]{IndexBuilder.class, NonceWriter.class, RangeProcessor.class,
                     RollbackHandler.class, CheckpointStore.class, WatchListSync.class, CursorReader.class,
-                    CompatWorker.class, WakeUpListener.class}) {
+                    CompatWorker.class, WakeUpListener.class, LagProbe.class, OwnerAddrIndexCheck.class,
+                    DbSyncCompatHealthIndicator.class, DbSyncCompatMetrics.class}) {
                 assertThat(context).hasSingleBean(type);
             }
+            // the actuator names the contributor after the bean
+            assertThat(context.getBean("dbsyncCompat")).isInstanceOf(HealthIndicator.class);
             // started by the schema installer's ApplicationRunner, not by the context refresh
             assertThat(context.getBean(CompatWorker.class).isRunning()).isFalse();
+        });
+    }
+
+    /** Health and meters through the wired beans: preview's k = 432 gives a lag threshold of 216. */
+    @Test
+    void healthAndMetersThroughTheWiredBeans() {
+        jdbc.update("insert into cursor_ (id, block_number, slot, block_hash) values (1, 20, 200, 'aa')");
+        // the binder is applied by Spring Boot's metrics auto-configuration, as in an application
+        runner(yaciDs).withConfiguration(AutoConfigurations.of(MetricsAutoConfiguration.class,
+                SimpleMetricsExportAutoConfiguration.class)).run(context -> {
+            HealthIndicator health = context.getBean("dbsyncCompat", HealthIndicator.class);
+            var h = health.health();
+            assertThat(h.getStatus()).isEqualTo(DbSyncCompatHealthIndicator.DEGRADED); // worker not started, no owner_addr index
+            assertThat(h.getDetails()).containsEntry("lagAlertBlocks", 216L)
+                    .containsEntry("cursorBlock", 20L).containsEntry("checkpointBlock", 0L).containsEntry("lagBlocks", 20L);
+            assertThat((String) h.getDetails().get("reason")).contains("idx_address_utxo_owner_addr");
+
+            MeterRegistry meters = context.getBean(MeterRegistry.class);
+            assertThat(meters.get(DbSyncCompatMetrics.LAG_BLOCKS).gauge().value()).isEqualTo(20);
+            assertThat(meters.get(DbSyncCompatMetrics.CHECKPOINT_BLOCK).gauge().value()).isEqualTo(0);
+            assertThat(meters.get(DbSyncCompatMetrics.ERRORS).functionCounter().count()).isEqualTo(0);
         });
     }
 
