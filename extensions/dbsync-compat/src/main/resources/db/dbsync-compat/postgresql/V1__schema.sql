@@ -1,6 +1,10 @@
 -- dbsync-compat: db-sync shaped views over yaci-store plus the side tables the worker fills.
 -- ${schema} is the compat schema, ${yaci} is yaci-store's own schema. Column names and types of the
 -- views match db-sync 13.7 exactly: sqlx decodes strictly.
+--
+-- Every synthesized id takes tx_index from yaci's transaction row (joined by tx_hash, its primary key), never from
+-- address_utxo.tx_index or transaction_metadata.tx_index: yaci added those without a backfill, so they are NULL on
+-- rows synced before. Genesis transactions (block -1) have no tx_index and keep NULL ids.
 
 -- multi_asset: one row per asset unit first seen, id assigned once in first-mint order by the worker
 -- (max(id) + row_number, not a sequence: a failed batch must not leave gaps).
@@ -97,9 +101,12 @@ SELECT (t.block << 36) | (t.tx_index::bigint << 24) AS id,
 FROM ${yaci}.transaction t;
 
 -- Collateral-return outputs of invalid txs are listed, as db-sync lists them in tx_out.
+-- tx_id = x reaches transaction through cx_tx_id, then address_utxo through cx_tx_out_tx_hash (through its primary key
+-- when index = y is given too); address = x reaches address_utxo through yaci's idx_address_utxo_owner_addr, then
+-- transaction through its primary key. id = x alone has no index path: the id spans both tables.
 CREATE OR REPLACE VIEW ${schema}.tx_out AS
-SELECT (au.block << 36) | (au.tx_index::bigint << 24) | (au.output_index::bigint << 12) AS id,
-       (au.block << 36) | (au.tx_index::bigint << 24)                                   AS tx_id,
+SELECT (t.block << 36) | (t.tx_index::bigint << 24) | (au.output_index::bigint << 12)   AS id,
+       (t.block << 36) | (t.tx_index::bigint << 24)                                     AS tx_id,
        au.output_index                                                                  AS index,
        au.owner_addr                                                                    AS address,
        au.lovelace_amount::numeric                                                      AS value,
@@ -109,7 +116,8 @@ SELECT (au.block << 36) | (au.tx_index::bigint << 24) | (au.output_index::bigint
           FROM ${yaci}.tx_input ti
           JOIN ${yaci}.transaction st ON st.tx_hash = ti.spent_tx_hash
          WHERE ti.tx_hash = au.tx_hash AND ti.output_index = au.output_index)            AS consumed_by_tx_id
-FROM ${yaci}.address_utxo au;
+FROM ${yaci}.address_utxo au
+JOIN ${yaci}.transaction t ON t.tx_hash = au.tx_hash;
 
 CREATE OR REPLACE VIEW ${schema}.tx_in AS
 SELECT w.tx_in_id     AS id,
@@ -123,11 +131,13 @@ CREATE OR REPLACE VIEW ${schema}.ma_tx_out AS
 SELECT w.id, w.quantity, w.tx_out_id, w.ident
 FROM ${schema}.watched_asset_output w;
 
+-- tx_id = x reaches transaction through cx_tx_id, then transaction_metadata through yaci's idx_txn_metadata_tx_hash.
 CREATE OR REPLACE VIEW ${schema}.tx_metadata AS
-SELECT (tm.block << 36) | (tm.tx_index::bigint << 24) AS tx_id,
-       tm.label::numeric                              AS key,
-       tm.body::jsonb                                 AS json
-FROM ${yaci}.transaction_metadata tm;
+SELECT (t.block << 36) | (t.tx_index::bigint << 24) AS tx_id,
+       tm.label::numeric                            AS key,
+       tm.body::jsonb                               AS json
+FROM ${yaci}.transaction_metadata tm
+JOIN ${yaci}.transaction t ON t.tx_hash = tm.tx_hash;
 
 CREATE OR REPLACE VIEW ${schema}.epoch_param AS
 SELECT ep.epoch                                   AS epoch_no,

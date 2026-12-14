@@ -1,10 +1,13 @@
 package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
 
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.YaciSparseColumns;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.Ids;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -86,8 +89,10 @@ class WatchListSyncPostgresIT {
                 TQ1, sp1, TQ2, sp2);
     }
 
-    @Test
-    void addedPolicyIsBackfilled() {
+    @ParameterizedTest(name = "sparse yaci columns NULL: {0}")
+    @ValueSource(booleans = {false, true})
+    void addedPolicyIsBackfilled(boolean sparse) {
+        sparse(sparse);
         DbSyncCompatProperties onlyP = props(List.of(WATCHED), List.of(P));
         DbSyncCompatProperties pAndQ = props(List.of(WATCHED), List.of(P, Q));
         run(onlyP, 8);
@@ -145,16 +150,19 @@ class WatchListSyncPostgresIT {
      * A Q-only output whose by-hash datum CBOR first reaches yaci in a later slice (still at or before the
      * checkpoint) gets its datum through the late-datum lookup limited to the added policy.
      */
-    @Test
-    void lateDatumOfAnAddedPolicyOutputIsBackfilled() {
+    @ParameterizedTest(name = "sparse yaci columns NULL: {0}")
+    @ValueSource(booleans = {false, true})
+    void lateDatumOfAnAddedPolicyOutputIsBackfilled(boolean sparse) {
         String tq3 = "43".repeat(32);
         String d6 = "d6".repeat(32);
         jdbc.update("insert into transaction (tx_hash, block, tx_index, slot, invalid) values (?, 5, 1, 50, false)", tq3);
         jdbc.update("insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_addr, lovelace_amount, "
                 + "amounts, data_hash) values (?, 0, 5, 1, 50, 'addr_test1other', 1, ?::jsonb, ?)", tq3,
                 "[{\"unit\":\"lovelace\",\"quantity\":1},{\"unit\":\"" + Q + "02\",\"quantity\":3}]", d6);
-        // CBOR of d6..d6 (the int 7) first seen in block 7, in a transaction not otherwise seeded
+        // CBOR of d6..d6 (the int 7) first seen in block 7, in a transaction that creates no output
+        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot, invalid) values (?, 7, 1, 70, false)", "72".repeat(32));
         jdbc.update("insert into datum (hash, datum, created_at_tx, slot) values (?, '07', ?, 70)", d6, "72".repeat(32));
+        sparse(sparse);
         DbSyncCompatProperties onlyP = props(List.of(WATCHED), List.of(P));
         DbSyncCompatProperties pAndQ = props(List.of(WATCHED), List.of(P, Q));
         pAndQ.setWorkerBatchBlocks(2);
@@ -196,8 +204,10 @@ class WatchListSyncPostgresIT {
         assertThat(sideTables()).isEqualTo(freshRun(after, 20));
     }
 
-    @Test
-    void removedAddressIsPurged() {
+    @ParameterizedTest(name = "sparse yaci columns NULL: {0}")
+    @ValueSource(booleans = {false, true})
+    void removedAddressIsPurged(boolean sparse) {
+        sparse(sparse);
         DbSyncCompatProperties before = props(List.of(WATCHED, OTHER2), List.of(P));
         DbSyncCompatProperties after = props(List.of(WATCHED), List.of(P));
         run(before, 20);
@@ -294,6 +304,12 @@ class WatchListSyncPostgresIT {
     }
 
     // ---- helpers ----
+
+    private void sparse(boolean sparse) {
+        if (sparse) {
+            YaciSparseColumns.nullOut(jdbc);
+        }
+    }
 
     /** Syncs the list (first start) and processes from genesis to {@code toBlock}, as the worker would. */
     private void run(DbSyncCompatProperties properties, long toBlock) {

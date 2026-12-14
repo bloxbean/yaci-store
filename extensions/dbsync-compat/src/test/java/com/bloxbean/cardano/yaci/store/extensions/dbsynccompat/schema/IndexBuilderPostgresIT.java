@@ -57,8 +57,11 @@ class IndexBuilderPostgresIT {
         assertThat(builder.buildMissing()).isTrue();
 
         assertThat(validIndexes()).containsExactlyInAnyOrder(
-                "cx_block_no", "cx_block_hash", "cx_tx_id", "cx_tx_hash",
-                "cx_tx_out_tx_id", "cx_tx_out_id", "cx_tx_metadata_tx_id");
+                "cx_block_no", "cx_block_hash", "cx_tx_id", "cx_tx_hash", "cx_tx_out_tx_hash", "cx_datum_created_at_tx");
+        // nothing on yaci's sparse columns (address_utxo.tx_index, transaction_metadata.tx_index): ids never read them
+        assertThat(jdbc.queryForList("select indexdef from pg_indexes where schemaname = ? and indexname like 'cx\\_%'",
+                String.class, YACI_SCHEMA))
+                .noneMatch(d -> d.contains("tx_index") && !d.contains(" ON " + YACI_SCHEMA + ".transaction "));
         assertThat(builder.ready()).isTrue();
     }
 
@@ -66,7 +69,7 @@ class IndexBuilderPostgresIT {
     void buildIsIdempotent() {
         assertThat(builder.buildMissing()).isTrue();
         assertThat(builder.buildMissing()).isTrue();
-        assertThat(validIndexes()).hasSize(7);
+        assertThat(validIndexes()).hasSize(6);
     }
 
     @Test

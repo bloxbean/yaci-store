@@ -30,6 +30,11 @@ import java.util.Set;
  *
  * <p>yaci's tables are read unqualified, through the connection's current schema; the side tables are in
  * {@code schema}. {@code multi_asset} must already hold every unit of the range.
+ *
+ * <p>Every tx_index is read from yaci's {@code transaction} row of the same tx_hash (its primary key), and a datum's
+ * first-seen slot is the slot of the transaction that created it ({@code datum.created_at_tx}):
+ * {@code address_utxo.tx_index} and {@code datum.slot} were added by yaci without a backfill and are NULL on rows
+ * synced before.
  */
 @Slf4j
 class WatchedRows {
@@ -69,9 +74,10 @@ class WatchedRows {
         // The CTE is materialized so the policy filter runs before decode(), which would fail on 'lovelace'.
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "WITH o AS MATERIALIZED ("
-                        + "  SELECT au.tx_hash, au.output_index, au.block, au.tx_index, au.slot, au.amounts::text AS amounts, "
+                        + "  SELECT au.tx_hash, au.output_index, au.block, t.tx_index, au.slot, au.amounts::text AS amounts, "
                         + "         e.ord, e.el->>'unit' AS unit, (e.el->>'quantity')::numeric AS quantity "
                         + "  FROM address_utxo au "
+                        + "  JOIN transaction t ON t.tx_hash = au.tx_hash "
                         + "  CROSS JOIN LATERAL jsonb_array_elements(au.amounts) WITH ORDINALITY e(el, ord) "
                         + "  WHERE au.slot BETWEEN ? AND ? AND au.block BETWEEN ? AND ? "
                         + "    AND left(e.el->>'unit', 56) = ANY (?)) "
@@ -120,13 +126,14 @@ class WatchedRows {
         List<Object> args = new ArrayList<>(List.of(r.fromBlock(), r.toBlock()));
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT st.block AS in_block, st.tx_index AS in_tx_index, st.slot AS in_slot, "
-                        + "       au.block, au.tx_index, au.output_index "
+                        + "       ot.block, ot.tx_index, au.output_index "
                         + "FROM tx_input ti "
                         + "JOIN address_utxo au ON au.tx_hash = ti.tx_hash AND au.output_index = ti.output_index "
+                        + "JOIN transaction ot ON ot.tx_hash = au.tx_hash "
                         + "JOIN transaction st ON st.tx_hash = ti.spent_tx_hash "
                         + "WHERE ti.spent_at_block BETWEEN ? AND ? "
                         + "  AND " + watchedOutput(scope, args) + " "
-                        + "ORDER BY st.block, st.tx_index, au.block, au.tx_index, au.output_index",
+                        + "ORDER BY st.block, st.tx_index, ot.block, ot.tx_index, au.output_index",
                 args.toArray());
 
         List<Object[]> inserts = new ArrayList<>(rows.size());
@@ -155,10 +162,11 @@ class WatchedRows {
         List<Object> args = new ArrayList<>(List.of(r.loSlot(), r.hiSlot(), r.fromBlock(), r.toBlock()));
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT au.data_hash, au.inline_datum FROM address_utxo au "
+                        + "JOIN transaction t ON t.tx_hash = au.tx_hash "
                         + "WHERE au.slot BETWEEN ? AND ? AND au.block BETWEEN ? AND ? "
                         + "  AND (au.data_hash IS NOT NULL OR au.inline_datum IS NOT NULL) "
                         + "  AND " + watchedOutput(scope, args) + " "
-                        + "ORDER BY au.block, au.tx_index, au.output_index",
+                        + "ORDER BY au.block, t.tx_index, au.output_index",
                 args.toArray());
 
         Map<String, DatumRow> datums = new LinkedHashMap<>();
@@ -174,11 +182,13 @@ class WatchedRows {
             }
         }
         // (a) CBOR of by-hash datums of outputs created in the range, as yaci knew it at toBlock: a datum row counts
-        // only if it was first seen at or before toBlock's slot, so the result does not depend on how far yaci is ahead.
+        // only if the transaction that created it is at or before toBlock's slot, so the result does not depend on how
+        // far yaci is ahead. Datum and transaction by primary key.
         byHash.removeAll(datums.keySet());
         if (!byHash.isEmpty()) {
             List<Map<String, Object>> found = jdbc.queryForList(
-                    "SELECT hash, datum FROM datum WHERE hash = ANY (?) AND slot <= ?",
+                    "SELECT d.hash, d.datum FROM datum d JOIN transaction ct ON ct.tx_hash = d.created_at_tx "
+                            + "WHERE d.hash = ANY (?) AND ct.slot <= ?",
                     byHash.toArray(String[]::new), r.hiSlot());
             putByHash(datums, found);
             if (found.size() < byHash.size()) {
@@ -188,9 +198,10 @@ class WatchedRows {
         }
 
         // (b) CBOR first seen in the range (often the spender's witness set, before Babbage) for a datum hash of an
-        // output in scope from any block up to toBlock that has no datum row yet. Indexes: yaci's idx_datum_slot for
-        // the range; idx_address_utxo_owner_addr (yaci's create-index.sql) for watched-address outputs; the side
-        // table plus address_utxo's primary key for watched-asset outputs.
+        // output in scope from any block up to toBlock that has no datum row yet: datums created by a transaction of
+        // the range. Indexes: yaci's idx_transaction_slot and cx_datum_created_at_tx for the range;
+        // idx_address_utxo_owner_addr (yaci's create-index.sql) for watched-address outputs; the side table plus
+        // address_utxo's primary key for watched-asset outputs.
         List<Object> lateArgs = new ArrayList<>(List.of(r.loSlot(), r.hiSlot(), scope.addresses(), r.toBlock(), r.toBlock()));
         String assetFilter = "";
         if (scope.onlyAdded()) {
@@ -198,8 +209,9 @@ class WatchedRows {
             lateArgs.add(scope.policies());
         }
         putByHash(datums, jdbc.queryForList(
-                "SELECT d.hash, d.datum FROM datum d "
-                        + "WHERE d.slot BETWEEN ? AND ? "
+                "SELECT d.hash, d.datum FROM transaction ct "
+                        + "JOIN datum d ON d.created_at_tx = ct.tx_hash "
+                        + "WHERE ct.slot BETWEEN ? AND ? "
                         + "  AND NOT EXISTS (SELECT 1 FROM " + schema + ".datum x WHERE x.hash = decode(d.hash, 'hex')) "
                         + "  AND d.hash IN (SELECT au.data_hash FROM address_utxo au "
                         + "                 WHERE au.owner_addr = ANY (?) AND au.data_hash IS NOT NULL AND au.block <= ? "

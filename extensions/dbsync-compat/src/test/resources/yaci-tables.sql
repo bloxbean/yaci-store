@@ -1,5 +1,6 @@
--- Minimal copies of the yaci-store tables the dbsync-compat views read, taken from yaci's own postgresql
--- migrations (db/store/postgresql). Run on a connection whose current schema is yaci's schema.
+-- Minimal copies of the yaci-store tables the dbsync-compat views read, with their indexes, taken from yaci's own
+-- postgresql migrations (db/store/postgresql). Run on a connection whose current schema is yaci's schema. The indexes
+-- of yaci's create-index.sql are not here (an install can lack them); tests that need them create them.
 create table block
 (
     hash               varchar(64) not null primary key,
@@ -31,6 +32,7 @@ create table block
 );
 create index idx_block_number on block(number);
 create index idx_block_epoch on block(epoch);
+create index idx_block_slot on block(slot);
 
 create table transaction
 (
@@ -59,6 +61,7 @@ create table transaction
     block_time              bigint,
     update_datetime         timestamp
 );
+create index idx_transaction_slot on transaction(slot);
 
 create table transaction_metadata
 (
@@ -73,6 +76,7 @@ create table transaction_metadata
     update_datetime       timestamp,
     tx_index              int
 );
+create index idx_txn_metadata_slot on transaction_metadata(slot);
 
 create table address_utxo
 (
@@ -99,6 +103,7 @@ create table address_utxo
     tx_index              int,
     primary key (output_index, tx_hash)
 );
+create index idx_address_utxo_slot on address_utxo(slot);
 
 create table tx_input
 (
@@ -112,6 +117,8 @@ create table tx_input
     spent_tx_hash               varchar(64) null,
     primary key (output_index, tx_hash)
 );
+create index idx_tx_input_slot on tx_input(spent_at_slot);
+create index idx_tx_input_block on tx_input(spent_at_block);
 
 create table assets
 (
@@ -129,6 +136,7 @@ create table assets
     update_datetime       timestamp,
     tx_index              int
 );
+create index idx_assets_slot on assets(slot);
 
 create table datum
 (
@@ -139,6 +147,7 @@ create table datum
     update_datetime timestamp,
     slot  bigint
 );
+create index idx_datum_slot on datum(slot);
 
 create table epoch_param
 (

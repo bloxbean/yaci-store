@@ -2,6 +2,7 @@ package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
 
 import com.bloxbean.cardano.client.crypto.Blake2bUtil;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.YaciSparseColumns;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.AssetPositions;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.Ids;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.NonceWriter;
@@ -9,6 +10,8 @@ import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.nonce.PreviewNonc
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -68,8 +71,10 @@ class RangeProcessorPostgresIT {
         processor = new RangeProcessor(yaciDs, properties, nonceWriter(yaciDs, properties));
     }
 
-    @Test
-    void processesRange() {
+    @ParameterizedTest(name = "sparse yaci columns NULL: {0}")
+    @ValueSource(booleans = {false, true})
+    void processesRange(boolean sparse) {
+        sparse(sparse);
         Checkpoint cp = processor.process(GENESIS, 20);
 
         assertThat(cp).isEqualTo(new Checkpoint(20, 200, blockHash(20)));
@@ -127,8 +132,10 @@ class RangeProcessorPostgresIT {
                 .isEqualTo(jdbc.queryForList("select number as block, hash from block order by number"));
     }
 
-    @Test
-    void resultsDoNotDependOnBatchBoundaries() {
+    @ParameterizedTest(name = "sparse yaci columns NULL: {0}")
+    @ValueSource(booleans = {false, true})
+    void resultsDoNotDependOnBatchBoundaries(boolean sparse) {
+        sparse(sparse);
         processor.process(GENESIS, 20);
         Map<String, List<Map<String, Object>>> single = sideTables();
         reset();
@@ -143,8 +150,10 @@ class RangeProcessorPostgresIT {
         assertThat(sideTables()).isEqualTo(single);
     }
 
-    @Test
-    void datumWhoseCborAppearsInALaterBlock() {
+    @ParameterizedTest(name = "sparse yaci columns NULL: {0}")
+    @ValueSource(booleans = {false, true})
+    void datumWhoseCborAppearsInALaterBlock(boolean sparse) {
+        sparse(sparse);
         String d7 = "d7".repeat(32);
         Checkpoint cp = processor.process(GENESIS, 5);
         assertThat(jdbc.queryForObject("select count(*) from cexplorer.datum where hash = decode(?, 'hex')", Integer.class, d7))
@@ -202,8 +211,9 @@ class RangeProcessorPostgresIT {
      * As db-sync: an invalid tx's collateral-return output is in tx_out (and its watched assets in ma_tx_out), and its
      * collateral inputs count as consumed by it (tx_out.consumed_by_tx_id, tx_in).
      */
-    @Test
-    void collateralReturnAndCollateralInputsOfAnInvalidTx() {
+    @ParameterizedTest(name = "sparse yaci columns NULL: {0}")
+    @ValueSource(booleans = {false, true})
+    void collateralReturnAndCollateralInputsOfAnInvalidTx(boolean sparse) {
         String bad = "e1".repeat(32);
         // invalid tx in block 6: collateral input T2#1 (watched address), collateral return at the watched address
         // holding 2 of aa..03
@@ -213,6 +223,7 @@ class RangeProcessorPostgresIT {
                 "[{\"unit\":\"lovelace\",\"quantity\":2000000},{\"unit\":\"" + P + "03\",\"quantity\":2}]");
         jdbc.update("insert into tx_input (tx_hash, output_index, spent_at_slot, spent_at_block, spent_at_block_hash, spent_tx_hash) "
                 + "values (?, 1, 60, 6, ?, ?)", T2, blockHash(6), bad);
+        sparse(sparse);
 
         processor.process(GENESIS, 20);
 
@@ -346,6 +357,12 @@ class RangeProcessorPostgresIT {
         assertThatThrownBy(() -> processor.process(GENESIS, 21)).isInstanceOf(ChainMovedException.class)
                 .hasMessageContaining("21");
         assertThat(jdbc.queryForObject("select count(*) from store_state", Integer.class)).isZero();
+    }
+
+    private void sparse(boolean sparse) {
+        if (sparse) {
+            YaciSparseColumns.nullOut(jdbc);
+        }
     }
 
     private void reset() {

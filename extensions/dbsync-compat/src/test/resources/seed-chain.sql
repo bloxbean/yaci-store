@@ -8,7 +8,8 @@ insert into block (hash, number, slot, epoch, epoch_slot, block_time, no_of_txs,
 select lpad(to_hex(n), 64, '0'), n, n * 10, 0, n * 10, 1000 + n, 0, 6
 from generate_series(1, 20) n;
 
--- U0 block 1/0, T1 block 2/0, T1b block 2/1, T1c block 2/2, Tz block 3/0, T2 block 3/1, T3 block 5/0, T9 block 9/0
+-- U0 block 1/0, T1 block 2/0, T1b block 2/1, T1c block 2/2, Tz block 3/0, T2 block 3/1, T3 block 5/0, T7 block 7/0,
+-- T9 block 9/0. T7 creates no output: its witness set carries the CBOR of d7..d7.
 insert into transaction (tx_hash, block, tx_index, slot, block_hash, invalid) values
     (repeat('01', 32), 1, 0, 10, lpad(to_hex(1), 64, '0'), false),
     (repeat('11', 32), 2, 0, 20, lpad(to_hex(2), 64, '0'), false),
@@ -17,6 +18,7 @@ insert into transaction (tx_hash, block, tx_index, slot, block_hash, invalid) va
     (repeat('20', 32), 3, 0, 30, lpad(to_hex(3), 64, '0'), false),
     (repeat('21', 32), 3, 1, 30, lpad(to_hex(3), 64, '0'), false),
     (repeat('31', 32), 5, 0, 50, lpad(to_hex(5), 64, '0'), false),
+    (repeat('71', 32), 7, 0, 70, lpad(to_hex(7), 64, '0'), false),
     (repeat('91', 32), 9, 0, 90, lpad(to_hex(9), 64, '0'), false);
 
 insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_addr, lovelace_amount, amounts,
@@ -70,7 +72,7 @@ insert into assets (id, slot, tx_hash, policy, asset_name, unit, fingerprint, qu
     (gen_random_uuid(), 30, repeat('21', 32), repeat('aa', 28), '03', repeat('aa', 28) || '03', 'asset1p03', 9, 'MINT', 3, 1),
     (gen_random_uuid(), 90, repeat('91', 32), repeat('aa', 28), '01', repeat('aa', 28) || '01', 'asset1p01', 1, 'MINT', 9, 0);
 
--- Datums by hash: the int 42 (seen in block 3), the int 99 (first seen in block 7, in a tx not otherwise seeded)
+-- Datums by hash: the int 42 (first seen in T2, block 3), the int 99 (first seen in T7, block 7)
 insert into datum (hash, datum, created_at_tx, slot) values
     (repeat('d2', 32), '182a', repeat('21', 32), 30),
     (repeat('d7', 32), '1863', repeat('71', 32), 70);

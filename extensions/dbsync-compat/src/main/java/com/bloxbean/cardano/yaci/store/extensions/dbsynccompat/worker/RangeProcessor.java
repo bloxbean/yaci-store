@@ -147,7 +147,10 @@ public class RangeProcessor {
         return nonceWriter.writeBoundary(epoch.intValue() - 1);
     }
 
-    /** Units first minted in the range get the next ids, in (block, tx_index, unit) order, dense from max(id) + 1. */
+    /**
+     * Units first minted in the range get the next ids, in (block, tx_index, unit) order, dense from max(id) + 1. The
+     * tx_index is the minting transaction's: {@code assets.tx_index} is NULL on rows synced before yaci added it.
+     */
     private int insertMultiAssets(WatchedRows.Range r) {
         // max(id) + row_number rather than a sequence: nextval is not rolled back, so a failed batch would leave
         // gaps and the retry would assign different ids than db-sync.
@@ -155,10 +158,11 @@ public class RangeProcessor {
                 + "SELECT coalesce((SELECT max(id) FROM " + schema + ".multi_asset), 0) "
                 + "         + row_number() OVER (ORDER BY f.block, f.tx_index, f.unit), "
                 + "       decode(substr(f.unit, 1, 56), 'hex'), decode(substr(f.unit, 57), 'hex'), f.fingerprint, f.block, f.slot "
-                + "FROM (SELECT DISTINCT ON (a.unit) a.unit, a.fingerprint, a.block, a.tx_index, a.slot "
+                + "FROM (SELECT DISTINCT ON (a.unit) a.unit, a.fingerprint, a.block, t.tx_index, a.slot "
                 + "      FROM assets a "
+                + "      JOIN transaction t ON t.tx_hash = a.tx_hash "
                 + "      WHERE a.slot BETWEEN ? AND ? AND a.block BETWEEN ? AND ? AND a.unit <> 'lovelace' "
-                + "      ORDER BY a.unit, a.block, a.tx_index) f "
+                + "      ORDER BY a.unit, a.block, t.tx_index) f "
                 + "WHERE NOT EXISTS (SELECT 1 FROM " + schema + ".multi_asset m "
                 + "                  WHERE m.policy = decode(substr(f.unit, 1, 56), 'hex') "
                 + "                    AND m.name = decode(substr(f.unit, 57), 'hex'))",

@@ -135,14 +135,15 @@ public class WatchListSync {
                     + "WHERE ident IN (SELECT m.id FROM " + schema + ".multi_asset m WHERE encode(m.policy, 'hex') = ANY (?))",
                     (Object) removed.policyArray());
         }
-        // watched_tx_in.tx_out_id is the spent output's tx id; with the output index it is the output's tx_out id,
-        // which watched_asset_output.tx_out_id and the cx_tx_out_id index on address_utxo are keyed by
-        int spends = jdbc.update("DELETE FROM " + schema + ".watched_tx_in t "
+        // watched_tx_in.tx_out_id is the spent output's tx id: with the output index it is the output's tx_out id,
+        // which watched_asset_output.tx_out_id is keyed by; the tx id finds yaci's transaction through cx_tx_id, and
+        // its hash with the output index finds the output through address_utxo's primary key
+        int spends = jdbc.update("DELETE FROM " + schema + ".watched_tx_in i "
                 + "WHERE NOT EXISTS (SELECT 1 FROM " + schema + ".watched_asset_output w "
-                + "                  WHERE w.tx_out_id = t.tx_out_id | (t.tx_out_index::bigint << 12)) "
-                + "  AND NOT EXISTS (SELECT 1 FROM address_utxo au "
-                + "                  WHERE ((au.block << 36) | (au.tx_index::bigint << 24) | (au.output_index::bigint << 12)) "
-                + "                        = t.tx_out_id | (t.tx_out_index::bigint << 12) "
+                + "                  WHERE w.tx_out_id = i.tx_out_id | (i.tx_out_index::bigint << 12)) "
+                + "  AND NOT EXISTS (SELECT 1 FROM transaction t "
+                + "                  JOIN address_utxo au ON au.tx_hash = t.tx_hash AND au.output_index = i.tx_out_index "
+                + "                  WHERE ((t.block << 36) | (t.tx_index::bigint << 24)) = i.tx_out_id "
                 + "                    AND au.owner_addr = ANY (?))",
                 (Object) configured.addressArray());
         log.info("dbsync-compat: watch list lost {} addresses and {} policies: deleted {} watched outputs, {} watched spends",
