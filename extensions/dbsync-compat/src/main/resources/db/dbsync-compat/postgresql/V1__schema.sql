@@ -59,7 +59,7 @@ CREATE INDEX IF NOT EXISTS cx_watched_tx_in_tx_in_id ON ${schema}.watched_tx_in 
 CREATE INDEX IF NOT EXISTS cx_watched_tx_in_block    ON ${schema}.watched_tx_in (block);
 
 -- watched_asset_output: one row per (output, asset) for watched assets only, with the synthesized ids
--- stored so ma_tx_out needs no join to address_utxo. Collateral-return outputs are left out.
+-- stored so ma_tx_out needs no join to address_utxo. Collateral-return outputs are included, as in db-sync's tx_out.
 CREATE TABLE IF NOT EXISTS ${schema}.watched_asset_output (
   tx_hash      varchar  NOT NULL,
   output_index smallint NOT NULL,
@@ -96,6 +96,7 @@ SELECT (t.block << 36) | (t.tx_index::bigint << 24) AS id,
        NOT coalesce(t.invalid, false)              AS valid_contract
 FROM ${yaci}.transaction t;
 
+-- Collateral-return outputs of invalid txs are listed, as db-sync lists them in tx_out.
 CREATE OR REPLACE VIEW ${schema}.tx_out AS
 SELECT (au.block << 36) | (au.tx_index::bigint << 24) | (au.output_index::bigint << 12) AS id,
        (au.block << 36) | (au.tx_index::bigint << 24)                                   AS tx_id,
@@ -108,8 +109,7 @@ SELECT (au.block << 36) | (au.tx_index::bigint << 24) | (au.output_index::bigint
           FROM ${yaci}.tx_input ti
           JOIN ${yaci}.transaction st ON st.tx_hash = ti.spent_tx_hash
          WHERE ti.tx_hash = au.tx_hash AND ti.output_index = au.output_index)            AS consumed_by_tx_id
-FROM ${yaci}.address_utxo au
-WHERE NOT coalesce(au.is_collateral_return, false);
+FROM ${yaci}.address_utxo au;
 
 CREATE OR REPLACE VIEW ${schema}.tx_in AS
 SELECT w.tx_in_id     AS id,

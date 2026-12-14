@@ -83,7 +83,7 @@ class RangeProcessorPostgresIT {
         assertThat(jdbc.queryForMap("select fingerprint, first_block, first_slot from cexplorer.multi_asset where id = 4"))
                 .containsEntry("fingerprint", "asset1p03").containsEntry("first_block", 3L).containsEntry("first_slot", 30L);
 
-        // watched outputs: T1#0 (aa..01 at position 2), T2#0 (aa..03), T9#0 (aa..01); the collateral return is skipped
+        // watched outputs: T1#0 (aa..01 at position 2), T2#0 (aa..03), T9#0 (aa..01)
         assertThat(count("watched_asset_output")).isEqualTo(3);
         long t1o0 = Ids.txOutId(2, 0, 0);
         assertThat(jdbc.queryForMap("select position, ident, quantity, tx_out_id, id, block, slot "
@@ -196,6 +196,43 @@ class RangeProcessorPostgresIT {
                         List.of(2, p2.get(u), identU));
         assertThat(rows).allSatisfy(r -> assertThat(r.get("id"))
                 .isEqualTo(Ids.maTxOutId((Long) r.get("tx_out_id"), (Integer) r.get("position"))));
+    }
+
+    /**
+     * As db-sync: an invalid tx's collateral-return output is in tx_out (and its watched assets in ma_tx_out), and its
+     * collateral inputs count as consumed by it (tx_out.consumed_by_tx_id, tx_in).
+     */
+    @Test
+    void collateralReturnAndCollateralInputsOfAnInvalidTx() {
+        String bad = "e1".repeat(32);
+        // invalid tx in block 6: collateral input T2#1 (watched address), collateral return at the watched address
+        // holding 2 of aa..03
+        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot, invalid) values (?, 6, 0, 60, true)", bad);
+        jdbc.update("insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_addr, lovelace_amount, "
+                + "amounts, is_collateral_return) values (?, 1, 6, 0, 60, ?, 2000000, ?::jsonb, true)", bad, WATCHED_ADDRESS,
+                "[{\"unit\":\"lovelace\",\"quantity\":2000000},{\"unit\":\"" + P + "03\",\"quantity\":2}]");
+        jdbc.update("insert into tx_input (tx_hash, output_index, spent_at_slot, spent_at_block, spent_at_block_hash, spent_tx_hash) "
+                + "values (?, 1, 60, 6, ?, ?)", T2, blockHash(6), bad);
+
+        processor.process(GENESIS, 20);
+
+        long badTx = Ids.txId(6, 0);
+        long collateralReturn = Ids.txOutId(6, 0, 1);
+        assertThat(jdbc.queryForObject("select valid_contract from cexplorer.tx where id = ?", Boolean.class, badTx)).isFalse();
+        assertThat(jdbc.queryForMap("select tx_id, index, address, value::text as value from cexplorer.tx_out where id = ?",
+                collateralReturn))
+                .containsEntry("tx_id", badTx).containsEntry("index", 1).containsEntry("address", WATCHED_ADDRESS)
+                .containsEntry("value", "2000000");
+        assertThat(jdbc.queryForMap("select id, ident, quantity::text as quantity from cexplorer.ma_tx_out where tx_out_id = ?",
+                collateralReturn))
+                .containsEntry("id", Ids.maTxOutId(collateralReturn, 1)).containsEntry("ident", 4L).containsEntry("quantity", "2");
+
+        // the collateral input is consumed by the invalid tx
+        long t2o1 = Ids.txOutId(3, 1, 1);
+        assertThat(jdbc.queryForObject("select consumed_by_tx_id from cexplorer.tx_out where id = ?", Long.class, t2o1))
+                .isEqualTo(badTx);
+        assertThat(jdbc.queryForList("select tx_in_id from cexplorer.tx_in where tx_out_id = ? and tx_out_index = 1",
+                Long.class, Ids.txId(3, 1))).containsExactly(badTx);
     }
 
     @Test

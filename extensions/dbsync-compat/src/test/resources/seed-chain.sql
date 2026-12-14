@@ -51,10 +51,6 @@ insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_ad
     -- T3#0: unwatched
     (repeat('31', 32), 0, 5, 0, 50, 'addr_test1other', 9000000,
      '[{"unit":"lovelace","quantity":9000000}]', null, null, false),
-    -- T3#1: a collateral return holding aa..01: skipped
-    (repeat('31', 32), 1, 5, 0, 50, 'addr_test1other', 1000000,
-     ('[{"unit":"lovelace","quantity":1000000},{"unit":"' || repeat('aa', 28) || '01","quantity":1}]')::jsonb,
-     null, null, true),
     -- T9#0: holds aa..01 again (re-minted in block 9)
     (repeat('91', 32), 0, 9, 0, 90, 'addr_test1other', 1100000,
      ('[{"unit":"lovelace","quantity":1100000},{"unit":"' || repeat('aa', 28) || '01","quantity":1}]')::jsonb,

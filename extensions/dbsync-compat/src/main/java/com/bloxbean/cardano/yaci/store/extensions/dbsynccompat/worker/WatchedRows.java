@@ -58,7 +58,10 @@ class WatchedRows {
                 ((Number) slots.get("hi")).longValue()));
     }
 
-    /** One row per (output, unit under a scope policy) created in the range; collateral returns are skipped. */
+    /**
+     * One row per (output, unit under a scope policy) created in the range. Collateral-return outputs count, as in
+     * db-sync's tx_out.
+     */
     int insertAssetOutputs(Range r, Scope scope) {
         if (scope.policies().length == 0) {
             return 0;
@@ -71,7 +74,6 @@ class WatchedRows {
                         + "  FROM address_utxo au "
                         + "  CROSS JOIN LATERAL jsonb_array_elements(au.amounts) WITH ORDINALITY e(el, ord) "
                         + "  WHERE au.slot BETWEEN ? AND ? AND au.block BETWEEN ? AND ? "
-                        + "    AND NOT coalesce(au.is_collateral_return, false) "
                         + "    AND left(e.el->>'unit', 56) = ANY (?)) "
                         + "SELECT o.*, m.id AS ident FROM o "
                         + "LEFT JOIN " + schema + ".multi_asset m "
