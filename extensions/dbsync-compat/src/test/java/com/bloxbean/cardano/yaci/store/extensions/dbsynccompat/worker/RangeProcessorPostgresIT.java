@@ -1,0 +1,268 @@
+package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
+
+import com.bloxbean.cardano.client.crypto.Blake2bUtil;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.AssetPositions;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.model.Ids;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.SchemaInstaller;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.sql.Connection;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Testcontainers(disabledWithoutDocker = true)
+class RangeProcessorPostgresIT {
+
+    private static final String YACI_SCHEMA = "yaci_store";
+    private static final String WATCHED_ADDRESS = "addr_test1watched";
+    private static final String P = "aa".repeat(28);
+    private static final String T1 = "11".repeat(32);
+    private static final String T2 = "21".repeat(32);
+    private static final Checkpoint GENESIS = new Checkpoint(0, 0, null);
+
+    @Container
+    static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16");
+
+    private DriverManagerDataSource yaciDs;
+    private JdbcTemplate jdbc;
+    private RangeProcessor processor;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        DriverManagerDataSource admin = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
+        JdbcTemplate adminJdbc = new JdbcTemplate(admin);
+        adminJdbc.execute("drop schema if exists cexplorer cascade");
+        adminJdbc.execute("drop schema if exists " + YACI_SCHEMA + " cascade");
+        adminJdbc.execute("create schema " + YACI_SCHEMA);
+
+        String sep = PG.getJdbcUrl().contains("?") ? "&" : "?";
+        yaciDs = new DriverManagerDataSource(PG.getJdbcUrl() + sep + "currentSchema=" + YACI_SCHEMA,
+                PG.getUsername(), PG.getPassword());
+        try (Connection c = yaciDs.getConnection()) {
+            ScriptUtils.executeSqlScript(c, new ClassPathResource("yaci-tables.sql"));
+        }
+        DbSyncCompatProperties properties = new DbSyncCompatProperties();
+        properties.setWatchAddresses(List.of(WATCHED_ADDRESS));
+        properties.setWatchPolicies(List.of(P.toUpperCase()));
+        new SchemaInstaller(yaciDs, properties).install();
+        try (Connection c = yaciDs.getConnection()) {
+            ScriptUtils.executeSqlScript(c, new ClassPathResource("seed-chain.sql"));
+        }
+        jdbc = new JdbcTemplate(yaciDs);
+        processor = new RangeProcessor(yaciDs, properties);
+    }
+
+    @Test
+    void processesRange() {
+        Checkpoint cp = processor.process(GENESIS, 20);
+
+        assertThat(cp).isEqualTo(new Checkpoint(20, 200, blockHash(20)));
+
+        // multi_asset ids in first-mint order: block, then tx_index, then unit
+        assertThat(jdbc.queryForList("select encode(policy, 'hex') || encode(name, 'hex') from cexplorer.multi_asset order by id",
+                String.class))
+                .containsExactly(P + "01", "bb".repeat(28) + "02", "01".repeat(28) + "00", P + "03");
+        assertThat(jdbc.queryForList("select id from cexplorer.multi_asset order by id", Long.class))
+                .containsExactly(1L, 2L, 3L, 4L);
+        assertThat(jdbc.queryForMap("select fingerprint, first_block, first_slot from cexplorer.multi_asset where id = 4"))
+                .containsEntry("fingerprint", "asset1p03").containsEntry("first_block", 3L).containsEntry("first_slot", 30L);
+
+        // watched outputs: T1#0 (aa..01 at position 2), T2#0 (aa..03), T9#0 (aa..01); the collateral return is skipped
+        assertThat(count("watched_asset_output")).isEqualTo(3);
+        long t1o0 = Ids.txOutId(2, 0, 0);
+        assertThat(jdbc.queryForMap("select position, ident, quantity, tx_out_id, id, block, slot "
+                + "from cexplorer.watched_asset_output where tx_hash = ? and output_index = 0", T1))
+                .containsEntry("position", 2).containsEntry("ident", 1L)
+                .containsEntry("tx_out_id", t1o0).containsEntry("id", Ids.maTxOutId(t1o0, 2))
+                .containsEntry("block", 2L).containsEntry("slot", 20L);
+        long t2o0 = Ids.txOutId(3, 1, 0);
+        assertThat(jdbc.queryForMap("select position, ident, tx_out_id, id "
+                + "from cexplorer.watched_asset_output where tx_hash = ? and output_index = 0", T2))
+                .containsEntry("position", 1).containsEntry("ident", 4L)
+                .containsEntry("tx_out_id", t2o0).containsEntry("id", Ids.maTxOutId(t2o0, 1));
+        assertThat(jdbc.queryForObject("select quantity::text from cexplorer.watched_asset_output where tx_hash = ?",
+                String.class, T2)).isEqualTo("9");
+
+        // spends of T1#0 (watched asset) and T1#1 (watched address) by T3; U0#0 is not watched
+        assertThat(jdbc.queryForList("select tx_in_id, tx_out_id, tx_out_index, block, slot from cexplorer.watched_tx_in "
+                + "order by tx_out_index"))
+                .containsExactly(
+                        Map.of("tx_in_id", Ids.txId(5, 0), "tx_out_id", Ids.txId(2, 0), "tx_out_index", 0,
+                                "block", 5L, "slot", 50L),
+                        Map.of("tx_in_id", Ids.txId(5, 0), "tx_out_id", Ids.txId(2, 0), "tx_out_index", 1,
+                                "block", 5L, "slot", 50L));
+
+        // datums of watched outputs: inline d87980 (T1#1) and d2..d2 by hash (T2#0, T2#1); Tz's datum is not watched
+        assertThat(count("datum")).isEqualTo(2);
+        String inlineHash = HexFormat.of().formatHex(Blake2bUtil.blake2bHash256(HexFormat.of().parseHex("d87980")));
+        assertThat(jdbc.queryForMap("select value = '{\"constructor\":0,\"fields\":[]}'::jsonb as ok, encode(bytes, 'hex') as bytes, "
+                + "cbor_md5 = md5('d87980') as md5_ok from cexplorer.datum where hash = decode(?, 'hex')", inlineHash))
+                .containsEntry("ok", true).containsEntry("bytes", "d87980").containsEntry("md5_ok", true);
+        assertThat(jdbc.queryForMap("select value = '{\"int\":42}'::jsonb as ok, encode(bytes, 'hex') as bytes, cbor_md5 "
+                + "from cexplorer.datum where hash = decode(?, 'hex')", "d2".repeat(32)))
+                .containsEntry("ok", true).containsEntry("bytes", "182a").containsEntry("cbor_md5", null);
+
+        assertThat(jdbc.queryForMap("select block, slot, block_hash, data from store_state where state_id = 'dbsync_compat'"))
+                .containsEntry("block", 20L).containsEntry("slot", 200L).containsEntry("block_hash", blockHash(20))
+                .containsEntry("data", "{}");
+    }
+
+    @Test
+    void resultsDoNotDependOnBatchBoundaries() {
+        processor.process(GENESIS, 20);
+        Map<String, List<Map<String, Object>>> single = sideTables();
+        reset();
+
+        Checkpoint cp = GENESIS;
+        for (long to : new long[]{2, 3, 4, 9, 20}) {
+            cp = processor.process(cp, to);
+        }
+        assertThat(cp.block()).isEqualTo(20);
+        // the spends in block 5 of outputs created in block 2 are found through the side tables
+        assertThat(sideTables()).isEqualTo(single);
+    }
+
+    @Test
+    void sameAssetInSeveralOutputs() {
+        String u = P + "75";
+        String v = P + "76";
+        String tx = "c1".repeat(32);
+        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot, invalid) values (?, 12, 0, 120, false)", tx);
+        jdbc.update("insert into assets (id, slot, tx_hash, policy, asset_name, unit, fingerprint, quantity, mint_type, block, tx_index) "
+                + "values (gen_random_uuid(), 120, ?, ?, '75', ?, 'asset1u', 30, 'MINT', 12, 0), "
+                + "(gen_random_uuid(), 120, ?, ?, '76', ?, 'asset1v', 4, 'MINT', 12, 0)", tx, P, u, tx, P, v);
+        String o0 = "[{\"unit\":\"lovelace\",\"quantity\":1},{\"unit\":\"" + u + "\",\"quantity\":10}]";
+        String o2 = "[{\"unit\":\"lovelace\",\"quantity\":1},{\"unit\":\"" + v + "\",\"quantity\":4},{\"unit\":\"" + u + "\",\"quantity\":10}]";
+        for (Object[] o : new Object[][]{{0, o0}, {1, o0}, {2, o2}}) {
+            jdbc.update("insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_addr, lovelace_amount, amounts) "
+                    + "values (?, ?, 12, 0, 120, 'addr_test1other', 1, ?::jsonb)", tx, o[0], o[1]);
+        }
+
+        processor.process(new Checkpoint(11, 110, blockHash(11)), 12);
+
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "select output_index, position, ident, id, tx_out_id from cexplorer.watched_asset_output order by output_index, position");
+        assertThat(rows).hasSize(4);
+        long identU = jdbc.queryForObject("select id from cexplorer.multi_asset where name = decode('75', 'hex')", Long.class);
+        long identV = jdbc.queryForObject("select id from cexplorer.multi_asset where name = decode('76', 'hex')", Long.class);
+        assertThat(identU).isEqualTo(1L);
+        assertThat(identV).isEqualTo(2L);
+        Map<String, Integer> p0 = AssetPositions.of(o0);
+        Map<String, Integer> p2 = AssetPositions.of(o2);
+        assertThat(rows).extracting(r -> List.of(r.get("output_index"), r.get("position"), r.get("ident")))
+                .containsExactly(
+                        List.of(0, p0.get(u), identU),
+                        List.of(1, p0.get(u), identU),
+                        List.of(2, p2.get(v), identV),
+                        List.of(2, p2.get(u), identU));
+        assertThat(rows).allSatisfy(r -> assertThat(r.get("id"))
+                .isEqualTo(Ids.maTxOutId((Long) r.get("tx_out_id"), (Integer) r.get("position"))));
+    }
+
+    @Test
+    void noPartialBatchOnFailure() {
+        jdbc.update("insert into store_state (state_id, block, slot, block_hash, data) values ('dbsync_compat', 0, 0, null, ?)",
+                "{\"keep\":1}");
+        // a row the batch will insert again: the batch hits the primary key of watched_asset_output
+        jdbc.update("insert into cexplorer.watched_asset_output (tx_hash, output_index, position, ident, quantity, tx_out_id, id) "
+                + "values (?, 0, 2, 99, 1, 0, 0)", T1);
+
+        assertThatThrownBy(() -> processor.process(GENESIS, 20)).isInstanceOf(DuplicateKeyException.class);
+
+        assertThat(count("multi_asset")).isZero();
+        assertThat(count("watched_asset_output")).isEqualTo(1);
+        assertThat(count("watched_tx_in")).isZero();
+        assertThat(count("datum")).isZero();
+        assertThat(jdbc.queryForMap("select block, slot, block_hash, data from store_state where state_id = 'dbsync_compat'"))
+                .containsEntry("block", 0L).containsEntry("slot", 0L).containsEntry("block_hash", null)
+                .containsEntry("data", "{\"keep\":1}");
+
+        // the retry after the cause is gone assigns the same dense multi_asset ids and keeps unknown data keys
+        jdbc.update("delete from cexplorer.watched_asset_output");
+        processor.process(GENESIS, 20);
+        assertThat(jdbc.queryForList("select id from cexplorer.multi_asset order by id", Long.class))
+                .containsExactly(1L, 2L, 3L, 4L);
+        assertThat(jdbc.queryForObject("select data from store_state where state_id = 'dbsync_compat'", String.class))
+                .isEqualTo("{\"keep\":1}");
+    }
+
+    @Test
+    void undecodableDatumIsStoredWithoutValue() {
+        String tx = "c2".repeat(32);
+        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot, invalid) values (?, 13, 0, 130, false)", tx);
+        jdbc.update("insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_addr, lovelace_amount, amounts, inline_datum) "
+                + "values (?, 0, 13, 0, 130, ?, 1, '[{\"unit\":\"lovelace\",\"quantity\":1}]', 'f5')", tx, WATCHED_ADDRESS);
+
+        Checkpoint cp = processor.process(new Checkpoint(12, 120, blockHash(12)), 13);
+
+        assertThat(cp.block()).isEqualTo(13);
+        String hash = HexFormat.of().formatHex(Blake2bUtil.blake2bHash256(new byte[]{(byte) 0xf5}));
+        assertThat(jdbc.queryForMap("select value, encode(bytes, 'hex') as bytes, cbor_md5 = md5('f5') as md5_ok "
+                + "from cexplorer.datum where hash = decode(?, 'hex')", hash))
+                .containsEntry("value", null).containsEntry("bytes", "f5").containsEntry("md5_ok", true);
+    }
+
+    @Test
+    void emptyBlocks() {
+        Checkpoint cp = processor.process(new Checkpoint(10, 100, blockHash(10)), 15);
+
+        assertThat(cp).isEqualTo(new Checkpoint(15, 150, blockHash(15)));
+        assertThat(count("multi_asset") + count("watched_asset_output") + count("watched_tx_in") + count("datum")).isZero();
+        assertThat(jdbc.queryForObject("select block from store_state where state_id = 'dbsync_compat'", Long.class))
+                .isEqualTo(15L);
+    }
+
+    @Test
+    void toBlockAtOrBeforeCheckpointIsANoOp() {
+        Checkpoint from = new Checkpoint(5, 50, blockHash(5));
+
+        assertThat(processor.process(from, 5)).isSameAs(from);
+        assertThat(processor.process(from, 3)).isSameAs(from);
+        assertThat(jdbc.queryForObject("select count(*) from store_state", Integer.class)).isZero();
+    }
+
+    @Test
+    void toBlockBeyondYaciIsRejected() {
+        assertThatThrownBy(() -> processor.process(GENESIS, 21)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(jdbc.queryForObject("select count(*) from store_state", Integer.class)).isZero();
+    }
+
+    private void reset() {
+        for (String t : List.of("multi_asset", "watched_asset_output", "watched_tx_in", "datum")) {
+            jdbc.update("delete from cexplorer." + t);
+        }
+        jdbc.update("delete from store_state");
+    }
+
+    private Map<String, List<Map<String, Object>>> sideTables() {
+        return Map.of(
+                "multi_asset", jdbc.queryForList("select id, encode(policy, 'hex') p, encode(name, 'hex') n, fingerprint, first_block, first_slot "
+                        + "from cexplorer.multi_asset order by id"),
+                "watched_asset_output", jdbc.queryForList("select * from cexplorer.watched_asset_output order by id"),
+                "watched_tx_in", jdbc.queryForList("select * from cexplorer.watched_tx_in order by tx_out_id, tx_out_index"),
+                "datum", jdbc.queryForList("select encode(hash, 'hex') h, value::text v, encode(bytes, 'hex') b, cbor_md5 "
+                        + "from cexplorer.datum order by hash"));
+    }
+
+    private int count(String table) {
+        return jdbc.queryForObject("select count(*) from cexplorer." + table, Integer.class);
+    }
+
+    private static String blockHash(long n) {
+        return String.format("%064x", n);
+    }
+}

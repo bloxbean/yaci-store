@@ -56,8 +56,8 @@ public class SchemaInstaller {
                 schema, yaciSchema, properties.getNameHolderIndexes().size());
     }
 
-    /** Identifiers go into DDL text, where they cannot be bound as parameters. */
-    static String requireSafe(String identifier, String what) {
+    /** Identifiers go into DDL and SQL text, where they cannot be bound as parameters. */
+    public static String requireSafe(String identifier, String what) {
         if (identifier == null || !SAFE_IDENTIFIER.matcher(identifier).matches()) {
             throw new IllegalArgumentException("Unsafe identifier '" + identifier + "' for " + what
                     + ": it must match " + SAFE_IDENTIFIER.pattern());
