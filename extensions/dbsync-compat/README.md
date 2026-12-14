@@ -10,6 +10,10 @@ block transaction has committed.
 > Enabling the module builds large indexes on yaci-store's tables in the background, and the first catch-up of the
 > side tables can take a long time on a synced mainnet database. Plan for the extra disk and I/O.
 
+> **Not yet measured on mainnet.** The catch-up batches and the datum lookups of watched outputs are not throttled
+> yet: a first catch-up or a watch-list backfill on a synced mainnet database competes with yaci-store's sync for the
+> database. Measure its load on a mainnet-sized copy before enabling it there.
+
 ## Supported db-sync subset
 
 Column names and types match db-sync 13.7 exactly, because some clients decode them strictly.
@@ -30,6 +34,13 @@ Ids are synthesized from chain position: `block.id` is the block number, `tx.id 
 `tx_out.id = tx.id | output_index << 12`, `ma_tx_out.id = tx_out.id | position` (position is 1-based among the
 non-lovelace entries of the output).
 
+Differences from db-sync to know about:
+
+- `tx_in.id` is the spending tx's id, so it is **not unique per row**: every input of one transaction has the same
+  `id` (db-sync numbers each input). Join on `tx_in_id`, `tx_out_id` and `tx_out_index`, not on `id`.
+- As in db-sync, an invalid transaction's collateral-return output is in `tx_out` (and its watched assets in
+  `ma_tx_out`), and its collateral inputs count as consumed by it (`tx_out.consumed_by_tx_id`, `tx_in`).
+
 ## Preconditions
 
 The views and the worker read yaci-store's own tables, so the stores that write them must be on, with full history:
@@ -46,6 +57,17 @@ The views and the worker read yaci-store's own tables, so the stores that write 
 
 - **No pruning.** `store.utxo.pruning-enabled` and `store.transaction.pruning-enabled` must be false (their default):
   pruned outputs and transactions disappear from the views, and a watch-list backfill could not find them.
+- **History from genesis.** The epoch nonce evolves from the Shelley genesis over every block since, so yaci-store
+  must have synced from the chain start (`store.cardano.sync-start-slot` unset). On a database whose history starts
+  later, the batch that would write the first `epoch_nonce` row fails, and the worker retries it with that reason
+  (`RETRYING`, health `DEGRADED`) instead of writing wrong nonces.
+- **`tx_index` and `datum.slot` filled.** yaci-store added `address_utxo.tx_index`, `transaction.tx_index`,
+  `transaction_metadata.tx_index` and `datum.slot` without a backfill, so a database synced before those versions has
+  NULLs there, and the views would give those rows NULL ids. After building its indexes the worker checks for such
+  rows (on the `cx_*` indexes and `idx_datum_slot`) and advances nothing while any exist: it reports `RETRYING`, with a
+  health `reason` naming the table and column; run yaci-store's backfill of that column and the worker continues on its
+  next retry. `assets.tx_index` is not checked (no index covers it); a NULL there only reorders the `multi_asset` ids of
+  mints within one block.
 - **yaci-store's `idx_address_utxo_owner_addr` index.** yaci-store ships it in its `create-index.sql` (run after the
   initial sync), not in a migration. The address lookups and the watch-list backfill need it. The extension does not
   build it; health reports `DEGRADED` while it is missing (see below).
@@ -58,7 +80,7 @@ All under `store.dbsync-compat`.
 
 | Property | Default | Meaning |
 |----------|---------|---------|
-| `enabled` | `false` | Master switch. Nothing of the module is registered when false. |
+| `enabled` | `false` | Master switch. When false nothing of the module is registered (no worker, migrations, health contributor or status order): only these properties are bound. |
 | `schema` | `cexplorer` | Schema that holds the views and side tables. |
 | `watch.addresses` | empty | Bech32 addresses whose outputs are tracked. |
 | `watch.policies` | empty | Policy ids (hex) whose assets are tracked. |
@@ -69,29 +91,39 @@ All under `store.dbsync-compat`.
 
 The module's own migrations live in `db/dbsync-compat/postgresql` and run only when the module is enabled.
 
+An invalid value (a `schema` or name-holder index name that is not a plain lowercase identifier, a policy id that is
+not 56 hex characters) fails no bean and never stops yaci-store from starting: the worker reports it as its error
+(`RETRYING`, health `reason`) and retries. Blank entries in the watch lists are ignored.
+
 ## Worker
 
 One background thread keeps the side tables current; it never runs inside yaci-store's block transaction and never
-stops yaci-store's sync. It starts once the module's schema is installed and, in a loop:
+stops yaci-store's sync. It starts once yaci-store has started (after yaci-store's own migrations) and, in a loop:
 
 1. takes a PostgreSQL session advisory lock (keyed by `schema`), so only one yaci-store instance on the database
    works; the others report `STANDBY` and take over when the lock frees. The lock lives on a session, so the active
    instance holds **one connection of yaci-store's pool for as long as the worker runs** (and takes a second one
    while a batch runs); size the pool with that in mind. A standby takes a connection only for each short attempt;
-2. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist;
-3. checks its checkpoint (`store_state` row `dbsync_compat`) against yaci-store's block hashes and rolls the side
+2. once per process, validates the configuration and installs the module's schema (its own Flyway history table
+   `dbsync_compat_schema_history` in `schema`). A failure here (an invalid value, a missing privilege, foreign
+   objects in `schema` that Flyway refuses to migrate over) is retried like any other and shown in health; it never
+   fails yaci-store's startup;
+3. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist;
+4. once per process, checks the `tx_index`/`datum.slot` precondition above, and advances nothing until it holds;
+5. checks its checkpoint (`store_state` row `dbsync_compat`) against yaci-store's block hashes and rolls the side
    tables back to the fork point if they differ;
-4. if the watch list changed since the side tables were built, brings them to the new list (see below; state
+6. if the watch list changed since the side tables were built, brings them to the new list (see below; state
    `BACKFILLING`), before anything advances;
-5. processes the next `worker.batch-blocks` blocks, never past yaci-store's committed block (`cursor_`), in one
-   transaction with the checkpoint;
-6. loops at once while behind; at yaci-store's block it sleeps until yaci-store commits a block or a rollback, or for
+7. processes the next `worker.batch-blocks` blocks, never past yaci-store's committed block (`cursor_`), in one
+   transaction with the checkpoint. The batch first locks the stored checkpoint and requires it to be the one the
+   batch started from, so an instance that lost the lock can never move it backwards;
+8. loops at once while behind; at yaci-store's block it sleeps until yaci-store commits a block or a rollback, or for
    5 seconds.
 
 A failed iteration is retried from the same checkpoint after `worker.retry-backoff` (doubling, capped at 10 minutes),
 with the error in `store_state.data.lastError` and `store_state.status = 'RETRYING'` until the next success. A
-rollback by yaci-store during a batch, and PostgreSQL serialization failures, are retried at once, up to 10 times in
-a row; after that they back off like any other error. Only the instance holding the lock writes `store_state`.
+rollback by yaci-store during a batch, a checkpoint another instance moved, and PostgreSQL serialization failures, are
+retried at once, up to 10 times in a row; after that they back off like any other error. Only the instance holding the lock writes `store_state`.
 
 ## Watch-list changes
 
@@ -124,7 +156,10 @@ and last-block nonces the next epoch continues from. The row of epoch E is saved
 past that block removes it.
 
 - The first Shelley epoch's nonce is the Blake2b-256 hash of the Shelley genesis file, read from yaci-store's
-  `store.cardano.shelley-genesis-file`, or yaci-store's bundled file for mainnet, preprod and preview when unset.
+  `store.cardano.shelley-genesis-file`, or yaci-store's bundled file for mainnet, preprod, preview and sanchonet when
+  unset. The file is read when the first nonce row is due: on another network without the property, that batch fails
+  and is retried with the reason in health.
+- The first row also needs yaci-store's history to start at the chain start (see Preconditions).
 - Epochs before Babbage combine the extra entropy of yaci-store's `epoch_param` (mainnet epoch 259). A batch that
   reaches such an epoch before yaci-store has written its `epoch_param` row fails and is retried.
 
@@ -136,8 +171,8 @@ checkpoint, read from the database, so it keeps growing while the worker is stuc
 | Status | When |
 |--------|------|
 | `UP` | The worker is `CURRENT` and the lag is below `lag.alert-blocks`. |
-| `UP`, `role: standby` | Another instance holds the worker lock; this one is passive and reports nothing about the active one's progress. |
-| `DEGRADED` | The worker is `BUILDING_INDEXES`, `BACKFILLING`, `CATCHING_UP` or `RETRYING`; the lag is at or over `lag.alert-blocks`; the lag cannot be read; or yaci-store's `idx_address_utxo_owner_addr` is missing (the `reason` detail names it). |
+| `UP`, `role: standby` | Another instance holds the worker lock; this one is passive and reports nothing about the active one's progress, unless yaci-store's `idx_address_utxo_owner_addr` is missing (then `DEGRADED`, as below). |
+| `DEGRADED` | The worker is `BUILDING_INDEXES`, `BACKFILLING`, `CATCHING_UP` or `RETRYING` (for `RETRYING` the `reason` carries the error: an invalid configuration, a failed schema install, an unmet precondition, a failed batch); the lag is at or over `lag.alert-blocks`; the lag cannot be read; or yaci-store's `idx_address_utxo_owner_addr` is missing (the `reason` detail names it). |
 
 Details: `state`, `role` (`active` or `standby`), `checkpointBlock`, `cursorBlock`, `lagBlocks`, `lagAlertBlocks`,
 `ownerAddrIndex`, and when set `lastError` (the last failed iteration's error, kept in memory, so it is there even
