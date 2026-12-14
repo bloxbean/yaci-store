@@ -3,25 +3,28 @@ package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
-import java.util.List;
 
 /**
- * Checks that yaci-store's tables hold no row the views cannot give an id to. yaci-store added
- * {@code address_utxo.tx_index}, {@code transaction.tx_index}, {@code transaction_metadata.tx_index} and
- * {@code datum.slot} with a plain {@code ALTER TABLE}, without a backfill: on a database synced before, those rows
- * have NULLs, and the views would compute NULL {@code tx.id}, {@code tx_out.id}, {@code tx_metadata.tx_id} (consumer
- * joins then silently drop the rows) or hide a by-hash datum's CBOR.
- *
- * <p>Each tx_index check is {@code ... WHERE <the cx_* index expression> IS NULL LIMIT 1}, which reads the
- * {@code cx_*} expression index the views use (B-tree indexes hold NULLs), so it needs the indexes
- * ({@link IndexBuilder}) to exist; the datum check reads yaci-store's {@code idx_datum_slot}. {@code assets.tx_index}
- * is not checked: no index covers it, and it only orders mints within one block (the {@code multi_asset} ids).
+ * Checks that yaci-store's tables hold no row the views and the worker cannot place. Every synthesized id takes
+ * tx_index from yaci's {@code transaction} row, and a datum's first-seen slot is the slot of the transaction that
+ * created it, so yaci's sparse columns ({@code address_utxo.tx_index}, {@code transaction_metadata.tx_index},
+ * {@code assets.tx_index}, {@code datum.slot}: added with a plain {@code ALTER TABLE}, without a backfill) are never
+ * read. What is read must be there:
+ * <ul>
+ *     <li>{@code transaction.tx_index}, on every row but genesis ({@code block = -1}, which has none by design and keeps
+ *     NULL ids): a NULL gives a NULL {@code tx.id}, and consumer joins drop the transaction and its outputs;</li>
+ *     <li>{@code datum.created_at_tx}: a datum without it is never found by the datum lookups.</li>
+ * </ul>
+ * Each check is {@code ... IS NULL LIMIT 1} on the {@code cx_*} index of the column ({@link IndexBuilder}; B-tree
+ * indexes hold NULLs), so it needs the indexes to exist.
  */
 public class YaciPreconditions {
 
-    /** The tx id expression of the views and of the {@code cx_*} indexes on these tables. */
-    private static final String TX_ID = "((block << 36) | (tx_index::bigint << 24))";
-    private static final List<String> TX_INDEX_TABLES = List.of("address_utxo", "transaction", "transaction_metadata");
+    /** A non-genesis transaction without tx_index, on cx_tx_id (the tx id expression of the views). */
+    static final String TX_INDEX_CHECK = "SELECT 1 FROM transaction WHERE ((block << 36) | (tx_index::bigint << 24)) IS NULL "
+            + "AND block IS DISTINCT FROM -1 LIMIT 1";
+    /** A datum without its creating transaction, on cx_datum_created_at_tx. */
+    static final String DATUM_TX_CHECK = "SELECT 1 FROM datum WHERE created_at_tx IS NULL LIMIT 1";
 
     private final JdbcTemplate jdbc;
 
@@ -33,25 +36,18 @@ public class YaciPreconditions {
      * @throws IllegalStateException naming the first table and column with NULLs, and the remedy
      */
     public void require() {
-        for (String table : TX_INDEX_TABLES) {
-            if (hasRow(txIndexCheck(table))) {
-                throw new IllegalStateException("yaci-store's " + table + ".tx_index is NULL on some rows (synced before "
-                        + "yaci-store added the column, which it does not backfill): the db-sync views would give them "
-                        + "NULL ids. Run yaci-store's tx_index backfill; the worker advances nothing until then and checks "
-                        + "again on its retry backoff");
-            }
-        }
-        if (hasRow("SELECT 1 FROM datum WHERE slot IS NULL LIMIT 1")) {
-            throw new IllegalStateException("yaci-store's datum.slot is NULL on some rows (synced before yaci-store added "
-                    + "the column, which it does not backfill): their CBOR would never reach the datum table. Run "
-                    + "yaci-store's datum slot backfill; the worker advances nothing until then and checks again on its "
+        if (hasRow(TX_INDEX_CHECK)) {
+            throw new IllegalStateException("yaci-store's transaction.tx_index is NULL on some rows outside genesis (yaci-store "
+                    + "writes it on every other transaction): the db-sync views would give them NULL ids. Fill it (yaci-store's "
+                    + "tx_index backfill, or a re-sync); the worker advances nothing until then and checks again on its "
                     + "retry backoff");
         }
-    }
-
-    /** The NULL check of {@code table}'s tx_index, on its {@code cx_*} expression index. */
-    static String txIndexCheck(String table) {
-        return "SELECT 1 FROM " + table + " WHERE " + TX_ID + " IS NULL LIMIT 1";
+        if (hasRow(DATUM_TX_CHECK)) {
+            throw new IllegalStateException("yaci-store's datum.created_at_tx is NULL on some rows: their CBOR would never "
+                    + "reach the datum table. yaci-store always writes it, so these rows came from elsewhere: re-sync "
+                    + "yaci-store's script store (or fill the column); the worker advances nothing until then and checks "
+                    + "again on its retry backoff");
+        }
     }
 
     private boolean hasRow(String sql) {

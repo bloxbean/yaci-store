@@ -1,6 +1,7 @@
 package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema;
 
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.YaciSparseColumns;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,15 +16,16 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.sql.Connection;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * yaci added address_utxo.tx_index, transaction.tx_index, transaction_metadata.tx_index and datum.slot without a
- * backfill: on an install synced before, those rows have NULLs, and the views would give them NULL ids.
+ * The views and the worker take every tx_index from yaci's transaction row and every datum's slot from the
+ * transaction that created it, so yaci's sparse columns (address_utxo.tx_index, transaction_metadata.tx_index,
+ * assets.tx_index, datum.slot: added without a backfill) do not matter; transaction.tx_index (outside genesis) and
+ * datum.created_at_tx do.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class YaciPreconditionsPostgresIT {
@@ -55,6 +57,8 @@ class YaciPreconditionsPostgresIT {
         jdbc = new JdbcTemplate(yaciDs);
         jdbc.update("insert into transaction_metadata (id, slot, tx_hash, label, body, block, tx_index) "
                 + "values (gen_random_uuid(), 20, ?, '674', '{}', 2, 0)", "11".repeat(32));
+        // a genesis transaction: block -1, no tx_index, by design
+        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot) values (?, -1, null, 0)", "9a".repeat(32));
         assertThat(new IndexBuilder(yaciDs).buildMissing()).isTrue();
     }
 
@@ -63,33 +67,36 @@ class YaciPreconditionsPostgresIT {
         assertThatCode(() -> new YaciPreconditions(yaciDs).require()).doesNotThrowAnyException();
     }
 
+    @Test
+    void yacisSparseColumnsDoNotMatter() {
+        YaciSparseColumns.nullOut(jdbc);
+
+        assertThatCode(() -> new YaciPreconditions(yaciDs).require()).doesNotThrowAnyException();
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "update address_utxo set tx_index = null where block = 3               | address_utxo.tx_index",
-            "update transaction set tx_index = null where block = 5                | transaction.tx_index",
-            "update transaction_metadata set tx_index = null                       | transaction_metadata.tx_index",
-            "update datum set slot = null where hash = repeat('d7', 32)            | datum.slot"})
-    void aNullColumnFailsWithTheTableAndColumnAndTheRemedy(String makeNull, String column) {
+            "update transaction set tx_index = null where block = 5                | transaction.tx_index | backfill",
+            "update datum set created_at_tx = null where hash = repeat('d7', 32)   | datum.created_at_tx  | re-sync"})
+    void aNullColumnFailsWithTheTableAndColumnAndTheRemedy(String makeNull, String column, String remedy) {
         jdbc.update(makeNull);
 
         assertThatThrownBy(() -> new YaciPreconditions(yaciDs).require())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(column)
-                .hasMessageContaining("backfill");
+                .hasMessageContaining(remedy);
     }
 
-    /** The tx_index checks read the cx_* expression indexes the views use, not the whole table. */
+    /** The checks read the cx_* indexes the views and the worker use, not the whole table. */
     @Test
-    void txIndexChecksUseTheCxIndexes() throws Exception {
+    void checksUseTheCxIndexes() throws Exception {
         try (Connection c = yaciDs.getConnection()) {
             JdbcTemplate one = new JdbcTemplate(new SingleConnectionDataSource(c, true));
             one.execute("set enable_seqscan = off");
-            for (String[] check : new String[][]{
-                    {"address_utxo", "cx_tx_out_tx_id"}, {"transaction", "cx_tx_id"},
-                    {"transaction_metadata", "cx_tx_metadata_tx_id"}}) {
-                List<String> plan = one.queryForList("explain " + YaciPreconditions.txIndexCheck(check[0]), String.class);
-                assertThat(String.join("\n", plan)).as(check[0]).contains(check[1]);
-            }
+            assertThat(String.join("\n", one.queryForList("explain " + YaciPreconditions.TX_INDEX_CHECK, String.class)))
+                    .contains("cx_tx_id");
+            assertThat(String.join("\n", one.queryForList("explain " + YaciPreconditions.DATUM_TX_CHECK, String.class)))
+                    .contains("cx_datum_created_at_tx");
         }
     }
 }
