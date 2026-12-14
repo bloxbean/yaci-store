@@ -1,13 +1,12 @@
 package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema;
 
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
-import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.RangeProcessor;
 import lombok.extern.slf4j.Slf4j;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.output.MigrateResult;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -41,9 +40,7 @@ public class SchemaInstaller {
         String yaciSchema = requireSafe(jdbc.queryForObject("SELECT current_schema()", String.class),
                 "the datasource's current schema");
 
-        resetCheckpointOfAFreshSchema(jdbc, schema);
-
-        Flyway.configure()
+        MigrateResult migrated = Flyway.configure()
                 .dataSource(dataSource)
                 .locations(LOCATION)
                 .schemas(schema)
@@ -52,34 +49,16 @@ public class SchemaInstaller {
                 .placeholders(Map.of("schema", schema, "yaci", yaciSchema))
                 .load()
                 .migrate();
+        if (migrated.migrations.stream().anyMatch(m -> "1".equals(m.version))) {
+            // V1 deletes any worker checkpoint left from an earlier install in its own transaction
+            log.info("dbsync-compat schema '{}' created: the worker starts from block 1", schema);
+        }
 
         for (String name : properties.getNameHolderIndexes()) {
             jdbc.execute("CREATE INDEX IF NOT EXISTS " + name + " ON " + schema + ".index_name_holder (x)");
         }
         log.info("dbsync-compat schema '{}' installed over yaci schema '{}', {} name-holder indexes",
                 schema, yaciSchema, properties.getNameHolderIndexes().size());
-    }
-
-    /**
-     * When the schema is about to be installed from scratch (no history table: never installed, or dropped, e.g. after
-     * a draft V1), any checkpoint left in yaci's store_state describes side tables that no longer exist: the worker
-     * would resume there over empty tables. It is deleted, with the watch list recorded for those tables, so the worker
-     * starts from block 1.
-     */
-    private static void resetCheckpointOfAFreshSchema(JdbcTemplate jdbc, String schema) {
-        boolean installed = jdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class,
-                schema + "." + HISTORY_TABLE);
-        boolean hasStoreState = jdbc.queryForObject("SELECT to_regclass('store_state') IS NOT NULL", Boolean.class);
-        if (installed || !hasStoreState) {
-            return;
-        }
-        List<Long> blocks = jdbc.queryForList("SELECT block FROM store_state WHERE state_id = ?", Long.class,
-                RangeProcessor.STATE_ID);
-        if (!blocks.isEmpty()) {
-            jdbc.update("DELETE FROM store_state WHERE state_id = ?", RangeProcessor.STATE_ID);
-            log.warn("dbsync-compat: schema '{}' is installed from scratch but store_state held a checkpoint at block {}; "
-                    + "deleted it, so the worker rebuilds the side tables from block 1", schema, blocks.get(0));
-        }
     }
 
     /** Identifiers go into DDL and SQL text, where they cannot be bound as parameters. */

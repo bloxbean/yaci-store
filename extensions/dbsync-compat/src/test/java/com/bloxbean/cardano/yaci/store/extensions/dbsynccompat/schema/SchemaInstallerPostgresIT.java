@@ -80,6 +80,36 @@ class SchemaInstallerPostgresIT {
                 .isEqualTo(500);
     }
 
+    /** An install that fails keeps the checkpoint: V1 and the reset commit together or not at all. */
+    @Test
+    void aFailedInstallKeepsTheCheckpoint() {
+        jdbc.update("insert into store_state (state_id, block, slot, block_hash) values ('dbsync_compat', 500, 5000, 'aa')");
+        // V1's views read block.epoch_slot
+        jdbc.execute("alter table block rename column epoch_slot to epoch_slot_renamed");
+
+        assertThatThrownBy(() -> new SchemaInstaller(yaciDs, properties()).install()).isInstanceOf(Exception.class);
+        assertThat(jdbc.queryForObject("select count(*) from store_state where state_id = 'dbsync_compat'", Integer.class))
+                .isEqualTo(1);
+
+        // the retry that applies V1 resets it
+        jdbc.execute("alter table block rename column epoch_slot_renamed to epoch_slot");
+        new SchemaInstaller(yaciDs, properties()).install();
+        assertThat(jdbc.queryForObject("select count(*) from store_state where state_id = 'dbsync_compat'", Integer.class))
+                .isZero();
+    }
+
+    /** A schema that exists without the history table is refused, and the checkpoint is kept. */
+    @Test
+    void aSchemaWithoutHistoryIsRefusedAndKeepsTheCheckpoint() {
+        jdbc.update("insert into store_state (state_id, block, slot, block_hash) values ('dbsync_compat', 500, 5000, 'aa')");
+        jdbc.execute("create schema cexplorer");
+        jdbc.execute("create table cexplorer.something (x int)");
+
+        assertThatThrownBy(() -> new SchemaInstaller(yaciDs, properties()).install()).isInstanceOf(Exception.class);
+        assertThat(jdbc.queryForObject("select count(*) from store_state where state_id = 'dbsync_compat'", Integer.class))
+                .isEqualTo(1);
+    }
+
     @Test
     void installsSchemaViewsAndNameHolders() throws Exception {
         new SchemaInstaller(yaciDs, properties("idx_a", "idx_b")).install();

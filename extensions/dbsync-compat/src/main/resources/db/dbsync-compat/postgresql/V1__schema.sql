@@ -169,3 +169,14 @@ SELECT ep.epoch                                   AS epoch_no,
        n.nonce                                    AS nonce
 FROM ${yaci}.epoch_param ep
 LEFT JOIN ${schema}.epoch_nonce n ON n.epoch = ep.epoch;
+
+-- A worker checkpoint left in yaci's store_state describes side tables that no longer exist when V1 is applied (first
+-- install, or after the schema was dropped): the worker would resume there over empty tables. It is deleted in V1's
+-- transaction, so the reset happens exactly when V1 commits; the worker then starts from block 1.
+DO $$
+BEGIN
+  IF to_regclass('${yaci}.store_state') IS NOT NULL THEN
+    DELETE FROM ${yaci}.store_state WHERE state_id = 'dbsync_compat';
+  END IF;
+END
+$$;
