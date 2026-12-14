@@ -81,4 +81,46 @@ class DatumJsonTest {
         assertThatThrownBy(() -> convert("c101")).isInstanceOf(IllegalArgumentException.class); // tag 1
         assertThatThrownBy(() -> convert("6161")).isInstanceOf(IllegalArgumentException.class); // text
     }
+
+    @Test
+    void tagsOnTheWrongTypeAreRejected() {
+        // 102 must be [uint, array]
+        assertThatThrownBy(() -> convert("d86680")).isInstanceOf(IllegalArgumentException.class);       // []
+        assertThatThrownBy(() -> convert("d8668101")).isInstanceOf(IllegalArgumentException.class);     // [1]
+        assertThatThrownBy(() -> convert("d8668301808" + "0")).isInstanceOf(IllegalArgumentException.class); // 3 elements
+        assertThatThrownBy(() -> convert("d8668241aa80")).isInstanceOf(IllegalArgumentException.class); // [bytes, []]
+        assertThatThrownBy(() -> convert("d866820101")).isInstanceOf(IllegalArgumentException.class);   // [1, 1]
+        assertThatThrownBy(() -> convert("d866822080")).isInstanceOf(IllegalArgumentException.class);   // [-1, []]
+        // 2 and 3 must wrap bytes
+        assertThatThrownBy(() -> convert("c201")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> convert("c380")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> convert("c3a0")).isInstanceOf(IllegalArgumentException.class);
+        for (String hex : new String[]{"d87941aa", "d87901", "d9050001", "d87fa0", "d9050041aa"}) {
+            assertThatThrownBy(() -> convert(hex)).as(hex).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void nestedTagsOnTheWrongTypeAreRejected() {
+        assertThatThrownBy(() -> convert("d8799fd87901ff")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> convert("81c201")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void trailingOrMultipleTopLevelItemsAreRejected() {
+        assertThatThrownBy(() -> convert("d87980f5")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> convert("d87980d87980")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> convert("0101")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> convert("")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void deepNestingIsRejectedNotAStackOverflow() {
+        StringBuilder hex = new StringBuilder();
+        for (int i = 0; i < 500_000; i++) {
+            hex.append("81");
+        }
+        hex.append("01");
+        assertThatThrownBy(() -> convert(hex.toString())).isInstanceOf(IllegalArgumentException.class);
+    }
 }

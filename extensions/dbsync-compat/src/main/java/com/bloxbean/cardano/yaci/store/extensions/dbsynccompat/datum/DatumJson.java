@@ -19,6 +19,7 @@ import co.nstant.in.cbor.model.Special;
 import co.nstant.in.cbor.model.Tag;
 
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 
 /** Converts a datum's CBOR to db-sync's "detailed schema" JSON ({@code datum.value}). */
@@ -35,29 +36,36 @@ public final class DatumJson {
         try {
             // PlutusData.deserialize silently ignores tags it does not know (a tagged int comes back as a plain int),
             // so check the raw CBOR first.
-            for (DataItem item : CborDecoder.decode(cbor)) {
-                checkTags(item);
+            List<DataItem> items = CborDecoder.decode(cbor);
+            if (items.size() != 1) {
+                throw new IllegalArgumentException("expected exactly one CBOR item, found " + items.size());
             }
+            checkTags(items.get(0));
             data = PlutusData.deserialize(cbor);
         } catch (IllegalArgumentException e) {
             throw e;
+        } catch (StackOverflowError e) {
+            throw new IllegalArgumentException("datum nesting too deep", e);
         } catch (Exception e) {
             throw new IllegalArgumentException("not Plutus data: " + e.getMessage(), e);
         }
         try {
             return MAPPER.writeValueAsString(convert(data));
+        } catch (StackOverflowError e) {
+            throw new IllegalArgumentException("datum nesting too deep", e);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalArgumentException(e);
         }
     }
 
-    /** Only the tags Plutus data uses: 2/3 bignums, 102 and 121..127 and 1280..1400 constructors. */
+    /** Only the tags Plutus data uses (2/3 bignums, 102, 121..127, 1280..1400 constructors), each on the right type. */
     private static void checkTags(DataItem item) {
-        for (Tag t = item.getTag(); t != null; t = t.getTag()) {
-            long v = t.getValue();
-            if (!(v == 2 || v == 3 || v == 102 || (v >= 121 && v <= 127) || (v >= 1280 && v <= 1400))) {
-                throw new IllegalArgumentException("unexpected CBOR tag " + v);
+        Tag tag = item.getTag();
+        if (tag != null) {
+            if (tag.getTag() != null) {
+                throw new IllegalArgumentException("nested CBOR tags are not Plutus data");
             }
+            checkTagWrapsRightType(tag.getValue(), item);
         }
         if (item == Special.BREAK) {
             return; // terminator of an indefinite-length array, map or string
@@ -76,6 +84,33 @@ public final class DatumJson {
                 checkTags(m.get(k));
             }
         }
+    }
+
+    private static void checkTagWrapsRightType(long tag, DataItem item) {
+        if (tag == 2 || tag == 3) {
+            if (item.getMajorType() != MajorType.BYTE_STRING) {
+                throw new IllegalArgumentException("CBOR tag " + tag + " must wrap a byte string");
+            }
+        } else if ((tag >= 121 && tag <= 127) || (tag >= 1280 && tag <= 1400)) {
+            if (item.getMajorType() != MajorType.ARRAY) {
+                throw new IllegalArgumentException("CBOR tag " + tag + " must wrap an array");
+            }
+        } else if (tag == 102) {
+            List<DataItem> parts = item instanceof Array a ? elements(a) : null;
+            if (parts == null || parts.size() != 2
+                    || parts.get(0).getMajorType() != MajorType.UNSIGNED_INTEGER
+                    || parts.get(0).getTag() != null
+                    || parts.get(1).getMajorType() != MajorType.ARRAY) {
+                throw new IllegalArgumentException("CBOR tag 102 must wrap [unsigned int, array]");
+            }
+        } else {
+            throw new IllegalArgumentException("unexpected CBOR tag " + tag);
+        }
+    }
+
+    /** Array elements without the BREAK terminator of an indefinite-length array. */
+    private static List<DataItem> elements(Array a) {
+        return a.getDataItems().stream().filter(i -> i != Special.BREAK).toList();
     }
 
     private static com.fasterxml.jackson.databind.JsonNode convert(PlutusData d) {
