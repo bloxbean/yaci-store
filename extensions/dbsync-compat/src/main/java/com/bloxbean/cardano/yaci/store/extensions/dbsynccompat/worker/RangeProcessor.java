@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import javax.sql.DataSource;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Brings the side tables forward over one block range, reading yaci's committed tables with SQL. Everything a range
@@ -25,6 +26,9 @@ import java.util.Map;
  * {@code StoreStateService}: that service is JPA-backed, and plain JDBC on the same connection is atomic with the
  * side rows under any transaction manager. The same transaction records the range's block hashes in
  * {@code recent_block}, where {@link RollbackHandler} finds fork points (see {@link CheckpointStore}).
+ *
+ * <p>The stored checkpoint is read with a row lock first and must be {@code from}: a compare-and-set, so a process
+ * that lost the worker lock cannot move it backwards.
  *
  * <p>The range is processed only if yaci's block at {@code from} still has {@code from}'s hash, read in the same
  * snapshot: a rollback yaci commits after the last {@link RollbackHandler#check} would otherwise stack new-chain
@@ -64,7 +68,8 @@ public class RangeProcessor {
      * Processes blocks {@code from.block + 1 .. toBlock} and saves the checkpoint at {@code toBlock}.
      *
      * @return the new checkpoint; {@code from} itself when {@code toBlock <= from.block}
-     * @throws ChainMovedException if {@code toBlock} is beyond yaci's highest block (yaci rolled back after the
+     * @throws ChainMovedException if the stored checkpoint is not {@code from} (block 0: no checkpoint or one at
+     *                             block 0), {@code toBlock} is beyond yaci's highest block (yaci rolled back after the
      *                             cursor was read), or yaci's block at {@code from.block} (above 0) no longer has
      *                             {@code from.blockHash}; nothing is written
      */
@@ -76,6 +81,17 @@ public class RangeProcessor {
     }
 
     private Checkpoint processInTransaction(Checkpoint from, long toBlock) {
+        // compare-and-set: the stored checkpoint, locked until commit, must be the one the batch starts from, so a
+        // worker that lost its lock (and works from a stale checkpoint) can never move it backwards
+        Checkpoint stored = checkpoints.loadForUpdate();
+        boolean unchanged = from.block() <= 0
+                ? stored.block() <= 0
+                : stored.block() == from.block() && Objects.equals(stored.blockHash(), from.blockHash());
+        if (!unchanged) {
+            throw new ChainMovedException("the stored checkpoint is at block " + stored.block() + " (" + stored.blockHash()
+                    + "), not at the batch's start block " + from.block() + " (" + from.blockHash()
+                    + "): another worker moved it");
+        }
         if (from.block() > 0) {
             String yaciHash = checkpoints.yaciHash(from.block());
             if (yaciHash == null || !yaciHash.equals(from.blockHash())) {

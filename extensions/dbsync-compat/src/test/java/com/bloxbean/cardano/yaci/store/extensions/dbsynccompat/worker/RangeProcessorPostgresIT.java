@@ -177,7 +177,7 @@ class RangeProcessorPostgresIT {
                     + "values (?, ?, 12, 0, 120, 'addr_test1other', 1, ?::jsonb)", tx, o[0], o[1]);
         }
 
-        processor.process(new Checkpoint(11, 110, blockHash(11)), 12);
+        processor.process(storedCheckpoint(11), 12);
 
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "select output_index, position, ident, id, tx_out_id from cexplorer.watched_asset_output order by output_index, position");
@@ -272,7 +272,7 @@ class RangeProcessorPostgresIT {
         jdbc.update("insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_addr, lovelace_amount, amounts, inline_datum) "
                 + "values (?, 0, 13, 0, 130, ?, 1, '[{\"unit\":\"lovelace\",\"quantity\":1}]', 'f5')", tx, WATCHED_ADDRESS);
 
-        Checkpoint cp = processor.process(new Checkpoint(12, 120, blockHash(12)), 13);
+        Checkpoint cp = processor.process(storedCheckpoint(12), 13);
 
         assertThat(cp.block()).isEqualTo(13);
         String hash = HexFormat.of().formatHex(Blake2bUtil.blake2bHash256(new byte[]{(byte) 0xf5}));
@@ -283,7 +283,7 @@ class RangeProcessorPostgresIT {
 
     @Test
     void emptyBlocks() {
-        Checkpoint cp = processor.process(new Checkpoint(10, 100, blockHash(10)), 15);
+        Checkpoint cp = processor.process(storedCheckpoint(10), 15);
 
         assertThat(cp).isEqualTo(new Checkpoint(15, 150, blockHash(15)));
         assertThat(count("multi_asset") + count("watched_asset_output") + count("watched_tx_in") + count("datum")).isZero();
@@ -311,6 +311,29 @@ class RangeProcessorPostgresIT {
         // a checkpoint block yaci no longer has at all is rejected too
         jdbc.update("delete from block where number = 10");
         assertThatThrownBy(() -> processor.process(cp, 20)).isInstanceOf(ChainMovedException.class);
+
+        assertThat(sideTables()).isEqualTo(before);
+        assertThat(count("recent_block")).isEqualTo(10);
+        assertThat(jdbc.queryForMap("select block, slot, block_hash, data from store_state")).isEqualTo(stateBefore);
+    }
+
+    /**
+     * The checkpoint moves only from where the batch started: a worker that lost its lock (a stale checkpoint) cannot
+     * move it backwards, which would make every later batch hit unique violations.
+     */
+    @Test
+    void batchFromAStaleCheckpointIsRejected() {
+        Checkpoint stale = processor.process(GENESIS, 5);
+        processor.process(stale, 10); // another worker advanced meanwhile
+        Map<String, List<Map<String, Object>>> before = sideTables();
+        Map<String, Object> stateBefore = jdbc.queryForMap("select block, slot, block_hash, data from store_state");
+
+        assertThatThrownBy(() -> processor.process(stale, 8)).isInstanceOf(ChainMovedException.class)
+                .hasMessageContaining("block 10");
+        assertThatThrownBy(() -> processor.process(GENESIS, 3)).isInstanceOf(ChainMovedException.class);
+        // same number, other hash
+        assertThatThrownBy(() -> processor.process(new Checkpoint(10, 100, "ff".repeat(32)), 12))
+                .isInstanceOf(ChainMovedException.class);
 
         assertThat(sideTables()).isEqualTo(before);
         assertThat(count("recent_block")).isEqualTo(10);
@@ -399,6 +422,14 @@ class RangeProcessorPostgresIT {
 
     static NonceWriter nonceWriter(DriverManagerDataSource ds, DbSyncCompatProperties properties) {
         return new NonceWriter(ds, properties.getSchema(), PreviewNonceFixture.calculator(), PreviewNonceFixture.genesis());
+    }
+
+    /** The checkpoint at block {@code n}, stored as a worker that processed blocks 1..n would have left it. */
+    private Checkpoint storedCheckpoint(long n) {
+        Checkpoint cp = new Checkpoint(n, n * 10, blockHash(n));
+        jdbc.update("insert into store_state (state_id, block, slot, block_hash, data) values ('dbsync_compat', ?, ?, ?, '{}')",
+                cp.block(), cp.slot(), cp.blockHash());
+        return cp;
     }
 
     private static String blockHash(long n) {
