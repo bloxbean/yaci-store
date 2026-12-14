@@ -4,6 +4,7 @@ import com.bloxbean.cardano.yaci.store.starter.dbsynccompat.DbSyncCompatAutoConf
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.time.Duration;
 
@@ -25,17 +26,19 @@ class DbSyncCompatConfigurationTest {
 
     @Test
     void enabled_bindsProperties() {
-        runner.withPropertyValues(
+        // the enabled module's beans need yaci's DataSource, StoreProperties and GenesisConfig; nothing connects here
+        DbSyncCompatWiringPostgresIT.runner(new DriverManagerDataSource("jdbc:postgresql://localhost:1/none"))
+                .withPropertyValues(
                         "store.dbsync-compat.enabled=true",
                         "store.dbsync-compat.watch.addresses=addr_test1a,addr_test1b",
-                        "store.dbsync-compat.watch.policies=ab12")
+                        "store.dbsync-compat.watch.policies=abababababababababababababababababababababababababababab")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(DbSyncCompatConfiguration.class);
                     DbSyncCompatProperties properties = context.getBean(DbSyncCompatProperties.class);
                     assertThat(properties.isEnabled()).isTrue();
                     assertThat(properties.getWatchAddresses()).containsExactly("addr_test1a", "addr_test1b");
-                    assertThat(properties.getWatchPolicies()).containsExactly("ab12");
+                    assertThat(properties.getWatchPolicies()).containsExactly("abababababababababababababababababababababababababababab");
                     assertThat(properties.getSchema()).isEqualTo("cexplorer");
                     assertThat(properties.getWorkerBatchBlocks()).isEqualTo(500);
                     assertThat(properties.getWorkerRetryBackoff()).isEqualTo(Duration.ofSeconds(30));

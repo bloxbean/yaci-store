@@ -2,6 +2,8 @@ package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import javax.sql.DataSource;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,21 +13,61 @@ import java.util.Optional;
  * caller's transaction, so they move atomically with the side rows they cover.
  *
  * <p>The checkpoint is the extension's row in yaci's {@code store_state} (state_id {@value #STATE_ID}); its
- * {@code data} is a JSON object owned by the extension, created as {@code {}} and never overwritten here. The hashes
+ * {@code data} is a JSON object owned by the extension, created as {@code {}}; checkpoint writes never touch it, and
+ * {@link #recordError}/{@link #clearError} change only its {@code lastError} key (and {@code status}). The hashes
  * of the newest {@value #RECENT_BLOCK_LIMIT} processed blocks are in the side table {@code recent_block}.
  */
-class CheckpointStore {
+public class CheckpointStore {
 
     static final String STATE_ID = "dbsync_compat";
     /** Cardano's security parameter k: no rollback goes deeper. */
     static final int RECENT_BLOCK_LIMIT = 2160;
+    /** {@code store_state.status} while the worker is retrying after a failure; null otherwise. */
+    static final String RETRYING = "RETRYING";
 
     private final JdbcTemplate jdbc;
     private final String schema;
 
+    public CheckpointStore(DataSource dataSource, String schema) {
+        this(new JdbcTemplate(dataSource), schema);
+    }
+
     CheckpointStore(JdbcTemplate jdbc, String schema) {
         this.jdbc = jdbc;
         this.schema = schema;
+    }
+
+    /** The saved checkpoint, or block 0 (nothing processed) when there is none yet. */
+    Checkpoint load() {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT block, slot, block_hash FROM store_state WHERE state_id = ?", STATE_ID);
+        if (rows.isEmpty() || rows.get(0).get("block") == null) {
+            return new Checkpoint(0, 0, null);
+        }
+        Map<String, Object> r = rows.get(0);
+        Number slot = (Number) r.get("slot");
+        return new Checkpoint(((Number) r.get("block")).longValue(), slot == null ? 0 : slot.longValue(),
+                (String) r.get("block_hash"));
+    }
+
+    /**
+     * Records a failed iteration: {@code data.lastError} and status {@value #RETRYING}, keeping the other keys of
+     * {@code data} and the checkpoint columns. Creates the row (without a checkpoint) if there is none.
+     */
+    void recordError(String error) {
+        jdbc.update("INSERT INTO store_state (state_id, status, data, update_datetime) "
+                        + "VALUES (?, '" + RETRYING + "', jsonb_build_object('lastError', ?::text)::text, now()) "
+                        + "ON CONFLICT (state_id) DO UPDATE SET status = EXCLUDED.status, "
+                        + "  data = (coalesce(nullif(store_state.data, '')::jsonb, '{}'::jsonb) || EXCLUDED.data::jsonb)::text, "
+                        + "  update_datetime = EXCLUDED.update_datetime",
+                STATE_ID, error);
+    }
+
+    /** Clears what {@link #recordError} set, keeping the other keys of {@code data}; no write when nothing is set. */
+    void clearError() {
+        jdbc.update("UPDATE store_state SET status = NULL, "
+                + "  data = (coalesce(nullif(data, '')::jsonb, '{}'::jsonb) - 'lastError')::text, update_datetime = now() "
+                + "WHERE state_id = ? AND (status IS NOT NULL OR nullif(data, '')::jsonb -> 'lastError' IS NOT NULL)", STATE_ID);
     }
 
     /** yaci's hash of block {@code number}, or null if yaci has no such block. */

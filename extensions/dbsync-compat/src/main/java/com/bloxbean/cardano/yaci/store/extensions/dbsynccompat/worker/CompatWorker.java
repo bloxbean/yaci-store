@@ -1,0 +1,297 @@
+package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
+
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.DbSyncCompatProperties;
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.ConcurrencyFailureException;
+
+import java.sql.SQLException;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * The one thread that keeps the side tables current, outside yaci's block transaction. Each iteration:
+ * <ol>
+ *     <li>hold the cross-process {@link WorkerLock}, or stand by;</li>
+ *     <li>until the {@code cx_*} indexes exist, build them ({@link IndexBuilder}) and advance nothing;</li>
+ *     <li>{@link WatchListSync#sync()};</li>
+ *     <li>{@link RollbackHandler#check} the checkpoint against yaci's chain;</li>
+ *     <li>{@link RangeProcessor#process} up to {@code min(checkpoint + batch, cursor_)} — never past yaci's committed
+ *     block;</li>
+ *     <li>loop at once while behind; at yaci's block, sleep until woken ({@link WakeUpListener}) or the idle wait
+ *     (5 s) passes.</li>
+ * </ol>
+ * No exception leaves the loop. {@link ChainMovedException} (yaci rolled back between the check and the batch) and
+ * Postgres serialization failures are retried at once, a bounded number of times in a row; anything else is recorded
+ * in {@code store_state.data.lastError}, sets {@link WorkerStatus.State#RETRYING} and is retried from the same
+ * checkpoint after {@code worker.retry-backoff}, doubling up to 10 minutes. The next success clears the error.
+ *
+ * <p>Not auto-started: the schema installer starts it once the schema exists. {@link #stop()} interrupts the thread
+ * and joins it.
+ */
+@Slf4j
+public class CompatWorker implements SmartLifecycle {
+
+    static final Duration DEFAULT_IDLE_WAIT = Duration.ofSeconds(5);
+    static final Duration MAX_BACKOFF = Duration.ofMinutes(10);
+    static final Duration STOP_TIMEOUT = Duration.ofSeconds(30);
+    /** Prompt retries in a row (chain moved, serialization failure) before they back off like any other error. */
+    static final int MAX_PROMPT_RETRIES = 10;
+    static final String LOCK_HELD = "another instance holds the dbsync-compat worker lock";
+    private static final int MAX_ERROR_LENGTH = 2000;
+
+    private final WorkerLock lock;
+    private final IndexBuilder indexBuilder;
+    private final WatchListSync watchListSync;
+    private final RollbackHandler rollbackHandler;
+    private final RangeProcessor rangeProcessor;
+    private final CheckpointStore checkpoints;
+    private final CursorReader cursor;
+    private final int batchBlocks;
+    private final Duration initialBackoff;
+
+    private final Semaphore wake = new Semaphore(0);
+    private final AtomicLong wakeUps = new AtomicLong();
+    private volatile Duration idleWait = DEFAULT_IDLE_WAIT;
+    private volatile WorkerStatus status = new WorkerStatus(WorkerStatus.State.BUILDING_INDEXES, 0, 0, null);
+    private volatile boolean running;
+
+    // guarded by this
+    private Thread thread;
+    private CountDownLatch stopSignal;
+
+    // touched only by the worker thread
+    private boolean indexesReady;
+    private boolean errorMayBeStored = true;
+    private Duration backoff;
+    private int promptRetries;
+
+    public CompatWorker(DbSyncCompatProperties properties, WorkerLock lock, IndexBuilder indexBuilder,
+                        WatchListSync watchListSync, RollbackHandler rollbackHandler, RangeProcessor rangeProcessor,
+                        CheckpointStore checkpoints, CursorReader cursor) {
+        this.lock = lock;
+        this.indexBuilder = indexBuilder;
+        this.watchListSync = watchListSync;
+        this.rollbackHandler = rollbackHandler;
+        this.rangeProcessor = rangeProcessor;
+        this.checkpoints = checkpoints;
+        this.cursor = cursor;
+        this.batchBlocks = Math.max(1, properties.getWorkerBatchBlocks());
+        Duration b = properties.getWorkerRetryBackoff();
+        this.initialBackoff = b == null || b.isNegative() || b.isZero() ? Duration.ofSeconds(30) : b;
+        this.backoff = initialBackoff;
+    }
+
+    public WorkerStatus status() {
+        return status;
+    }
+
+    /** Asks the worker to look at yaci's tables now. Never blocks, never throws; extra signals coalesce. */
+    public void wakeUp() {
+        wakeUps.incrementAndGet();
+        if (wake.availablePermits() == 0) {
+            wake.release();
+        }
+    }
+
+    @Override
+    public synchronized void start() {
+        if (running) {
+            return;
+        }
+        if (thread != null && thread.isAlive()) {
+            log.warn("dbsync-compat: the previous worker thread has not stopped yet; not starting a second one");
+            return;
+        }
+        running = true;
+        CountDownLatch signal = new CountDownLatch(1);
+        stopSignal = signal;
+        thread = new Thread(() -> run(signal), "dbsync-compat-worker");
+        thread.setDaemon(true);
+        thread.start();
+        log.info("dbsync-compat: worker started (batch {} blocks, retry backoff {})", batchBlocks, initialBackoff);
+    }
+
+    @Override
+    public void stop() {
+        Thread t;
+        synchronized (this) {
+            if (!running) {
+                return;
+            }
+            running = false;
+            t = thread;
+            stopSignal.countDown();
+        }
+        wake.release();
+        t.interrupt();
+        try {
+            t.join(STOP_TIMEOUT.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (t.isAlive()) {
+            log.warn("dbsync-compat: the worker thread did not stop within {}; it exits after its current statement",
+                    STOP_TIMEOUT);
+        }
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+
+    /** Started by the schema installer once the schema exists, not by the context refresh. */
+    @Override
+    public boolean isAutoStartup() {
+        return false;
+    }
+
+    private void run(CountDownLatch stopSignal) {
+        try {
+            while (running) {
+                Thread.interrupted(); // a stray interrupt must not turn every wait below into a busy loop
+                try {
+                    if (iterate()) {
+                        idle();
+                    }
+                } catch (Throwable t) {
+                    if (!running) {
+                        break;
+                    }
+                    failed(t, stopSignal);
+                }
+            }
+        } finally {
+            lock.release();
+            log.info("dbsync-compat: worker stopped");
+        }
+    }
+
+    /** @return true when there is nothing more to do until yaci commits again */
+    private boolean iterate() throws SQLException {
+        if (!lock.tryAcquire()) {
+            setStatus(WorkerStatus.State.STANDBY, LOCK_HELD);
+            return true;
+        }
+        if (!indexesReady) {
+            String previous = status.lastError();
+            setStatus(WorkerStatus.State.BUILDING_INDEXES, LOCK_HELD.equals(previous) ? null : previous);
+            if (!indexBuilder.ready() && !indexBuilder.buildMissing()) {
+                throw new IllegalStateException("building the cx_* indexes failed (see the log); retrying");
+            }
+            indexesReady = true;
+        }
+        watchListSync.sync();
+
+        Checkpoint cp = checkpoints.load();
+        Optional<Checkpoint> fork = rollbackHandler.check(cp);
+        if (fork.isPresent()) {
+            cp = fork.get();
+        }
+        long committed = cursor.highestBlock().orElse(0);
+        long to = Math.min(cp.block() + batchBlocks, committed);
+        if (to > cp.block()) {
+            cp = rangeProcessor.process(cp, to);
+        }
+        long lag = Math.max(0, committed - cp.block());
+        succeeded();
+        status = new WorkerStatus(lag == 0 ? WorkerStatus.State.CURRENT : WorkerStatus.State.CATCHING_UP,
+                cp.block(), lag, null);
+        return lag == 0;
+    }
+
+    private void succeeded() {
+        if (errorMayBeStored) {
+            checkpoints.clearError();
+            errorMayBeStored = false;
+        }
+        backoff = initialBackoff;
+        promptRetries = 0;
+    }
+
+    private void failed(Throwable t, CountDownLatch stopSignal) {
+        if (isPromptRetry(t) && promptRetries < MAX_PROMPT_RETRIES) {
+            promptRetries++;
+            log.info("dbsync-compat: {}; checking again now", t.getMessage());
+            return;
+        }
+        promptRetries = 0;
+        String error = describe(t);
+        setStatus(WorkerStatus.State.RETRYING, error);
+        log.warn("dbsync-compat: worker iteration failed, retrying in {}: {}", backoff, error, t);
+        try {
+            checkpoints.recordError(error);
+            errorMayBeStored = true;
+        } catch (RuntimeException e) {
+            log.warn("dbsync-compat: could not record the error in store_state: {}", e.toString());
+        }
+        await(stopSignal, backoff);
+        Duration doubled = backoff.multipliedBy(2);
+        backoff = doubled.compareTo(MAX_BACKOFF) > 0 ? MAX_BACKOFF : doubled;
+    }
+
+    /** yaci rolled back under the batch, or Postgres aborted it for a concurrent update: normal, retry at once. */
+    static boolean isPromptRetry(Throwable t) {
+        for (Throwable c = t; c != null; c = c.getCause() == c ? null : c.getCause()) {
+            if (c instanceof ChainMovedException || c instanceof ConcurrencyFailureException) {
+                return true;
+            }
+            if (c instanceof SQLException sql && ("40001".equals(sql.getSQLState()) || "40P01".equals(sql.getSQLState()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String describe(Throwable t) {
+        Throwable root = NestedExceptionUtils.getMostSpecificCause(t);
+        String s = root == t ? t.toString() : t + "; caused by " + root;
+        return s.length() > MAX_ERROR_LENGTH ? s.substring(0, MAX_ERROR_LENGTH) : s;
+    }
+
+    private void setStatus(WorkerStatus.State state, String lastError) {
+        WorkerStatus s = status;
+        status = new WorkerStatus(state, s.checkpointBlock(), s.lagBlocks(), lastError);
+    }
+
+    /** Sleeps until woken, stopped or the idle wait passes. */
+    private void idle() {
+        try {
+            if (wake.tryAcquire(idleWait.toMillis(), TimeUnit.MILLISECONDS)) {
+                wake.drainPermits();
+            }
+        } catch (InterruptedException e) {
+            // stop() interrupts; the loop checks running
+        }
+    }
+
+    /** Sleeps for the backoff; wake-ups do not cut it short, stop() does. */
+    private static void await(CountDownLatch stopSignal, Duration d) {
+        try {
+            stopSignal.await(d.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            // stop() interrupts; the loop checks running
+        }
+    }
+
+    // ---- test hooks ----
+
+    void setIdleWait(Duration idleWait) {
+        this.idleWait = idleWait;
+    }
+
+    long wakeUps() {
+        return wakeUps.get();
+    }
+
+    synchronized boolean threadAlive() {
+        return thread != null && thread.isAlive();
+    }
+}

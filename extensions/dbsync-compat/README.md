@@ -47,6 +47,25 @@ All under `store.dbsync-compat`.
 
 The module's own migrations live in `db/dbsync-compat/postgresql` and run only when the module is enabled.
 
+## Worker
+
+One background thread keeps the side tables current; it never runs inside yaci-store's block transaction and never
+stops yaci-store's sync. It starts once the module's schema is installed and, in a loop:
+
+1. takes a PostgreSQL session advisory lock (keyed by `schema`), so only one yaci-store instance on the database
+   works; the others report `STANDBY` and take over when the lock frees;
+2. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist;
+3. checks its checkpoint (`store_state` row `dbsync_compat`) against yaci-store's block hashes and rolls the side
+   tables back to the fork point if they differ;
+4. processes the next `worker.batch-blocks` blocks, never past yaci-store's committed block (`cursor_`), in one
+   transaction with the checkpoint;
+5. loops at once while behind; at yaci-store's block it sleeps until yaci-store commits a block or a rollback, or for
+   5 seconds.
+
+A failed iteration is retried from the same checkpoint after `worker.retry-backoff` (doubling, capped at 10 minutes),
+with the error in `store_state.data.lastError` and `store_state.status = 'RETRYING'` until the next success. A
+rollback by yaci-store during a batch, and PostgreSQL serialization failures, are retried at once.
+
 ## Epoch nonce
 
 `epoch_param.nonce` comes from the side table `epoch_nonce`, which the worker fills as it passes each epoch boundary,
