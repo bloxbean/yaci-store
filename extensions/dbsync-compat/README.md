@@ -168,7 +168,8 @@ stops yaci-store's sync. It starts once yaci-store has started (after yaci-store
    fails yaci-store's startup;
 3. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist. Then, once per
    process and never as a gate, it runs `ANALYZE` on `block` and `transaction` when their expression indexes have
-   no statistics yet (autovacuum gathers them only after a tenth of a table changes). This is hygiene for the
+   no statistics yet (autovacuum gathers them only after a tenth of a table changes). `datum` needs none:
+   `cx_datum_created_at_tx` indexes a plain column, so `datum`'s own column statistics cover it. This is hygiene for the
    planner's estimates of `tx.id = x` and `block_no` lookups; it does not keep the consumer's queries off the chain
    walk, which is what the consumer setting below is for. Each `ANALYZE` runs in its own transaction with
    `lock_timeout` 5 s: when a lock is held elsewhere it is tried again on a later iteration, at most once a minute,

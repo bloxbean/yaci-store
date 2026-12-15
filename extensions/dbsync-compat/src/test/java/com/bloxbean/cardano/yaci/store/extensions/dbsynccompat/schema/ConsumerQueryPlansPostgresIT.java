@@ -184,16 +184,7 @@ class ConsumerQueryPlansPostgresIT {
     void everyConsumerQueryReadsRowsBoundedByTheWatchedRows() throws Exception {
         Map<String, String> queries = queries();
         List<String[]> cases = watchedRowCases();
-        cases.add(new String[]{"latest_block", "-", ""});
-        cases.add(new String[]{"blocks_by_numbers", "-", "290000, 290010"});
-        cases.add(new String[]{"highest_block", "-", "290100, 5795000, 5805000, "
-                + "to_timestamp(5801000) at time zone 'UTC' - interval '2 hours', "
-                + "to_timestamp(5801000) at time zone 'UTC' + interval '2 hours'"});
-        cases.add(new String[]{"latest_stable_epoch", "-", "2160"});
-        cases.add(new String[]{"max_tx_size", "-", "250000"});
-        cases.add(new String[]{"block_info_for_tx_hash", "-", "decode(md5('t250001/0') || md5('u250001/0'), 'hex')"});
-        cases.add(new String[]{"low_bounds", "-", "250000"});
-        cases.add(new String[]{"high_bounds", "-", "250000"});
+        cases.addAll(chainCases());
         Map<String, String> violations = new TreeMap<>();
         try (Connection c = yaciDs.getConnection()) {
             c.setAutoCommit(false);
@@ -215,8 +206,8 @@ class ConsumerQueryPlansPostgresIT {
      *
      * <p>The trap is shown with Postgres's default (enable_incremental_sort on): the walk is there. With the consumer's
      * required setting (enable_incremental_sort off, README "Consumer settings") it is gone, and every query that
-     * starts from watched rows reads rows bounded by them within the time cap. governance_body_utxo has the same shape,
-     * but its join on tx_out.data_hash (a coalesce of address_utxo's hash and a datum subquery) caps its estimate at
+     * starts from watched rows reads rows bounded by them within the time cap, as does every query that does not.
+     * governance_body_utxo has the same shape, but its join on tx_out.data_hash (a coalesce of address_utxo's hash and a datum subquery) caps its estimate at
      * one row in 200, so no pinned statistic makes it walk here; it is checked bounded with the setting.
      */
     @Test
@@ -229,7 +220,10 @@ class ConsumerQueryPlansPostgresIT {
             one.execute("alter table cexplorer.watched_asset_output alter column ident set (n_distinct = 1)");
             one.execute("analyze cexplorer.watched_asset_output");
 
-            // the trap, with Postgres's default
+            // the trap, with Postgres's default. token_utxo_for_epoch only: governance_body_utxo has the same shape,
+            // but its join on tx_out.data_hash (coalesce of address_utxo's hash and a datum subquery) caps its join
+            // estimate at one row in 200, so no pinned statistic makes the walk look cheap in this fixture
+            // (tried: ident, multi_asset.policy, address_utxo.owner_addr down to n_distinct 1, datum.hash, reltuples).
             assertThat(one.queryForObject("show enable_incremental_sort", String.class)).isEqualTo("on");
             for (String args : List.of(BIG_IDENT + ", 54", OLD_IDENT + ", " + TIP_EPOCH, FEW_IDENT + ", 60")) {
                 JsonNode plan = plan(one, "token_utxo_for_epoch", queries.get("token_utxo_for_epoch"), args);
@@ -239,7 +233,9 @@ class ConsumerQueryPlansPostgresIT {
             }
 
             one.execute("set enable_incremental_sort = off");
-            runBounded(one, queries, watchedRowCases(), violations, true);
+            List<String[]> cases = watchedRowCases();
+            cases.addAll(chainCases()); // the setting must not cost the queries that never start from watched rows
+            runBounded(one, queries, cases, violations, true);
             c.rollback();
         }
         assertThat(violations).as("with enable_incremental_sort off: queries walking the chain, reading rows beyond the "
@@ -341,6 +337,25 @@ class ConsumerQueryPlansPostgresIT {
             }
         }
         return false;
+    }
+
+    /**
+     * The queries that do not start from watched rows (the tip, blocks by number or slot, epoch parameters, a block by
+     * a transaction hash, the id bounds of a block): {name, "-", arguments}.
+     */
+    private static List<String[]> chainCases() {
+        List<String[]> cases = new ArrayList<>();
+        cases.add(new String[]{"latest_block", "-", ""});
+        cases.add(new String[]{"blocks_by_numbers", "-", "290000, 290010"});
+        cases.add(new String[]{"highest_block", "-", "290100, 5795000, 5805000, "
+                + "to_timestamp(5801000) at time zone 'UTC' - interval '2 hours', "
+                + "to_timestamp(5801000) at time zone 'UTC' + interval '2 hours'"});
+        cases.add(new String[]{"latest_stable_epoch", "-", "2160"});
+        cases.add(new String[]{"max_tx_size", "-", "250000"});
+        cases.add(new String[]{"block_info_for_tx_hash", "-", "decode(md5('t250001/0') || md5('u250001/0'), 'hex')"});
+        cases.add(new String[]{"low_bounds", "-", "250000"});
+        cases.add(new String[]{"high_bounds", "-", "250000"});
+        return cases;
     }
 
     /**

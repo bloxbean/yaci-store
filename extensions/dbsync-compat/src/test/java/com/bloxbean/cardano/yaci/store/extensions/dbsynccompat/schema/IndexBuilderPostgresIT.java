@@ -4,13 +4,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import javax.sql.DataSource;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.time.Duration;
 import java.util.List;
 
@@ -139,6 +146,50 @@ class IndexBuilderPostgresIT {
      * does not own with a WARNING. A builder that does not own the cx_* indexes reports NOT_OWNER once and never
      * tries again; its indexes are still ready.
      */
+    /**
+     * gatherStatistics holds one connection at a time and hands it back in autocommit, on every path (a pool reuses it
+     * for yaci's own work).
+     */
+    @Test
+    void statisticsUseOneConnectionAndHandItBackInAutocommit() throws Exception {
+        seedRowsWithoutExpressionStatistics();
+        assertThat(builder.buildMissing()).isTrue();
+        AtomicInteger open = new AtomicInteger();
+        AtomicInteger maxOpen = new AtomicInteger();
+        List<Boolean> autoCommitOnClose = new CopyOnWriteArrayList<>();
+        DataSource tracking = new DelegatingDataSource(yaciDs) {
+            @Override
+            public Connection getConnection() throws SQLException {
+                Connection target = super.getConnection();
+                maxOpen.accumulateAndGet(open.incrementAndGet(), Math::max);
+                return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Connection.class},
+                        (proxy, method, args) -> {
+                            if (method.getName().equals("close")) {
+                                autoCommitOnClose.add(target.getAutoCommit());
+                                open.decrementAndGet();
+                            }
+                            try {
+                                return method.invoke(target, args);
+                            } catch (InvocationTargetException e) {
+                                throw e.getCause();
+                            }
+                        });
+            }
+        };
+        IndexBuilder quick = new IndexBuilder(tracking, Duration.ofMillis(300), Duration.ZERO);
+
+        try (Connection holder = yaciDs.getConnection()) {
+            holder.setAutoCommit(false);
+            holder.createStatement().execute("lock table transaction in share update exclusive mode");
+            assertThat(quick.gatherStatistics()).isEqualTo(IndexBuilder.StatisticsState.PENDING);
+            holder.rollback();
+        }
+        assertThat(quick.gatherStatistics()).isEqualTo(IndexBuilder.StatisticsState.PRESENT);
+
+        assertThat(maxOpen.get()).isEqualTo(1);
+        assertThat(autoCommitOnClose).isNotEmpty().containsOnly(true);
+    }
+
     @Test
     void aBuilderThatDoesNotOwnTheIndexesNeverRetriesTheirStatistics() {
         seedRowsWithoutExpressionStatistics();

@@ -3,6 +3,7 @@ package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -140,36 +141,39 @@ public class IndexBuilder {
         }
         try (Connection c = dataSource.getConnection()) {
             String yaci = yaciSchema(c);
-            List<String> notOwned = tablesNotOwned(yaci);
+            List<String> notOwned = tablesNotOwned(c, yaci, expectedNames);
             if (!notOwned.isEmpty()) {
                 return statistics(StatisticsState.NOT_OWNER, "the datasource's role does not own " + yaci + "."
                         + String.join(", " + yaci + ".", notOwned) + ", so it can neither read nor gather the statistics"
                         + " of their cx_* expression indexes; run ANALYZE on them as their owner");
             }
-            List<String> lacking = tablesLackingExpressionStatistics(yaci);
+            List<String> lacking = tablesLackingExpressionStatistics(c, yaci, expectedNames);
             if (lacking.isEmpty()) {
                 return statistics(StatisticsState.PRESENT, null);
             }
             c.setAutoCommit(false);
-            for (String table : lacking) {
-                log.info("dbsync-compat: gathering statistics of {}.{} for its expression indexes", yaci, table);
-                try (Statement st = c.createStatement()) {
-                    st.execute("SET LOCAL lock_timeout = '" + lockTimeout.toMillis() + "ms'");
-                    st.execute("SET LOCAL statement_timeout = 0");
-                    st.execute("ANALYZE " + yaci + "." + SchemaInstaller.requireSafe(table, "table name"));
-                    c.commit();
-                } catch (SQLException e) {
-                    c.rollback();
-                    if (LOCK_NOT_AVAILABLE.equals(e.getSQLState())) {
-                        nextStatisticsAttempt = System.nanoTime() + statisticsRetry.toNanos();
-                        return statistics(StatisticsState.PENDING, "ANALYZE " + yaci + "." + table + " waited "
-                                + lockTimeout.toMillis() + " ms for a lock held elsewhere; trying again later");
+            try {
+                for (String table : lacking) {
+                    log.info("dbsync-compat: gathering statistics of {}.{} for its expression indexes", yaci, table);
+                    try (Statement st = c.createStatement()) {
+                        st.execute("SET LOCAL lock_timeout = '" + lockTimeout.toMillis() + "ms'");
+                        st.execute("SET LOCAL statement_timeout = 0");
+                        st.execute("ANALYZE " + yaci + "." + SchemaInstaller.requireSafe(table, "table name"));
+                        c.commit();
+                    } catch (SQLException e) {
+                        c.rollback();
+                        if (LOCK_NOT_AVAILABLE.equals(e.getSQLState())) {
+                            nextStatisticsAttempt = System.nanoTime() + statisticsRetry.toNanos();
+                            return statistics(StatisticsState.PENDING, "ANALYZE " + yaci + "." + table + " waited "
+                                    + lockTimeout.toMillis() + " ms for a lock held elsewhere; trying again later");
+                        }
+                        throw e;
                     }
-                    throw e;
                 }
+            } finally {
+                c.setAutoCommit(true); // a pool hands this connection to yaci's own work next
             }
-            c.setAutoCommit(true);
-            lacking = tablesLackingExpressionStatistics(yaci);
+            lacking = tablesLackingExpressionStatistics(c, yaci, expectedNames);
             return lacking.isEmpty() ? statistics(StatisticsState.PRESENT, null)
                     : statistics(StatisticsState.FAILED, "ANALYZE ran, but " + String.join(", ", lacking)
                     + " still show no statistics of their cx_* expression indexes");
@@ -202,23 +206,23 @@ public class IndexBuilder {
     }
 
     /** yaci's tables with a valid cx_* expression index that the datasource's role does not own (nor is a member of). */
-    private List<String> tablesNotOwned(String yaci) {
-        return new JdbcTemplate(dataSource).queryForList("""
+    private static List<String> tablesNotOwned(Connection c, String yaci, List<String> names) {
+        return onConnection(c).queryForList("""
                 select distinct t.relname from pg_index i
                 join pg_class c on c.oid = i.indexrelid
                 join pg_class t on t.oid = i.indrelid
                 join pg_namespace n on n.oid = c.relnamespace
                 where n.nspname = ? and c.relname = any (?) and i.indisvalid and i.indexprs is not null
                   and not pg_has_role(t.relowner, 'USAGE')
-                order by 1""", String.class, yaci, expectedNames.toArray(new String[0]));
+                order by 1""", String.class, yaci, names.toArray(new String[0]));
     }
 
     /**
      * yaci's tables with a valid cx_* expression index that has no statistics, read through pg_stats (which shows them
      * to the indexes' owner). A table ANALYZE found empty (reltuples 0) has nothing to gather.
      */
-    private List<String> tablesLackingExpressionStatistics(String yaci) {
-        return new JdbcTemplate(dataSource).queryForList("""
+    private static List<String> tablesLackingExpressionStatistics(Connection c, String yaci, List<String> names) {
+        return onConnection(c).queryForList("""
                 select distinct t.relname from pg_index i
                 join pg_class c on c.oid = i.indexrelid
                 join pg_class t on t.oid = i.indrelid
@@ -226,7 +230,12 @@ public class IndexBuilder {
                 where n.nspname = ? and c.relname = any (?) and i.indisvalid and i.indexprs is not null
                   and t.reltuples <> 0
                   and not exists (select 1 from pg_stats s where s.schemaname = n.nspname and s.tablename = c.relname)
-                order by 1""", String.class, yaci, expectedNames.toArray(new String[0]));
+                order by 1""", String.class, yaci, names.toArray(new String[0]));
+    }
+
+    /** A JdbcTemplate on the connection already held, so no second pooled connection is taken meanwhile. */
+    private static JdbcTemplate onConnection(Connection c) {
+        return new JdbcTemplate(new SingleConnectionDataSource(c, true));
     }
 
     private List<String> invalidIndexes(String yaci) {
