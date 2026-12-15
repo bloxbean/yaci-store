@@ -41,6 +41,8 @@ Differences from db-sync to know about:
   `id` (db-sync numbers each input). Join on `tx_in_id`, `tx_out_id` and `tx_out_index`, not on `id`.
 - As in db-sync, an invalid transaction's collateral-return output is in `tx_out` (and its watched assets in
   `ma_tx_out`), and its collateral inputs count as consumed by it (`tx_out.consumed_by_tx_id`, `tx_in`).
+- `tx_out.consumed_by_tx_id` is the spend the worker recorded (the `tx_in` rows), so like `tx_in` it shows spends up
+  to the worker's checkpoint only; `consumed_by_tx_id = x` is an index lookup.
 - `tx_out` lists **watched outputs only**, as `ma_tx_out` and `tx_in` do: outputs at a watched address or holding a
   watched asset. Every other output is absent, so a client must only ask for outputs of what it watches. The ids are
   stored per output by the worker (side table `watched_output`), so `tx_out.id = x`, `tx_out.tx_id = x` and the
@@ -140,7 +142,10 @@ stops yaci-store's sync. It starts once yaci-store has started (after yaci-store
    `dbsync_compat_schema_history` in `schema`). A failure here (an invalid value, a missing privilege, foreign
    objects in `schema` that Flyway refuses to migrate over) is retried like any other and shown in health; it never
    fails yaci-store's startup;
-3. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist;
+3. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist, then runs
+   `ANALYZE` on `block` and `transaction` when their expression indexes have no statistics yet (autovacuum gathers
+   them only after a tenth of a table changes; without them the planner misjudges `tx.id = x` and `block_no`
+   lookups and the consumer's token and bridge queries walk the chain from the tip);
 4. once per process, checks the `transaction.tx_index`/`datum.created_at_tx` precondition above, and advances
    nothing until it holds;
 5. checks its checkpoint (`store_state` row `dbsync_compat`) against yaci-store's block hashes and rolls the side
