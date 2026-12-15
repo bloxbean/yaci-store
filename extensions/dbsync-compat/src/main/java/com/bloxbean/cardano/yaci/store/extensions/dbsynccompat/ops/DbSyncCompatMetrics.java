@@ -22,13 +22,22 @@ import java.util.function.ToDoubleFunction;
  */
 public class DbSyncCompatMetrics implements MeterBinder {
 
+    /** Name of the gauge of blocks yaci has committed that the side tables do not cover yet. */
     public static final String LAG_BLOCKS = "dbsync.compat.lag.blocks";
+    /** Name of the gauge of the last block the side tables are kept to. */
     public static final String CHECKPOINT_BLOCK = "dbsync.compat.checkpoint.block";
+    /** Name of the counter of failed worker iterations. */
     public static final String ERRORS = "dbsync.compat.errors";
 
     private final CompatWorker worker;
     private final LagProbe probe;
 
+    /**
+     * Creates the binder over the worker and the lag probe.
+     *
+     * @param worker the worker whose failed iterations are counted
+     * @param probe  the cached reader of yaci's committed block and the checkpoint
+     */
     public DbSyncCompatMetrics(CompatWorker worker, LagProbe probe) {
         this.worker = worker;
         this.probe = probe;

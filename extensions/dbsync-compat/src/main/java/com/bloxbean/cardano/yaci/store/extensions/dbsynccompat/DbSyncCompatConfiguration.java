@@ -46,6 +46,10 @@ import java.util.concurrent.atomic.AtomicReference;
 @ComponentScan(basePackages = {"com.bloxbean.cardano.yaci.store.extensions.dbsynccompat"})
 public class DbSyncCompatConfiguration {
 
+    /** Creates the configuration; Spring instantiates it. */
+    public DbSyncCompatConfiguration() {
+    }
+
     /**
      * Starts the worker once the application context is up, after yaci's own migrations have run. The worker installs
      * the schema itself, so an install failure is retried and shown in health, and never fails the startup.

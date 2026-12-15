@@ -29,6 +29,12 @@ public class CheckpointStore {
     private final JdbcTemplate jdbc;
     private final String schema;
 
+    /**
+     * Creates a store that reads and writes {@code store_state} over a data source.
+     *
+     * @param dataSource yaci's data source; {@code store_state} and {@code block} are read through its current schema
+     * @param schema     the extension's schema
+     */
     public CheckpointStore(DataSource dataSource, String schema) {
         this(new JdbcTemplate(dataSource), schema);
     }
@@ -38,7 +44,11 @@ public class CheckpointStore {
         this.schema = schema;
     }
 
-    /** The saved checkpoint, or block 0 (nothing processed) when there is none yet. */
+    /**
+     * The saved checkpoint, or block 0 (nothing processed) when there is none yet.
+     *
+     * @return the checkpoint; slot 0 and a null hash when no checkpoint is saved
+     */
     public Checkpoint load() {
         return load("");
     }

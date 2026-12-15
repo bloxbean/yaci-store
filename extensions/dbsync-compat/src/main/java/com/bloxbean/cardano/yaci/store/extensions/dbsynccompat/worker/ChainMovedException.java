@@ -8,11 +8,22 @@ package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
  */
 public class ChainMovedException extends RuntimeException {
 
+    /**
+     * Creates the exception for a checkpoint whose block yaci no longer has under the recorded hash.
+     *
+     * @param from     the checkpoint that no longer matches
+     * @param yaciHash yaci's hash at the checkpoint's block number, or null when yaci has no block with that number
+     */
     public ChainMovedException(Checkpoint from, String yaciHash) {
         super("checkpoint block " + from.block() + " has hash " + from.blockHash() + " but yaci now has "
                 + (yaciHash == null ? "no block" : yaciHash) + " at that number");
     }
 
+    /**
+     * Creates the exception with a message that says how the chain or the checkpoint moved.
+     *
+     * @param message the detail message
+     */
     public ChainMovedException(String message) {
         super(message);
     }

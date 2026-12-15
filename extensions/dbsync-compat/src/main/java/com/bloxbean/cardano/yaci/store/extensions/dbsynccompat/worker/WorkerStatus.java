@@ -11,6 +11,7 @@ package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker;
  */
 public record WorkerStatus(State state, long checkpointBlock, long lagBlocks, String lastError) {
 
+    /** What the worker is doing. */
     public enum State {
         /** Another process holds the worker lock; this one waits to take over. */
         STANDBY,

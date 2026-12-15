@@ -30,7 +30,15 @@ public final class DatumJson {
     private DatumJson() {
     }
 
-    /** @throws IllegalArgumentException if the CBOR is not Plutus data (bool, text, float, null, unknown tag) */
+    /**
+     * Converts a datum's CBOR to the JSON text db-sync stores in {@code datum.value}: constructors as
+     * {@code {"constructor", "fields"}}, integers as {@code {"int"}}, byte strings as lower-case hex {@code {"bytes"}},
+     * lists as {@code {"list"}} and maps as {@code {"map"}} of {@code {"k", "v"}} entries.
+     *
+     * @param cbor the datum's CBOR bytes; must hold exactly one Plutus data item
+     * @return the JSON text
+     * @throws IllegalArgumentException if the CBOR is not Plutus data (bool, text, float, null, unknown tag)
+     */
     public static String toDbSyncJson(byte[] cbor) {
         PlutusData data;
         try {

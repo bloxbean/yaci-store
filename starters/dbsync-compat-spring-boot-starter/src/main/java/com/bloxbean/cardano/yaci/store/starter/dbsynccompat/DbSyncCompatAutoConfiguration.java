@@ -8,11 +8,23 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
+/** Spring Boot auto-configuration of the dbsync-compat extension: binds {@code store.dbsync-compat.*} and imports the module. */
 @AutoConfiguration
 @EnableConfigurationProperties(DbSyncCompatStarterProperties.class)
 @Import({DbSyncCompatConfiguration.class})
 public class DbSyncCompatAutoConfiguration {
 
+    /** Creates the auto-configuration; Spring instantiates it. */
+    public DbSyncCompatAutoConfiguration() {
+    }
+
+    /**
+     * Copies the bound {@code store.dbsync-compat.*} values into the extension's properties object, unless the
+     * application defines its own {@link DbSyncCompatProperties} bean.
+     *
+     * @param source the bound configuration properties
+     * @return the extension's properties
+     */
     @Bean
     @ConditionalOnMissingBean
     public DbSyncCompatProperties dbSyncCompatProperties(DbSyncCompatStarterProperties source) {

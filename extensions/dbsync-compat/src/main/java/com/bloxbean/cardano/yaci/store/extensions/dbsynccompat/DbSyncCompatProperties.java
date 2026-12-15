@@ -35,4 +35,8 @@ public class DbSyncCompatProperties {
 
     /** Lag (in blocks) above which health reports it; null means half the security parameter. */
     private Integer lagAlertBlocks;
+
+    /** Creates the properties with their defaults. */
+    public DbSyncCompatProperties() {
+    }
 }

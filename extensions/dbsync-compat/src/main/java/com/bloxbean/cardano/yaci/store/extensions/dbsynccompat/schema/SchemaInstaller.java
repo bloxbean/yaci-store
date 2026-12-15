@@ -25,11 +25,24 @@ public class SchemaInstaller {
     private final DataSource dataSource;
     private final DbSyncCompatProperties properties;
 
+    /**
+     * Creates an installer for one data source.
+     *
+     * @param dataSource yaci's data source; its current schema is passed to the migrations as {@code yaci}
+     * @param properties supplies the target schema and the name-holder index names
+     */
     public SchemaInstaller(DataSource dataSource, DbSyncCompatProperties properties) {
         this.dataSource = dataSource;
         this.properties = properties;
     }
 
+    /**
+     * Runs the module's Flyway migrations into the configured schema, then creates the name-holder indexes that do not
+     * exist yet. Safe to repeat: applied migrations and existing indexes are skipped.
+     *
+     * @throws IllegalArgumentException if the schema, a name-holder index name or yaci's current schema is not a safe
+     *                                  identifier
+     */
     public void install() {
         String schema = requireSafe(properties.getSchema(), "store.dbsync-compat.schema");
         for (String name : properties.getNameHolderIndexes()) {
@@ -61,7 +74,15 @@ public class SchemaInstaller {
                 schema, yaciSchema, properties.getNameHolderIndexes().size());
     }
 
-    /** Identifiers go into DDL and SQL text, where they cannot be bound as parameters. */
+    /**
+     * Checks an identifier that goes into DDL or SQL text, where it cannot be bound as a parameter.
+     *
+     * @param identifier the name to check
+     * @param what       what the name is, for the error message
+     * @return {@code identifier}, unchanged
+     * @throws IllegalArgumentException if it is null or is not lower-case letters, digits and underscores (not starting
+     *                                  with a digit, at most 63 characters)
+     */
     public static String requireSafe(String identifier, String what) {
         if (identifier == null || !SAFE_IDENTIFIER.matcher(identifier).matches()) {
             throw new IllegalArgumentException("Unsafe identifier '" + identifier + "' for " + what

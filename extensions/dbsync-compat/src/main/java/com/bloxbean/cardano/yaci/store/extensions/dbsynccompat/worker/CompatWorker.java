@@ -89,6 +89,21 @@ public class CompatWorker implements SmartLifecycle {
     private Duration backoff;
     private int promptRetries;
 
+    /**
+     * Creates the worker; {@link #start()} runs it. A non-positive batch size becomes 1 block, and a missing,
+     * zero or negative retry backoff becomes 30 seconds.
+     *
+     * @param properties      supplies the batch size and the first retry delay
+     * @param lock            the cross-process worker lock
+     * @param installer       installs the schema
+     * @param indexBuilder    builds the {@code cx_*} indexes and gathers their statistics
+     * @param preconditions   checks yaci's tables for rows the views cannot place
+     * @param watchListSync   brings the side tables to the configured watch list
+     * @param rollbackHandler follows yaci's rollbacks
+     * @param rangeProcessor  processes one batch of blocks
+     * @param checkpoints     reads and writes the checkpoint and the stored error
+     * @param cursor          reads yaci's highest committed block
+     */
     public CompatWorker(DbSyncCompatProperties properties, WorkerLock lock, SchemaInstaller installer,
                         IndexBuilder indexBuilder, YaciPreconditions preconditions, WatchListSync watchListSync,
                         RollbackHandler rollbackHandler, RangeProcessor rangeProcessor, CheckpointStore checkpoints,
@@ -109,16 +124,29 @@ public class CompatWorker implements SmartLifecycle {
         this.backoff = initialBackoff;
     }
 
+    /**
+     * The worker's latest status, as of its last iteration.
+     *
+     * @return a snapshot, safe to read from any thread
+     */
     public WorkerStatus status() {
         return status;
     }
 
-    /** Whether the cx_* expression indexes have their statistics ({@link IndexBuilder#gatherStatistics()}). */
+    /**
+     * Whether the cx_* expression indexes have their statistics ({@link IndexBuilder#gatherStatistics()}).
+     *
+     * @return the state {@link IndexBuilder#gatherStatistics()} last reached
+     */
     public IndexBuilder.StatisticsState statisticsState() {
         return indexBuilder.statisticsState();
     }
 
-    /** Why the expression indexes' statistics are not present, or null. */
+    /**
+     * Why the expression indexes' statistics are not present, or null.
+     *
+     * @return the detail of the last statistics state, or null when there is none
+     */
     public String statisticsDetail() {
         return indexBuilder.statisticsDetail();
     }
@@ -126,6 +154,8 @@ public class CompatWorker implements SmartLifecycle {
     /**
      * Failed iterations since this worker was built: each one that set {@link WorkerStatus.State#RETRYING}. Prompt
      * retries (chain moved, serialization failure) count only once they give up and back off.
+     *
+     * @return the number of failed iterations
      */
     public long errorCount() {
         return errors.get();

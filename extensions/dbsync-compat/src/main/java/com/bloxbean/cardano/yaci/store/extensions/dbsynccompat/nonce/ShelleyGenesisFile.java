@@ -20,6 +20,15 @@ public final class ShelleyGenesisFile {
     private ShelleyGenesisFile() {
     }
 
+    /**
+     * Reads the Shelley genesis file.
+     *
+     * @param storeProperties yaci's store properties: the configured file location and the protocol magic
+     * @param resourceLoader  resolves a configured {@code classpath:} location
+     * @return the file's bytes
+     * @throws java.io.UncheckedIOException if the file cannot be read
+     * @throws IllegalStateException        if no file is configured and none is bundled for the protocol magic
+     */
     public static byte[] read(StoreProperties storeProperties, ResourceLoader resourceLoader) {
         String configured = storeProperties.getShelleyGenesisFile();
         try {

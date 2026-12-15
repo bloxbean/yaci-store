@@ -28,12 +28,20 @@ public class WorkerLock {
     private final long key;
     private Connection connection;
 
+    /**
+     * Creates a lock for one extension schema; nothing is locked until {@link #tryAcquire()}.
+     *
+     * @param dataSource yaci's data source; the lock takes one connection from it while held
+     * @param schema     the extension's schema, from which the lock key is derived
+     */
     public WorkerLock(DataSource dataSource, String schema) {
         this.dataSource = dataSource;
         this.key = key(schema);
     }
 
     /**
+     * Tries to take the Postgres session advisory lock, without waiting for it.
+     *
      * @return true when this process holds the lock: kept from an earlier call while its connection is alive, or
      * acquired now; false when another session holds it
      * @throws SQLException when no connection can be had; the caller retries
@@ -69,6 +77,8 @@ public class WorkerLock {
     /**
      * True while this process holds the lock as of the last {@link #tryAcquire()}: false before it, after a refused or
      * failed attempt, and after {@link #release()}.
+     *
+     * @return whether the lock is held
      */
     public boolean held() {
         return connection != null;

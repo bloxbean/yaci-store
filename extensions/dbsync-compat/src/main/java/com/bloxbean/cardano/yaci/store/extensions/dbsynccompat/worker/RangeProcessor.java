@@ -43,6 +43,7 @@ import java.util.Objects;
 @Slf4j
 public class RangeProcessor {
 
+    /** The {@code store_state} row that holds the checkpoint. */
     public static final String STATE_ID = CheckpointStore.STATE_ID;
 
     private final JdbcTemplate jdbc;
@@ -54,6 +55,13 @@ public class RangeProcessor {
     private final DbSyncCompatProperties properties;
     private volatile WatchedRows.Scope scope;
 
+    /**
+     * Creates a processor whose batches run in one repeatable-read transaction each.
+     *
+     * @param dataSource  yaci's data source
+     * @param properties  supplies the extension's schema and the watch list
+     * @param nonceWriter writes the epoch nonce rows of the epochs a batch reaches
+     */
     public RangeProcessor(DataSource dataSource, DbSyncCompatProperties properties, NonceWriter nonceWriter) {
         this.nonceWriter = nonceWriter;
         this.jdbc = new JdbcTemplate(dataSource);
@@ -70,6 +78,8 @@ public class RangeProcessor {
     /**
      * Processes blocks {@code from.block + 1 .. toBlock} and saves the checkpoint at {@code toBlock}.
      *
+     * @param from    the checkpoint the batch starts from
+     * @param toBlock the last block of the batch
      * @return the new checkpoint; {@code from} itself when {@code toBlock <= from.block}
      * @throws ChainMovedException if the stored checkpoint is not {@code from} (block 0: no checkpoint or one at
      *                             block 0), {@code toBlock} is beyond yaci's highest block (yaci rolled back after the

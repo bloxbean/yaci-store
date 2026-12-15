@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
+/** Binding of {@code store.dbsync-compat.*}; copied into the extension's {@code DbSyncCompatProperties}. */
 @Getter
 @Setter
 @ConfigurationProperties(prefix = "store.dbsync-compat", ignoreUnknownFields = true)
@@ -19,24 +20,43 @@ public class DbSyncCompatStarterProperties {
     private Worker worker = new Worker();
     private Lag lag = new Lag();
 
+    /** Creates the properties with their defaults. */
+    public DbSyncCompatStarterProperties() {
+    }
+
+    /** The {@code watch} group: what the worker tracks. */
     @Getter
     @Setter
     public static final class Watch {
         private List<String> addresses = new ArrayList<>();
         private List<String> policies = new ArrayList<>();
+
+        /** Creates the group with empty lists. */
+        public Watch() {
+        }
     }
 
+    /** The {@code worker} group: batch size and retry delay. */
     @Getter
     @Setter
     public static final class Worker {
         private int batchBlocks = 500;
         private Duration retryBackoff = Duration.ofSeconds(30);
+
+        /** Creates the group with the default batch size (500 blocks) and retry delay (30 seconds). */
+        public Worker() {
+        }
     }
 
+    /** The {@code lag} group: when health turns {@code DEGRADED}. */
     @Getter
     @Setter
     public static final class Lag {
         /** Null means half the security parameter. */
         private Integer alertBlocks;
+
+        /** Creates the group with the threshold unset. */
+        public Lag() {
+        }
     }
 }

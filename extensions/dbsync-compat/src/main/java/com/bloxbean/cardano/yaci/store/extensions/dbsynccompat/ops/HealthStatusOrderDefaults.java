@@ -23,6 +23,10 @@ public class HealthStatusOrderDefaults implements EnvironmentPostProcessor, Orde
     static final String DEFAULT_ORDER = "DOWN,OUT_OF_SERVICE,UP,DEGRADED,UNKNOWN";
     private static final String SOURCE_NAME = "dbsyncCompatHealthStatusOrder";
 
+    /** Creates the post-processor; Spring Boot instantiates it from {@code spring.factories}. */
+    public HealthStatusOrderDefaults() {
+    }
+
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
         if (!"true".equalsIgnoreCase(environment.getProperty("store.dbsync-compat.enabled"))

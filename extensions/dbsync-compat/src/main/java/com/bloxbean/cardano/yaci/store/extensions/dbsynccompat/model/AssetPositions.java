@@ -14,6 +14,8 @@ public final class AssetPositions {
     }
 
     /**
+     * Reads the units of an output's amounts array and numbers the non-lovelace ones, skipping lovelace.
+     *
      * @param amountsJson yaci's {@code address_utxo.amounts}: a JSON array of objects with a {@code unit} field
      * @return unit to position. A unit repeated within one output should not occur; the first position is kept.
      */

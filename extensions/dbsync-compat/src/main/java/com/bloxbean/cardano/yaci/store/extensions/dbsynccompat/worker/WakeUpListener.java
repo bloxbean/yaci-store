@@ -16,16 +16,31 @@ public class WakeUpListener {
 
     private final CompatWorker worker;
 
+    /**
+     * Creates a listener that wakes a worker.
+     *
+     * @param worker the worker to wake
+     */
     public WakeUpListener(CompatWorker worker) {
         this.worker = worker;
     }
 
+    /**
+     * Wakes the worker after yaci committed a block.
+     *
+     * @param event the commit event; not read
+     */
     @SuppressWarnings("rawtypes")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onCommit(CommitEvent event) {
         signal();
     }
 
+    /**
+     * Wakes the worker after yaci committed a rollback.
+     *
+     * @param event the rollback event; not read
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onRollback(RollbackEvent event) {
         signal();

@@ -33,11 +33,24 @@ public class NonceWriter {
     private final NonceCalculator calculator;
     private final Supplier<byte[]> shelleyGenesisFile;
 
+    /**
+     * Creates a writer over a Shelley genesis file that is already in memory.
+     *
+     * @param dataSource               the data source the caller's transaction runs on
+     * @param schema                   schema that holds {@code epoch_nonce}
+     * @param calculator               computes the nonce of each epoch
+     * @param shelleyGenesisFileBytes  the Shelley genesis file's bytes
+     */
     public NonceWriter(DataSource dataSource, String schema, NonceCalculator calculator, byte[] shelleyGenesisFileBytes) {
         this(dataSource, schema, calculator, () -> shelleyGenesisFileBytes);
     }
 
     /**
+     * Creates a writer whose Shelley genesis file is read on demand.
+     *
+     * @param dataSource         the data source the caller's transaction runs on
+     * @param schema             schema that holds {@code epoch_nonce}
+     * @param calculator         computes the nonce of each epoch
      * @param shelleyGenesisFile the Shelley genesis file's bytes, read only when the first nonce row is written; it may
      *                           throw (no file for the network), which fails that batch, not the construction
      */
@@ -52,6 +65,7 @@ public class NonceWriter {
      * Writes the rows of every epoch up to {@code completedEpoch + 1} that has none yet, each from the row before it.
      * A no-op when that row exists. Every block of {@code completedEpoch} must be in yaci.
      *
+     * @param completedEpoch the epoch whose blocks are all in yaci
      * @return rows written
      * @throws IllegalStateException if an epoch before Babbage has no {@code epoch_param} row in yaci yet (its extra
      *                               entropy is part of the nonce); nothing should be committed, the caller retries;

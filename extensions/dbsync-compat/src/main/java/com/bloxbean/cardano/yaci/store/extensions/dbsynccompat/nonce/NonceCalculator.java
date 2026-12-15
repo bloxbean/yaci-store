@@ -37,6 +37,8 @@ public class NonceCalculator {
     private final long epochLength;
 
     /**
+     * Creates a calculator with the stability windows and epoch length of one network.
+     *
      * @param securityParam    Shelley genesis {@code securityParam} (k)
      * @param activeSlotsCoeff Shelley genesis {@code activeSlotsCoeff} (f)
      * @param epochLength      Shelley genesis {@code epochLength}
@@ -52,6 +54,10 @@ public class NonceCalculator {
      * The state at the first Shelley epoch: its nonce, and the evolving and candidate nonces the next epoch starts
      * from, are all the Blake2b-256 hash of the Shelley genesis file's bytes, as db-sync stores it. This holds on a
      * chain that starts in Shelley (epoch 0) and on one that starts in Byron (at its first Shelley epoch).
+     *
+     * @param shelleyGenesisFileBytes the Shelley genesis file's bytes, hashed as they are
+     * @param firstShelleyEpoch       the epoch number the returned state is for
+     * @return the state of {@code firstShelleyEpoch}, with no last-applied-block nonce
      */
     public static NonceState genesis(byte[] shelleyGenesisFileBytes, int firstShelleyEpoch) {
         byte[] hash = Blake2bUtil.blake2bHash256(shelleyGenesisFileBytes);
@@ -65,6 +71,7 @@ public class NonceCalculator {
      * @param epochBlocks  every block of the completed epoch, in slot order
      * @param extraEntropy extra entropy of the new epoch's protocol parameters, or null (neutral, and always from
      *                     Babbage on)
+     * @return the state of the next epoch
      */
     public NonceState next(NonceState prev, List<BlockVrf> epochBlocks, byte[] extraEntropy) {
         byte[] evolving = prev.evolving();
@@ -104,6 +111,8 @@ public class NonceCalculator {
      * yaci's stored extra entropy ({@code epoch_param.params.extra_entropy}): {@code "0,"} or empty for the neutral
      * nonce (null), {@code "1,<64 hex>"} for a nonce.
      *
+     * @param stored the stored text, or null
+     * @return the 32-byte nonce, or null for the neutral nonce
      * @throws IllegalArgumentException for any other value
      */
     public static byte[] extraEntropy(String stored) {

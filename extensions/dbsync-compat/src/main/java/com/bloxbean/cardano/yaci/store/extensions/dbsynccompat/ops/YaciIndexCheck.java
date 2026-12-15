@@ -26,9 +26,11 @@ import java.util.function.LongSupplier;
 @Slf4j
 public class YaciIndexCheck {
 
+    /** Names of the yaci-store indexes the extension relies on and does not build. */
     public static final List<String> INDEXES =
             List.of("idx_address_utxo_owner_addr", "idx_transaction_block", "idx_txn_metadata_tx_hash");
 
+    /** Outcome of looking up {@link #INDEXES}. */
     public enum IndexState {
         /** Every index exists. */
         PRESENT,
@@ -39,9 +41,13 @@ public class YaciIndexCheck {
     }
 
     /**
+     * The result of one catalog lookup.
+     *
+     * @param state   whether every index exists, some are missing, or the catalog could not be read
      * @param missing the missing indexes, in {@link #INDEXES} order; empty unless {@code MISSING}
      */
     public record Reading(IndexState state, List<String> missing) {
+        /** Keeps an immutable copy of {@code missing}. */
         public Reading {
             missing = List.copyOf(missing);
         }
@@ -55,6 +61,11 @@ public class YaciIndexCheck {
     private Reading cached;   // guarded by this
     private long checkedAt;   // guarded by this
 
+    /**
+     * Creates a check that looks up a complete set again after 10 minutes and an incomplete or unknown one after 1 minute.
+     *
+     * @param dataSource yaci's data source; its current schema is searched
+     */
     public YaciIndexCheck(DataSource dataSource) {
         this(dataSource, Duration.ofMinutes(10), Duration.ofMinutes(1), System::nanoTime);
     }
@@ -66,6 +77,11 @@ public class YaciIndexCheck {
         this.nanoTime = nanoTime;
     }
 
+    /**
+     * Returns the cached lookup, querying the catalog only when it has expired.
+     *
+     * @return the reading; {@code UNKNOWN} (not an exception) when the catalog could not be read
+     */
     public synchronized Reading read() {
         long now = nanoTime.getAsLong();
         long ttl = cached != null && cached.state() == IndexState.PRESENT ? presentRecheckNanos : missingRecheckNanos;

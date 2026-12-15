@@ -29,12 +29,18 @@ public record WatchList(List<String> addresses, List<String> policies) {
     private static final Pattern POLICY_ID = Pattern.compile("^[0-9a-f]{56}$");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    /** Sorts each list and removes duplicates; the entries themselves are kept as given. */
     public WatchList {
         addresses = List.copyOf(new TreeSet<>(addresses));
         policies = List.copyOf(new TreeSet<>(policies));
     }
 
     /**
+     * Builds the normal form of the configured watch list: addresses trimmed, policy ids trimmed and lowercased, blank
+     * entries dropped.
+     *
+     * @param properties supplies the configured addresses and policy ids
+     * @return the watch list
      * @throws IllegalArgumentException if a configured policy id is not 56 hex characters
      */
     public static WatchList of(DbSyncCompatProperties properties) {

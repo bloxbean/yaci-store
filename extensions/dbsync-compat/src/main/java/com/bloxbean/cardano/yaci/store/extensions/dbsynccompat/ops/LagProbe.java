@@ -16,6 +16,7 @@ import java.util.function.LongSupplier;
  */
 public class LagProbe {
 
+    /** How long a reading is reused before the database is read again. */
     public static final Duration DEFAULT_CACHE = Duration.ofSeconds(5);
 
     private final CursorReader cursor;
@@ -26,6 +27,12 @@ public class LagProbe {
     private LagReading cached; // guarded by this
     private long readAt;       // guarded by this
 
+    /**
+     * Creates a probe that caches each reading for {@link #DEFAULT_CACHE}.
+     *
+     * @param cursor      reads yaci's highest committed block
+     * @param checkpoints reads the extension's checkpoint
+     */
     public LagProbe(CursorReader cursor, CheckpointStore checkpoints) {
         this(cursor, checkpoints, DEFAULT_CACHE, System::nanoTime);
     }
@@ -37,6 +44,11 @@ public class LagProbe {
         this.nanoTime = nanoTime;
     }
 
+    /**
+     * Returns the current reading, reading the database only when the cached one is older than the cache window.
+     *
+     * @return the reading; a failed one (not an exception) when the cursor or the checkpoint could not be read
+     */
     public synchronized LagReading read() {
         long now = nanoTime.getAsLong();
         if (cached == null || now - readAt >= cacheNanos) {

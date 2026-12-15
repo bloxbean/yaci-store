@@ -50,6 +50,12 @@ public class WatchListSync {
     private volatile WatchList configured;
     private volatile String fingerprint;
 
+    /**
+     * Creates a sync that runs in one repeatable-read transaction.
+     *
+     * @param dataSource yaci's data source
+     * @param properties supplies the extension's schema, the watch list and the backfill slice size
+     */
     public WatchListSync(DataSource dataSource, DbSyncCompatProperties properties) {
         this(dataSource, properties, WatchedRows::new);
     }
@@ -69,7 +75,11 @@ public class WatchListSync {
         this.sliceBlocks = Math.max(1, properties.getWorkerBatchBlocks());
     }
 
-    /** True when the side tables were built for another watch list (or none is recorded yet). One indexed read. */
+    /**
+     * True when the side tables were built for another watch list (or none is recorded yet). One indexed read.
+     *
+     * @return true when the stored watch-list fingerprint differs from the configured list's, or none is stored
+     */
     public boolean needsSync() {
         configured();
         return !fingerprint.equals(checkpoints.dataText(FINGERPRINT_KEY));

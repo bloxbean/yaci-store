@@ -33,6 +33,12 @@ public class RollbackHandler {
     private final CheckpointStore checkpoints;
     private final String schema;
 
+    /**
+     * Creates a handler that deletes side rows in one repeatable-read transaction per rollback.
+     *
+     * @param dataSource yaci's data source
+     * @param properties supplies the extension's schema
+     */
     public RollbackHandler(DataSource dataSource, DbSyncCompatProperties properties) {
         this.jdbc = new JdbcTemplate(dataSource);
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
@@ -42,6 +48,9 @@ public class RollbackHandler {
     }
 
     /**
+     * Compares the checkpoint with yaci's chain and, on a mismatch, rolls the side tables back to the fork point.
+     *
+     * @param cp the checkpoint to check
      * @return empty when yaci still has a block numbered {@code cp.block} with {@code cp.blockHash} (or nothing is
      * processed yet; a Byron epoch boundary block committed after a checkpoint at its number's main block keeps it); otherwise the checkpoint at the fork point, after the side rows past it are deleted. A checkpoint block
      * yaci no longer has (rolled back below it, not yet re-synced) counts as a mismatch.

@@ -30,7 +30,18 @@ public class IndexBuilder {
             Pattern.CASE_INSENSITIVE);
 
     /** What {@link #gatherStatistics()} reached. */
-    public enum StatisticsState { UNKNOWN, PRESENT, PENDING, NOT_OWNER, FAILED }
+    public enum StatisticsState {
+        /** {@link #gatherStatistics()} has not run yet. */
+        UNKNOWN,
+        /** Every valid expression index has its statistics. */
+        PRESENT,
+        /** An ANALYZE gave up waiting for a lock; a later call tries again. */
+        PENDING,
+        /** The datasource's role does not own the tables, so the statistics can be neither read nor gathered. */
+        NOT_OWNER,
+        /** Gathering failed, or the statistics were still missing afterwards; not retried until the next start. */
+        FAILED
+    }
 
     static final long DEFAULT_LOCK_TIMEOUT_MS = 5000;
     static final Duration DEFAULT_STATISTICS_RETRY = Duration.ofMinutes(1);
@@ -45,6 +56,11 @@ public class IndexBuilder {
     private final List<String> statements;
     private final List<String> expectedNames;
 
+    /**
+     * Creates a builder with the default lock timeout (5 seconds) and statistics retry interval (1 minute).
+     *
+     * @param dataSource yaci's data source; its current schema is the one the indexes are built in
+     */
     public IndexBuilder(DataSource dataSource) {
         this(dataSource, Duration.ofMillis(DEFAULT_LOCK_TIMEOUT_MS), DEFAULT_STATISTICS_RETRY);
     }
@@ -92,6 +108,8 @@ public class IndexBuilder {
     /**
      * True when every index named in indexes.sql exists and is valid. Their statistics do not count: see
      * {@link #gatherStatistics()}.
+     *
+     * @return false also when the check itself fails (logged)
      */
     public boolean ready() {
         try (Connection c = dataSource.getConnection()) {
@@ -182,12 +200,20 @@ public class IndexBuilder {
         }
     }
 
-    /** The state {@link #gatherStatistics()} last reached; {@link StatisticsState#UNKNOWN} before its first call. */
+    /**
+     * The state {@link #gatherStatistics()} last reached; {@link StatisticsState#UNKNOWN} before its first call.
+     *
+     * @return the last state
+     */
     public StatisticsState statisticsState() {
         return statisticsState;
     }
 
-    /** Why the statistics are not {@link StatisticsState#PRESENT}, or null. */
+    /**
+     * Why the statistics are not {@link StatisticsState#PRESENT}, or null.
+     *
+     * @return the detail of the last state, or null when there is none
+     */
     public String statisticsDetail() {
         return statisticsDetail;
     }

@@ -17,6 +17,9 @@ public class CursorReader {
     private final Long eventPublisherId;
 
     /**
+     * Creates a reader over yaci's {@code cursor_} table.
+     *
+     * @param dataSource       yaci's data source
      * @param eventPublisherId yaci's {@code store.event-publisher-id}; null reads the newest cursor of any publisher
      */
     public CursorReader(DataSource dataSource, Long eventPublisherId) {
@@ -24,7 +27,11 @@ public class CursorReader {
         this.eventPublisherId = eventPublisherId;
     }
 
-    /** @return empty while yaci has not committed any block */
+    /**
+     * Reads the block number of the newest {@code cursor_} row.
+     *
+     * @return yaci's highest committed block; empty while yaci has not committed any block
+     */
     public OptionalLong highestBlock() {
         List<Long> blocks = eventPublisherId == null
                 ? jdbc.queryForList("SELECT block_number FROM cursor_ ORDER BY slot DESC LIMIT 1", Long.class)

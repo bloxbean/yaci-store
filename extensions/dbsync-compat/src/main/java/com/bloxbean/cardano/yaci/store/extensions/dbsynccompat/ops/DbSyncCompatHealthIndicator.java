@@ -30,6 +30,7 @@ import java.util.List;
  */
 public class DbSyncCompatHealthIndicator implements HealthIndicator {
 
+    /** Health status that reports the extension as not current, but leaves the aggregate status {@code UP}. */
     public static final Status DEGRADED = new Status("DEGRADED");
 
     private final CompatWorker worker;
@@ -37,6 +38,14 @@ public class DbSyncCompatHealthIndicator implements HealthIndicator {
     private final YaciIndexCheck yaciIndexes;
     private final long lagAlertBlocks;
 
+    /**
+     * Creates the indicator over the worker, the lag probe and the yaci index check.
+     *
+     * @param worker         the worker whose status and index statistics are reported
+     * @param probe          reads yaci's committed block and the checkpoint
+     * @param yaciIndexes    checks that yaci's create-index.sql indexes exist
+     * @param lagAlertBlocks lag in blocks at or over which the status is {@code DEGRADED}
+     */
     public DbSyncCompatHealthIndicator(CompatWorker worker, LagProbe probe, YaciIndexCheck yaciIndexes,
                                        long lagAlertBlocks) {
         this.worker = worker;
@@ -48,6 +57,10 @@ public class DbSyncCompatHealthIndicator implements HealthIndicator {
     /**
      * The lag at which health degrades: {@code store.dbsync-compat.lag.alert-blocks} when set to a positive value,
      * else half the network's security parameter (1080 on mainnet and preprod, 216 on preview), at least 1.
+     *
+     * @param configured    the configured value, or null when unset
+     * @param securityParam the network's security parameter (k)
+     * @return the threshold in blocks, at least 1
      */
     public static long lagAlertBlocks(Integer configured, int securityParam) {
         if (configured != null && configured > 0) {

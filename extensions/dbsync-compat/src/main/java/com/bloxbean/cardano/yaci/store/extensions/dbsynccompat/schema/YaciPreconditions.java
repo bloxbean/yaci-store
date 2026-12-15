@@ -28,11 +28,18 @@ public class YaciPreconditions {
 
     private final JdbcTemplate jdbc;
 
+    /**
+     * Creates the check over yaci's data source.
+     *
+     * @param dataSource yaci's data source; its current schema holds the tables checked
+     */
     public YaciPreconditions(DataSource dataSource) {
         this.jdbc = new JdbcTemplate(dataSource);
     }
 
     /**
+     * Fails when yaci's {@code transaction.tx_index} or {@code datum.created_at_tx} is NULL on a row that must have it.
+     *
      * @throws IllegalStateException naming the first table and column with NULLs, and the remedy
      */
     public void require() {
