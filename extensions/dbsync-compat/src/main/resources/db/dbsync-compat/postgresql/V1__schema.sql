@@ -102,8 +102,10 @@ CREATE INDEX IF NOT EXISTS cx_watched_output_data_hash ON ${schema}.watched_outp
 -- A Byron epoch boundary block (EBB) shares its number with the previous epoch's last main block and comes one slot
 -- later (mainnet has 175). Of the rows of a number the lowest-slot one is the block; EBBs are not listed (db-sync lists
 -- them with block_no NULL), so block_no and id are unique. The test is a scalar subquery probed per row through the
--- number index: an EXISTS would become an anti-join, which PostgreSQL may run over the whole block table. The genesis
--- EBB is Byron number 0 (the first main block is 1) and is left out the same way.
+-- number index: an EXISTS would become an anti-join, which PostgreSQL may run over the whole block table. It is
+-- written as IS NOT NULL, which the planner takes as true for 99.5% of rows (an equality on the subquery would be 0.5%:
+-- the block view would look 200 times smaller than it is, and a join would start by walking it). The genesis EBB is
+-- Byron number 0 (the first main block is 1) and is left out the same way.
 CREATE OR REPLACE VIEW ${schema}.block AS
 SELECT b.number                                         AS id,
        decode(b.hash, 'hex')                            AS hash,
@@ -116,7 +118,8 @@ SELECT b.number                                         AS id,
 FROM ${yaci}.block b
 WHERE b.number >= 0
   AND NOT (b.number = 0 AND b.era = 1)
-  AND (SELECT count(*) FROM ${yaci}.block m WHERE m.number = b.number AND m.slot < b.slot) = 0;
+  AND (SELECT CASE WHEN count(*) = 0 THEN true END
+         FROM ${yaci}.block m WHERE m.number = b.number AND m.slot < b.slot) IS NOT NULL;
 
 CREATE OR REPLACE VIEW ${schema}.tx AS
 SELECT (t.block << 36) | (t.tx_index::bigint << 24) AS id,
@@ -127,7 +130,8 @@ SELECT (t.block << 36) | (t.tx_index::bigint << 24) AS id,
 FROM ${yaci}.transaction t;
 
 -- Watched outputs only, as ma_tx_out and tx_in; collateral-return outputs of invalid txs are listed, as db-sync lists
--- them. Ids come from watched_output; the other columns from address_utxo by its primary key.
+-- them. Ids come from watched_output; the other columns from address_utxo by its primary key. consumed_by_tx_id is the
+-- spend the worker recorded in watched_tx_in, joined, so consumed_by_tx_id = x is an index lookup on its tx_in_id.
 CREATE OR REPLACE VIEW ${schema}.tx_out AS
 SELECT o.tx_out_id                                                                      AS id,
        o.tx_id                                                                          AS tx_id,
@@ -136,12 +140,10 @@ SELECT o.tx_out_id                                                              
        au.lovelace_amount::numeric                                                      AS value,
        coalesce(decode(au.data_hash, 'hex'),
                 (SELECT d.hash FROM ${schema}.datum d WHERE d.cbor_md5 = md5(au.inline_datum) LIMIT 1)) AS data_hash,
-       (SELECT (st.block << 36) | (st.tx_index::bigint << 24)
-          FROM ${yaci}.tx_input ti
-          JOIN ${yaci}.transaction st ON st.tx_hash = ti.spent_tx_hash
-         WHERE ti.tx_hash = au.tx_hash AND ti.output_index = au.output_index)            AS consumed_by_tx_id
+       s.tx_in_id                                                                       AS consumed_by_tx_id
 FROM ${schema}.watched_output o
-JOIN ${yaci}.address_utxo au ON au.tx_hash = o.tx_hash AND au.output_index = o.output_index;
+JOIN ${yaci}.address_utxo au ON au.tx_hash = o.tx_hash AND au.output_index = o.output_index
+LEFT JOIN ${schema}.watched_tx_in s ON s.tx_out_id = o.tx_id AND s.tx_out_index = o.output_index;
 
 CREATE OR REPLACE VIEW ${schema}.tx_in AS
 SELECT w.tx_in_id     AS id,

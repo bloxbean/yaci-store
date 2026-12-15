@@ -189,6 +189,9 @@ class SchemaInstallerPostgresIT {
         jdbc.update("insert into cexplorer.watched_output (tx_out_id, tx_id, tx_hash, output_index, block, slot) values "
                         + "(?, ?, ?, 0, 2, 20), (?, ?, ?, 0, 2, 20)",
                 Ids.txOutId(2, 0, 0), Ids.txId(2, 0), "11".repeat(32), Ids.txOutId(2, 2, 0), Ids.txId(2, 2), "13".repeat(32));
+        // and T1#0's spend by T3 as the worker records it: consumed_by_tx_id is read from watched_tx_in
+        jdbc.update("insert into cexplorer.watched_tx_in (tx_in_id, tx_out_id, tx_out_index, block, slot) values (?, ?, 0, 5, 50)",
+                Ids.txId(5, 0), Ids.txId(2, 0));
         YaciSparseColumns.nullOut(jdbc);
 
         // only the watched outputs; T1#0 is consumed by T3 (block 5, tx 0)

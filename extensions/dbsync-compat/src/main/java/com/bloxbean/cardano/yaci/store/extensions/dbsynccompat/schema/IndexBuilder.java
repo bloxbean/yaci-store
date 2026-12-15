@@ -58,6 +58,10 @@ public class IndexBuilder {
                         log.info("dbsync-compat index: {}", indexName(statement));
                         st.execute(statement.replace("${yaci}", yaci));
                     }
+                    for (String table : tablesLackingExpressionStatistics(yaci)) {
+                        log.info("dbsync-compat: gathering statistics of {}.{} for its expression indexes", yaci, table);
+                        st.execute("ANALYZE " + yaci + "." + SchemaInstaller.requireSafe(table, "table name"));
+                    }
                 } finally {
                     st.execute("RESET statement_timeout");
                 }
@@ -69,7 +73,11 @@ public class IndexBuilder {
         return ready();
     }
 
-    /** True only when every index named in indexes.sql exists and is valid. */
+    /**
+     * True only when every index named in indexes.sql exists and is valid, and every expression index on a table that
+     * has rows has its statistics (an install whose indexes were built before this builder gathered them gets them on
+     * the next {@link #buildMissing()}).
+     */
     public boolean ready() {
         try (Connection c = dataSource.getConnection()) {
             String yaci = yaciSchema(c);
@@ -86,11 +94,31 @@ public class IndexBuilder {
                     valid = rs.getInt(1);
                 }
             }
-            return valid == expectedNames.size();
+            return valid == expectedNames.size() && tablesLackingExpressionStatistics(yaci).isEmpty();
         } catch (SQLException | RuntimeException e) {
             log.warn("dbsync-compat index readiness check failed: {}", e.toString());
             return false;
         }
+    }
+
+    /**
+     * yaci's tables with a valid cx_* expression index that has no statistics. The planner estimates a lookup by an
+     * indexed expression (tx.id = x, block.block_no = n) from the index's own statistics, which only ANALYZE gathers;
+     * autovacuum analyzes a table again only after a tenth of it changed, so an index built after its last run has none,
+     * and the planner then takes 1 row in 200 per value: a join on tx.id looks so costly that walking the chain from the
+     * tip wins. Read through pg_stats, which shows them to the indexes' owner (this builder). A table ANALYZE found
+     * empty (reltuples 0) has nothing to gather.
+     */
+    private List<String> tablesLackingExpressionStatistics(String yaci) {
+        return new JdbcTemplate(dataSource).queryForList("""
+                select distinct t.relname from pg_index i
+                join pg_class c on c.oid = i.indexrelid
+                join pg_class t on t.oid = i.indrelid
+                join pg_namespace n on n.oid = c.relnamespace
+                where n.nspname = ? and c.relname = any (?) and i.indisvalid and i.indexprs is not null
+                  and t.reltuples <> 0
+                  and not exists (select 1 from pg_stats s where s.schemaname = n.nspname and s.tablename = c.relname)
+                order by 1""", String.class, yaci, expectedNames.toArray(new String[0]));
     }
 
     private List<String> invalidIndexes(String yaci) {

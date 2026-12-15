@@ -33,14 +33,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Every query the views serve ({@code consumer-queries.sql}) has a plan that reaches yaci's big tables (address_utxo,
  * transaction, transaction_metadata, datum, tx_input, block) only through an index condition, with yaci's sparse
- * columns NULL; and the lookups that start from one watched row read a bounded number of rows, however far that row is
- * from the tip.
+ * columns NULL; and every query reads a number of yaci's rows bounded by the watched rows it concerns, never by the
+ * chain's length: for a token with no UTxO up to the asked epoch, for one whose latest UTxO is far below the tip, and
+ * for one with a thousand UTxOs.
  *
  * <p>The consumer uses prepared statements, so each query is planned as a generic plan ({@code plan_cache_mode =
- * force_generic_plan}, PREPARE, EXPLAIN EXECUTE). {@code enable_seqscan} is off: a seed small enough for a test makes
- * a sequential scan of a small table the cheaper plan, while on a real chain these tables hold hundreds of millions of
- * rows; with it off, a Seq Scan (or an index scan without an index condition, which reads the whole index) left in the
- * plan means no index path exists at all.
+ * force_generic_plan}, PREPARE, EXPLAIN EXECUTE). {@code enable_seqscan} is off: on a real chain these tables hold
+ * hundreds of millions of rows; with it off, a Seq Scan (or an index scan without an index condition, which reads the
+ * whole index) left in the plan means no index path exists at all.
+ *
+ * <p>The chain ({@code consumer-plans-chain.sql}) is shaped like preview's, with the watched rows in its last 20%.
+ * Statistics are gathered as autovacuum gathers them on a running yaci: before the cx_* indexes exist, so the
+ * indexes' expression statistics come from {@link IndexBuilder} alone.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class ConsumerQueryPlansPostgresIT {
@@ -53,17 +57,26 @@ class ConsumerQueryPlansPostgresIT {
     private static final Pattern PARAM = Pattern.compile("\\$(\\d+)");
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    /** The watched token whose only UTxO sits in block {@value #OLD_BLOCK}, 39990 blocks below the tip. */
-    private static final long OLD_IDENT = 3;
-    private static final long OLD_BLOCK = 10;
-    private static final long OLD_TX_OUT_ID = Ids.txOutId(OLD_BLOCK, 6, 2);
+    private static final long TIP = 300_000;
+    private static final int TIP_EPOCH = (int) (TIP / 4320);
+    /** The watched token whose latest UTxO (output 1 of tx 0) sits in block {@value #OLD_BLOCK}, far below the tip. */
+    private static final long OLD_IDENT = 6;
+    private static final long OLD_BLOCK = 242_000;
+    private static final long OLD_TX_OUT_ID = Ids.txOutId(OLD_BLOCK, 0, 1);
+    /** A token with a few UTxOs, the first in block 280,000 (epoch 64). */
+    private static final long FEW_IDENT = 3;
+    /** A token with 1,001 UTxOs from block 240,000 (epoch 55). */
+    private static final long BIG_IDENT = 1;
     /** Rows of yaci's tables a lookup that starts from one watched row may read, whatever the chain's length. */
     private static final long BOUNDED_ROWS = 100;
+    /** Wall-clock cap of one execution of any consumer query on this chain. */
+    private static final long MAX_MILLIS = 1500;
 
     @Container
     static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16");
 
     private static DriverManagerDataSource yaciDs;
+    private static long watchedRows;
 
     @BeforeAll
     static void seed() throws Exception {
@@ -81,73 +94,16 @@ class ConsumerQueryPlansPostgresIT {
         jdbc.execute("create index idx_transaction_block on transaction(block)");
         jdbc.execute("create index idx_address_utxo_owner_addr on address_utxo(owner_addr)");
         jdbc.execute("create index idx_txn_metadata_tx_hash on transaction_metadata(tx_hash)");
-
-        // 40000 blocks, the first 4000 with 8 transactions of 3 outputs each; output 0 of each tx is spent in the next
-        // block. The chain is long against the watched rows, as a real one is: the planner weighs a walk down the
-        // chain against lookups from the watched rows by that ratio
-        jdbc.execute("insert into block (hash, number, slot, epoch, epoch_slot, block_time, no_of_txs, era) "
-                + "select lpad(to_hex(n), 64, '0'), n, n * 20, n / 500, (n * 20) % 10000, 1000 + n * 20, "
-                + "case when n <= 4000 then 8 else 0 end, 6 from generate_series(1, 40000) n");
-        // an epoch boundary block, as yaci stores them: the number of block 499 (epoch 0's last), one slot later, in
-        // epoch 1, no transactions
-        jdbc.execute("insert into block (hash, number, slot, epoch, epoch_slot, block_time, no_of_txs, era) "
-                + "values (rpad('ebb', 64, 'e'), 499, 9981, 1, 0, 10981, 0, 1)");
-        jdbc.execute("insert into transaction (tx_hash, block, tx_index, slot, block_hash, invalid) "
-                + "select md5('t' || b || '/' || i) || md5('u' || b || '/' || i), b, i, b * 20, lpad(to_hex(b), 64, '0'), false "
-                + "from generate_series(1, 4000) b, generate_series(0, 7) i");
-        jdbc.execute("insert into transaction (tx_hash, block, tx_index, slot) "
-                + "select md5('g' || g) || md5('h' || g), -1, null, 0 from generate_series(1, 50) g");
-        jdbc.execute("insert into address_utxo (tx_hash, output_index, block, tx_index, slot, owner_addr, lovelace_amount, "
-                + "amounts, data_hash, inline_datum) "
-                + "select t.tx_hash, o, t.block, t.tx_index, t.slot, 'addr' || ((t.block * 8 + t.tx_index + o) % 400), 1000000, "
-                + "'[{\"unit\":\"lovelace\",\"quantity\":1000000}]', "
-                + "case when o = 2 then md5(t.tx_hash) || md5(t.tx_hash) end, case when o = 1 then 'd87980' end "
-                + "from transaction t, generate_series(0, 2) o");
-        jdbc.execute("insert into tx_input (tx_hash, output_index, spent_at_slot, spent_at_block, spent_at_block_hash, spent_tx_hash) "
-                + "select t.tx_hash, 0, t2.slot, t2.block, t2.block_hash, t2.tx_hash "
-                + "from transaction t join transaction t2 on t2.block = t.block + 1 and t2.tx_index = t.tx_index");
-        jdbc.execute("insert into transaction_metadata (id, slot, tx_hash, label, body, block, tx_index) "
-                + "select gen_random_uuid(), slot, tx_hash, (674 + tx_index % 3)::text, '{\"a\":1}', block, tx_index "
-                + "from transaction where block > 0 and tx_index < 3");
-        jdbc.execute("insert into datum (hash, datum, created_at_tx, slot) "
-                + "select md5(tx_hash) || md5(tx_hash), 'd87980', tx_hash, slot from transaction where block > 0");
-        jdbc.execute("insert into epoch_param (epoch, params) select e, '{\"max_tx_size\":16384}' from generate_series(0, 80) e");
+        try (Connection c = yaciDs.getConnection()) {
+            ScriptUtils.executeSqlScript(c, new ClassPathResource("consumer-plans-chain.sql"));
+        }
         YaciSparseColumns.nullOut(jdbc);
-
-        // side rows: two watched policies; their units sit at output 1 of tx 3 and 5 of every 50th block, spent in the
-        // next block. Watched rows are sparse against the chain, as on a real one: a watched token has a few UTxOs among
-        // millions of blocks
-        jdbc.execute("insert into cexplorer.multi_asset (id, policy, name, fingerprint, first_block, first_slot) values "
-                + "(1, decode(repeat('aa', 28), 'hex'), '', 'asset1a', 1, 20), (2, decode(repeat('bb', 28), 'hex'), '', 'asset1b', 1, 20)");
-        jdbc.execute("insert into cexplorer.watched_asset_output (tx_hash, output_index, position, ident, quantity, tx_out_id, id, block, slot) "
-                + "select t.tx_hash, 1, 1, case when t.tx_index = 3 then 1 else 2 end, 1, "
-                + "(t.block << 36) | (t.tx_index::bigint << 24) | (1::bigint << 12), "
-                + "(t.block << 36) | (t.tx_index::bigint << 24) | (1::bigint << 12) | 1, t.block, t.slot "
-                + "from transaction t where t.block % 50 = 0 and t.tx_index in (3, 5)");
-        // a third watched token whose only UTxO is old: output 2 (datum by hash) of tx 6 in block 10
-        jdbc.execute("insert into cexplorer.multi_asset (id, policy, name, fingerprint, first_block, first_slot) values "
-                + "(" + OLD_IDENT + ", decode(repeat('cc', 28), 'hex'), '', 'asset1c', " + OLD_BLOCK + ", " + OLD_BLOCK * 20 + ")");
-        jdbc.update("insert into cexplorer.watched_asset_output (tx_hash, output_index, position, ident, quantity, tx_out_id, id, block, slot) "
-                + "select tx_hash, 2, 1, ?, 1, ?, ?, block, slot from transaction where block = ? and tx_index = 6",
-                OLD_IDENT, OLD_TX_OUT_ID, Ids.maTxOutId(OLD_TX_OUT_ID, 1), OLD_BLOCK);
-        // watched outputs: those holding a watched asset and every output at the watched address addr7
-        jdbc.execute("insert into cexplorer.watched_output (tx_out_id, tx_id, tx_hash, output_index, block, slot) "
-                + "select distinct (t.block << 36) | (t.tx_index::bigint << 24) | (au.output_index::bigint << 12), "
-                + "(t.block << 36) | (t.tx_index::bigint << 24), au.tx_hash, au.output_index, t.block, t.slot "
-                + "from address_utxo au join transaction t on t.tx_hash = au.tx_hash "
-                + "where t.block > 0 and (au.owner_addr = 'addr7' or exists (select 1 from cexplorer.watched_asset_output w "
-                + "where w.tx_hash = au.tx_hash and w.output_index = au.output_index))");
-        jdbc.execute("insert into cexplorer.watched_tx_in (tx_in_id, tx_out_id, tx_out_index, block, slot) "
-                + "select (t2.block << 36) | (t2.tx_index::bigint << 24), (t.block << 36) | (t.tx_index::bigint << 24), 1, t2.block, t2.slot "
-                + "from transaction t join transaction t2 on t2.block = t.block + 1 and t2.tx_index = 0 "
-                + "where t.block % 50 = 0 and t.tx_index in (3, 5)");
-        jdbc.execute("insert into cexplorer.datum (hash, value, bytes) "
-                + "select decode(md5(tx_hash) || md5(tx_hash), 'hex'), '{\"constructor\":0,\"fields\":[]}', decode('d87980', 'hex') "
-                + "from transaction where block % 50 = 0 and tx_index in (3, 5)");
-        jdbc.execute("insert into cexplorer.epoch_nonce (epoch, nonce) select e, decode('00', 'hex') from generate_series(0, 80) e");
+        jdbc.execute("analyze");
 
         assertThat(new IndexBuilder(yaciDs).buildMissing()).isTrue();
-        jdbc.execute("analyze");
+        watchedRows = jdbc.queryForObject("select (select count(*) from cexplorer.watched_output) "
+                + "+ (select count(*) from cexplorer.watched_asset_output) + (select count(*) from cexplorer.watched_tx_in)",
+                Long.class);
     }
 
     @Test
@@ -184,12 +140,12 @@ class ConsumerQueryPlansPostgresIT {
     void lookupsFromOneWatchedRowReadBoundedRows() throws Exception {
         Map<String, String> queries = queries();
         Map<String, String> args = new LinkedHashMap<>();
-        args.put("token_utxo_for_epoch", OLD_IDENT + ", 80"); // the tip's epoch
-        args.put("low_bounds", "3000");
-        args.put("high_bounds", "3000");
+        args.put("token_utxo_for_epoch", OLD_IDENT + ", " + TIP_EPOCH);
+        args.put("low_bounds", "250000");
+        args.put("high_bounds", "250000");
         args.put("mean_tx_out", String.valueOf(OLD_TX_OUT_ID));
         args.put("mean_tx_out_block", String.valueOf(OLD_TX_OUT_ID));
-        args.put("mean_ma_tx_out", String.valueOf(Ids.maTxOutId(OLD_TX_OUT_ID, 1)));
+        args.put("mean_ma_tx_out", String.valueOf(Ids.maTxOutId(OLD_TX_OUT_ID, (int) OLD_IDENT)));
 
         Map<String, Long> read = new TreeMap<>();
         try (Connection c = yaciDs.getConnection()) {
@@ -206,13 +162,115 @@ class ConsumerQueryPlansPostgresIT {
                 if (name.equals("token_utxo_for_epoch")) {
                     // the lookup really reaches the old UTxO
                     assertThat(one.queryForMap("execute " + name + "(" + a.getValue() + ")"))
-                            .containsEntry("tx_block_no", (int) OLD_BLOCK).containsEntry("utxo_index", 2);
+                            .containsEntry("tx_block_no", (int) OLD_BLOCK).containsEntry("utxo_index", 1);
                 }
                 one.execute("deallocate " + name);
                 read.put(name, rowsRead(JSON.readTree(json).get(0).get("Plan")));
             }
         }
         assertThat(read).allSatisfy((name, rows) -> assertThat(rows).as(name).isPositive().isLessThanOrEqualTo(BOUNDED_ROWS));
+    }
+
+    /**
+     * Every parameterized consumer query, for a token with no UTxO up to the asked block or epoch, one with a few UTxOs
+     * after it, one whose latest UTxO is far below the tip, and one with a thousand UTxOs (asked before and after its
+     * first): EXPLAIN ANALYZE on the generic plan reads at most a few rows of yaci's tables per watched row, and one
+     * execution takes at most {@value #MAX_MILLIS} ms. A plan that walks the chain from the tip reads hundreds of
+     * thousands of rows here.
+     */
+    @Test
+    void everyConsumerQueryReadsRowsBoundedByTheWatchedRows() throws Exception {
+        Map<String, String> queries = queries();
+        List<String[]> cases = new ArrayList<>();
+        // label, ident, epoch, block number, window from, window to
+        for (Object[] c : new Object[][]{
+                {"before first", FEW_IDENT, 60, 270_000L, 250_000L, 270_000L},
+                {"after first", FEW_IDENT, TIP_EPOCH, TIP, 270_000L, TIP},
+                {"far below tip", OLD_IDENT, TIP_EPOCH, TIP, 0L, TIP},
+                {"many", BIG_IDENT, TIP_EPOCH, TIP, 240_000L, TIP},
+                {"many before first", BIG_IDENT, 54, 230_000L, 200_000L, 235_000L}}) {
+            String label = (String) c[0];
+            long ident = (Long) c[1];
+            long block = (Long) c[3];
+            long from = (Long) c[4];
+            long to = (Long) c[5];
+            String policy = "decode(repeat('" + String.format("%02x", ident) + "', 28), 'hex')";
+            String lo = String.valueOf(from << 36);
+            String hi = String.valueOf(((to + 1) << 36) - 1);
+            String ids2 = lo + ", " + hi + ", " + lo + ", " + hi;
+            String ids3 = ids2 + ", " + lo + ", " + hi;
+            cases.add(new String[]{"token_utxo_for_epoch", label, ident + ", " + c[2]});
+            cases.add(new String[]{"governance_body_utxo", label, "'addrtok', " + policy + ", " + block});
+            cases.add(new String[]{"registrations", label,
+                    "'addrtok', " + ident + ", " + from + ", 0, " + to + ", 0, 100, 0, " + ids3});
+            cases.add(new String[]{"deregistrations", label, "'addrtok', " + from + ", 0, " + to + ", 0, 100, 0, " + ids2});
+            cases.add(new String[]{"asset_creates", label, ident + ", " + from + ", 0, " + to + ", 0, 100, 0, " + ids3});
+            cases.add(new String[]{"asset_spends", label, ident + ", " + from + ", 0, " + to + ", 0, 100, 0, " + ids2});
+            cases.add(new String[]{"bridge_txs", label, "'addrtok', 'addr7', " + policy + ", ''::bytea, 674, " + block});
+        }
+        cases.add(new String[]{"latest_block", "-", ""});
+        cases.add(new String[]{"blocks_by_numbers", "-", "290000, 290010"});
+        cases.add(new String[]{"highest_block", "-", "290100, 5795000, 5805000, "
+                + "to_timestamp(5801000) at time zone 'UTC' - interval '2 hours', "
+                + "to_timestamp(5801000) at time zone 'UTC' + interval '2 hours'"});
+        cases.add(new String[]{"latest_stable_epoch", "-", "2160"});
+        cases.add(new String[]{"max_tx_size", "-", "250000"});
+        cases.add(new String[]{"block_info_for_tx_hash", "-", "decode(md5('t250001/0') || md5('u250001/0'), 'hex')"});
+        cases.add(new String[]{"low_bounds", "-", "250000"});
+        cases.add(new String[]{"high_bounds", "-", "250000"});
+        long rowBound = 4 * watchedRows;
+
+        StringBuilder report = new StringBuilder();
+        Map<String, String> violations = new TreeMap<>();
+        try (Connection c = yaciDs.getConnection()) {
+            JdbcTemplate one = new JdbcTemplate(new SingleConnectionDataSource(c, true));
+            one.execute("set search_path = cexplorer");
+            one.execute("set plan_cache_mode = force_generic_plan");
+            one.execute("set enable_seqscan = off");
+            one.execute("set max_parallel_workers_per_gather = 0");
+            one.execute("set statement_timeout = '20s'");
+            for (String[] q : cases) {
+                String name = q[0];
+                String key = name + " (" + q[1] + ")";
+                String args = q[2].isEmpty() ? "" : "(" + q[2] + ")";
+                one.execute("prepare q as " + queries.get(name));
+                try {
+                    String json = one.queryForObject("explain (analyze, verbose, timing off, format json) execute q" + args,
+                            String.class);
+                    JsonNode plan = JSON.readTree(json).get(0).get("Plan");
+                    long rows = rowsRead(plan);
+                    long start = System.nanoTime();
+                    one.queryForList("execute q" + args);
+                    long millis = (System.nanoTime() - start) / 1_000_000;
+                    report.append(String.format("CONSUMERPLAN %-42s rows=%-8d %5d ms | %s%n", key, rows, millis,
+                            String.join(" > ", topNodes(plan, new ArrayList<>(), 0))));
+                    if (rows > rowBound || millis > MAX_MILLIS) {
+                        violations.put(key, "rows=" + rows + " (bound " + rowBound + ") ms=" + millis);
+                    }
+                } catch (RuntimeException e) {
+                    report.append("CONSUMERPLAN ").append(key).append(" failed: ").append(e.getMessage()).append('\n');
+                    violations.put(key, String.valueOf(e.getMessage()));
+                } finally {
+                    one.execute("deallocate q");
+                }
+            }
+        }
+        System.out.println(report);
+        assertThat(violations).as("consumer queries reading rows beyond the watched rows, or slower than "
+                + MAX_MILLIS + " ms").isEmpty();
+    }
+
+    /** The plan's first scans, in plan order: the table or index each reads and how often. */
+    private static List<String> topNodes(JsonNode node, List<String> out, int depth) {
+        String type = node.path("Node Type").asText();
+        if (out.size() < 6 && (type.endsWith("Scan") || type.equals("Incremental Sort") || type.equals("Sort"))) {
+            String what = node.has("Index Name") ? node.path("Index Name").asText() : node.path("Relation Name").asText("");
+            out.add(type + (what.isEmpty() ? "" : " " + what) + " x" + node.path("Actual Loops").asLong());
+        }
+        for (JsonNode child : node.path("Plans")) {
+            topNodes(child, out, depth + 1);
+        }
+        return out;
     }
 
     /** Rows the plan's scans of yaci's big tables returned or discarded, over all their loops. */

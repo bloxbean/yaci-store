@@ -67,6 +67,36 @@ class IndexBuilderPostgresIT {
         assertThat(builder.ready()).isTrue();
     }
 
+    /**
+     * The planner estimates a lookup by an indexed expression (tx.id = x) from the index's own statistics, which only
+     * ANALYZE gathers: without them it takes one in 200 rows per value and walks the chain instead. A build gathers
+     * them for the tables whose expression indexes have none, whatever autovacuum has done.
+     */
+    @Test
+    void gathersTheStatisticsOfTheExpressionIndexes() {
+        jdbc.update("insert into block (hash, number, slot, epoch, era) select lpad(to_hex(n), 64, '0'), n, n * 20, n / 100, 6 "
+                + "from generate_series(1, 2000) n");
+        jdbc.update("insert into transaction (tx_hash, block, tx_index, slot) select md5('t' || n) || md5('u' || n), n, 0, n * 20 "
+                + "from generate_series(1, 2000) n");
+        jdbc.update("insert into datum (hash, datum, created_at_tx) select md5('d' || n) || md5('e' || n), 'd87980', "
+                + "md5('t' || n) || md5('u' || n) from generate_series(1, 100) n");
+        jdbc.execute("analyze");
+
+        assertThat(builder.buildMissing()).isTrue();
+
+        assertThat(jdbc.queryForList("select tablename from pg_stats where schemaname = ? and tablename like 'cx\\_%'",
+                String.class, YACI_SCHEMA)).contains("cx_block_no", "cx_block_hash", "cx_tx_id", "cx_tx_hash");
+        assertThat(builder.ready()).isTrue();
+
+        // an install whose indexes exist without statistics (built before this builder gathered them) is not ready,
+        // and the next build gathers them
+        jdbc.update("delete from pg_statistic where starelid = '" + YACI_SCHEMA + ".cx_tx_id'::regclass");
+        assertThat(builder.ready()).isFalse();
+        assertThat(builder.buildMissing()).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from pg_stats where schemaname = ? and tablename = 'cx_tx_id'",
+                Integer.class, YACI_SCHEMA)).isPositive();
+    }
+
     @Test
     void buildIsIdempotent() {
         assertThat(builder.buildMissing()).isTrue();
