@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *     (a bad schema name or watch-list entry, an object in the way, a missing privilege) is retried like any other,
  *     so nothing of the module can fail yaci's startup;</li>
  *     <li>until the {@code cx_*} indexes exist, build them ({@link IndexBuilder}) and advance nothing;</li>
+ *     <li>until settled, {@link IndexBuilder#gatherStatistics() gather} the statistics of the expression indexes (never
+ *     a gate: a lock held elsewhere leaves them pending for a later iteration);</li>
  *     <li>once per process: check that yaci's tables have no rows the views cannot give ids to
  *     ({@link YaciPreconditions}); while they have, advance nothing and retry on the backoff;</li>
  *     <li>{@link RollbackHandler#check} the checkpoint against yaci's chain;</li>
@@ -109,6 +111,16 @@ public class CompatWorker implements SmartLifecycle {
 
     public WorkerStatus status() {
         return status;
+    }
+
+    /** Whether the cx_* expression indexes have their statistics ({@link IndexBuilder#gatherStatistics()}). */
+    public IndexBuilder.StatisticsState statisticsState() {
+        return indexBuilder.statisticsState();
+    }
+
+    /** Why the expression indexes' statistics are not present, or null. */
+    public String statisticsDetail() {
+        return indexBuilder.statisticsDetail();
     }
 
     /**
@@ -237,6 +249,8 @@ public class CompatWorker implements SmartLifecycle {
             }
             indexesReady = true;
         }
+        // hygiene, never a gate: returns at once once settled, waits for a lock at most its lock timeout, never throws
+        indexBuilder.gatherStatistics();
         if (!preconditionsMet) {
             // throws while yaci has rows the views cannot give ids to; retried on the backoff. Once met it stays met:
             // yaci never writes those columns NULL again.

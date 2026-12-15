@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,11 +28,29 @@ public class IndexBuilder {
     private static final Pattern INDEX_NAME = Pattern.compile("INDEX\\s+CONCURRENTLY\\s+IF\\s+NOT\\s+EXISTS\\s+(\\w+)",
             Pattern.CASE_INSENSITIVE);
 
+    /** What {@link #gatherStatistics()} reached. */
+    public enum StatisticsState { UNKNOWN, PRESENT, PENDING, NOT_OWNER, FAILED }
+
+    static final long DEFAULT_LOCK_TIMEOUT_MS = 5000;
+    static final Duration DEFAULT_STATISTICS_RETRY = Duration.ofMinutes(1);
+    private static final String LOCK_NOT_AVAILABLE = "55P03";
+
+    private final Duration lockTimeout;
+    private final Duration statisticsRetry;
+    private volatile StatisticsState statisticsState = StatisticsState.UNKNOWN;
+    private volatile String statisticsDetail;
+    private long nextStatisticsAttempt;
     private final DataSource dataSource;
     private final List<String> statements;
     private final List<String> expectedNames;
 
     public IndexBuilder(DataSource dataSource) {
+        this(dataSource, Duration.ofMillis(DEFAULT_LOCK_TIMEOUT_MS), DEFAULT_STATISTICS_RETRY);
+    }
+
+    IndexBuilder(DataSource dataSource, Duration lockTimeout, Duration statisticsRetry) {
+        this.lockTimeout = lockTimeout;
+        this.statisticsRetry = statisticsRetry;
         this.dataSource = dataSource;
         this.statements = loadStatements();
         this.expectedNames = statements.stream().map(IndexBuilder::indexName).toList();
@@ -58,10 +77,6 @@ public class IndexBuilder {
                         log.info("dbsync-compat index: {}", indexName(statement));
                         st.execute(statement.replace("${yaci}", yaci));
                     }
-                    for (String table : tablesLackingExpressionStatistics(yaci)) {
-                        log.info("dbsync-compat: gathering statistics of {}.{} for its expression indexes", yaci, table);
-                        st.execute("ANALYZE " + yaci + "." + SchemaInstaller.requireSafe(table, "table name"));
-                    }
                 } finally {
                     st.execute("RESET statement_timeout");
                 }
@@ -74,9 +89,8 @@ public class IndexBuilder {
     }
 
     /**
-     * True only when every index named in indexes.sql exists and is valid, and every expression index on a table that
-     * has rows has its statistics (an install whose indexes were built before this builder gathered them gets them on
-     * the next {@link #buildMissing()}).
+     * True when every index named in indexes.sql exists and is valid. Their statistics do not count: see
+     * {@link #gatherStatistics()}.
      */
     public boolean ready() {
         try (Connection c = dataSource.getConnection()) {
@@ -94,7 +108,7 @@ public class IndexBuilder {
                     valid = rs.getInt(1);
                 }
             }
-            return valid == expectedNames.size() && tablesLackingExpressionStatistics(yaci).isEmpty();
+            return valid == expectedNames.size();
         } catch (SQLException | RuntimeException e) {
             log.warn("dbsync-compat index readiness check failed: {}", e.toString());
             return false;
@@ -102,12 +116,106 @@ public class IndexBuilder {
     }
 
     /**
-     * yaci's tables with a valid cx_* expression index that has no statistics. The planner estimates a lookup by an
-     * indexed expression (tx.id = x, block.block_no = n) from the index's own statistics, which only ANALYZE gathers;
-     * autovacuum analyzes a table again only after a tenth of it changed, so an index built after its last run has none,
-     * and the planner then takes 1 row in 200 per value: a join on tx.id looks so costly that walking the chain from the
-     * tip wins. Read through pg_stats, which shows them to the indexes' owner (this builder). A table ANALYZE found
-     * empty (reltuples 0) has nothing to gather.
+     * Gathers the statistics of the cx_* expression indexes once: ANALYZE of each of yaci's tables whose valid
+     * expression index has none. The planner estimates a lookup by an indexed expression (tx.id = x) from the index's
+     * own statistics, which only ANALYZE gathers; autovacuum analyzes a table again only after a tenth of it changed,
+     * so an index built after its last run has none. They are hygiene for other readers' estimates: the consumer's
+     * plans do not depend on them (it runs with enable_incremental_sort off, see the README), and readiness never
+     * waits on them.
+     *
+     * <p>Each ANALYZE runs in its own transaction with {@code SET LOCAL lock_timeout} ({@value #DEFAULT_LOCK_TIMEOUT_MS}
+     * ms by default): when a conflicting lock is held elsewhere it gives up, the state is {@link StatisticsState#PENDING}
+     * and a later call tries again once the retry interval has passed. pg_stats shows an index's expression
+     * statistics only to its owner and Postgres skips ANALYZE of a table the role does not own, so a builder that does
+     * not own the tables reports {@link StatisticsState#NOT_OWNER} and never tries again; any other failure reports
+     * {@link StatisticsState#FAILED} and is not retried until the next start. Never throws.
+     *
+     * @return the state afterwards
+     */
+    public synchronized StatisticsState gatherStatistics() {
+        StatisticsState state = statisticsState;
+        if (state == StatisticsState.PRESENT || state == StatisticsState.NOT_OWNER || state == StatisticsState.FAILED
+                || (state == StatisticsState.PENDING && System.nanoTime() < nextStatisticsAttempt)) {
+            return state;
+        }
+        try (Connection c = dataSource.getConnection()) {
+            String yaci = yaciSchema(c);
+            List<String> notOwned = tablesNotOwned(yaci);
+            if (!notOwned.isEmpty()) {
+                return statistics(StatisticsState.NOT_OWNER, "the datasource's role does not own " + yaci + "."
+                        + String.join(", " + yaci + ".", notOwned) + ", so it can neither read nor gather the statistics"
+                        + " of their cx_* expression indexes; run ANALYZE on them as their owner");
+            }
+            List<String> lacking = tablesLackingExpressionStatistics(yaci);
+            if (lacking.isEmpty()) {
+                return statistics(StatisticsState.PRESENT, null);
+            }
+            c.setAutoCommit(false);
+            for (String table : lacking) {
+                log.info("dbsync-compat: gathering statistics of {}.{} for its expression indexes", yaci, table);
+                try (Statement st = c.createStatement()) {
+                    st.execute("SET LOCAL lock_timeout = '" + lockTimeout.toMillis() + "ms'");
+                    st.execute("SET LOCAL statement_timeout = 0");
+                    st.execute("ANALYZE " + yaci + "." + SchemaInstaller.requireSafe(table, "table name"));
+                    c.commit();
+                } catch (SQLException e) {
+                    c.rollback();
+                    if (LOCK_NOT_AVAILABLE.equals(e.getSQLState())) {
+                        nextStatisticsAttempt = System.nanoTime() + statisticsRetry.toNanos();
+                        return statistics(StatisticsState.PENDING, "ANALYZE " + yaci + "." + table + " waited "
+                                + lockTimeout.toMillis() + " ms for a lock held elsewhere; trying again later");
+                    }
+                    throw e;
+                }
+            }
+            c.setAutoCommit(true);
+            lacking = tablesLackingExpressionStatistics(yaci);
+            return lacking.isEmpty() ? statistics(StatisticsState.PRESENT, null)
+                    : statistics(StatisticsState.FAILED, "ANALYZE ran, but " + String.join(", ", lacking)
+                    + " still show no statistics of their cx_* expression indexes");
+        } catch (SQLException | RuntimeException e) {
+            return statistics(StatisticsState.FAILED, "gathering the statistics of the cx_* expression indexes failed: " + e);
+        }
+    }
+
+    /** The state {@link #gatherStatistics()} last reached; {@link StatisticsState#UNKNOWN} before its first call. */
+    public StatisticsState statisticsState() {
+        return statisticsState;
+    }
+
+    /** Why the statistics are not {@link StatisticsState#PRESENT}, or null. */
+    public String statisticsDetail() {
+        return statisticsDetail;
+    }
+
+    private StatisticsState statistics(StatisticsState state, String detail) {
+        if (state != statisticsState || !java.util.Objects.equals(detail, statisticsDetail)) {
+            if (state == StatisticsState.PRESENT) {
+                log.info("dbsync-compat: the cx_* expression indexes have their statistics");
+            } else {
+                log.warn("dbsync-compat: {}", detail);
+            }
+        }
+        statisticsDetail = detail;
+        statisticsState = state;
+        return state;
+    }
+
+    /** yaci's tables with a valid cx_* expression index that the datasource's role does not own (nor is a member of). */
+    private List<String> tablesNotOwned(String yaci) {
+        return new JdbcTemplate(dataSource).queryForList("""
+                select distinct t.relname from pg_index i
+                join pg_class c on c.oid = i.indexrelid
+                join pg_class t on t.oid = i.indrelid
+                join pg_namespace n on n.oid = c.relnamespace
+                where n.nspname = ? and c.relname = any (?) and i.indisvalid and i.indexprs is not null
+                  and not pg_has_role(t.relowner, 'USAGE')
+                order by 1""", String.class, yaci, expectedNames.toArray(new String[0]));
+    }
+
+    /**
+     * yaci's tables with a valid cx_* expression index that has no statistics, read through pg_stats (which shows them
+     * to the indexes' owner). A table ANALYZE found empty (reltuples 0) has nothing to gather.
      */
     private List<String> tablesLackingExpressionStatistics(String yaci) {
         return new JdbcTemplate(dataSource).queryForList("""

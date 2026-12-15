@@ -243,6 +243,36 @@ class CompatWorkerPostgresIT {
         assertThat(new IndexBuilder(yaciDs).ready()).isTrue();
     }
 
+    /**
+     * Statistics of the cx_* expression indexes never stall the worker: while they stay PENDING (a lock held elsewhere)
+     * it advances to CURRENT, asks again on later iterations, and reports the state.
+     */
+    @Test
+    void pendingExpressionStatisticsNeverStallTheWorker() {
+        addBlocks(1, 20);
+        setCursor(20);
+        AtomicInteger asks = new AtomicInteger();
+        IndexBuilder locked = new IndexBuilder(yaciDs) {
+            @Override
+            public StatisticsState gatherStatistics() {
+                asks.incrementAndGet();
+                return StatisticsState.PENDING;
+            }
+
+            @Override
+            public StatisticsState statisticsState() {
+                return StatisticsState.PENDING;
+            }
+        };
+        CountingProcessor processor = new CountingProcessor();
+        CompatWorker worker = worker(locked, processor, Duration.ofMillis(50));
+        worker.start();
+
+        await().atMost(SETTLE).until(() -> worker.status().state() == WorkerStatus.State.CURRENT && asks.get() >= 3);
+        assertThat(processor.toBlocks).containsExactly(20L);
+        assertThat(worker.statisticsState()).isEqualTo(IndexBuilder.StatisticsState.PENDING);
+    }
+
     @Test
     void secondInstanceStandsByUntilTheLockIsFree() {
         addBlocks(1, 20);

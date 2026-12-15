@@ -11,6 +11,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.sql.Connection;
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,34 +68,95 @@ class IndexBuilderPostgresIT {
         assertThat(builder.ready()).isTrue();
     }
 
-    /**
-     * The planner estimates a lookup by an indexed expression (tx.id = x) from the index's own statistics, which only
-     * ANALYZE gathers: without them it takes one in 200 rows per value and walks the chain instead. A build gathers
-     * them for the tables whose expression indexes have none, whatever autovacuum has done.
-     */
-    @Test
-    void gathersTheStatisticsOfTheExpressionIndexes() {
+    private void seedRowsWithoutExpressionStatistics() {
         jdbc.update("insert into block (hash, number, slot, epoch, era) select lpad(to_hex(n), 64, '0'), n, n * 20, n / 100, 6 "
                 + "from generate_series(1, 2000) n");
         jdbc.update("insert into transaction (tx_hash, block, tx_index, slot) select md5('t' || n) || md5('u' || n), n, 0, n * 20 "
                 + "from generate_series(1, 2000) n");
         jdbc.update("insert into datum (hash, datum, created_at_tx) select md5('d' || n) || md5('e' || n), 'd87980', "
                 + "md5('t' || n) || md5('u' || n) from generate_series(1, 100) n");
-        jdbc.execute("analyze");
+        jdbc.execute("analyze"); // as autovacuum does on a running yaci: before the cx_* indexes exist
+    }
+
+    private int expressionStatistics(String index) {
+        return jdbc.queryForObject("select count(*) from pg_stats where schemaname = ? and tablename = ?", Integer.class,
+                YACI_SCHEMA, index);
+    }
+
+    /**
+     * Statistics of the expression indexes (ANALYZE gathers them; autovacuum does again only after a tenth of a table
+     * changed) are hygiene: readiness never waits on them, and {@link IndexBuilder#gatherStatistics()} gathers them
+     * once for the tables whose expression indexes have none.
+     */
+    @Test
+    void gathersTheStatisticsOfTheExpressionIndexesWithoutGatingReadiness() {
+        seedRowsWithoutExpressionStatistics();
+        assertThat(builder.statisticsState()).isEqualTo(IndexBuilder.StatisticsState.UNKNOWN);
 
         assertThat(builder.buildMissing()).isTrue();
+        assertThat(builder.ready()).isTrue();
+        assertThat(expressionStatistics("cx_tx_id")).isZero();
 
+        assertThat(builder.gatherStatistics()).isEqualTo(IndexBuilder.StatisticsState.PRESENT);
         assertThat(jdbc.queryForList("select tablename from pg_stats where schemaname = ? and tablename like 'cx\\_%'",
                 String.class, YACI_SCHEMA)).contains("cx_block_no", "cx_block_hash", "cx_tx_id", "cx_tx_hash");
-        assertThat(builder.ready()).isTrue();
 
-        // an install whose indexes exist without statistics (built before this builder gathered them) is not ready,
-        // and the next build gathers them
+        // statistics lost later leave the indexes ready
         jdbc.update("delete from pg_statistic where starelid = '" + YACI_SCHEMA + ".cx_tx_id'::regclass");
-        assertThat(builder.ready()).isFalse();
+        assertThat(builder.ready()).isTrue();
+    }
+
+    /**
+     * ANALYZE waits for a lock that conflicts with its SHARE UPDATE EXCLUSIVE (a VACUUM, an index build, a DDL) at most
+     * the lock timeout, in its own transaction; it then gives up, reports PENDING and is tried again on a later call
+     * once the retry interval has passed, never holding the worker meanwhile.
+     */
+    @Test
+    void statisticsWaitForALockAtMostTheLockTimeoutAndAreRetriedLater() throws Exception {
+        seedRowsWithoutExpressionStatistics();
+        IndexBuilder quick = new IndexBuilder(yaciDs, Duration.ofMillis(500), Duration.ofSeconds(2));
+        assertThat(quick.buildMissing()).isTrue();
+
+        try (Connection holder = yaciDs.getConnection()) {
+            holder.setAutoCommit(false);
+            holder.createStatement().execute("lock table transaction in share update exclusive mode");
+            long start = System.nanoTime();
+            assertThat(quick.gatherStatistics()).isEqualTo(IndexBuilder.StatisticsState.PENDING);
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+            holder.rollback();
+        }
+        // not due yet: no attempt
+        assertThat(quick.gatherStatistics()).isEqualTo(IndexBuilder.StatisticsState.PENDING);
+        assertThat(expressionStatistics("cx_tx_id")).isZero();
+
+        Thread.sleep(2100);
+        assertThat(quick.gatherStatistics()).isEqualTo(IndexBuilder.StatisticsState.PRESENT);
+        assertThat(expressionStatistics("cx_tx_id")).isPositive();
+    }
+
+    /**
+     * pg_stats shows an index's expression statistics only to its owner, and Postgres skips ANALYZE of a table the role
+     * does not own with a WARNING. A builder that does not own the cx_* indexes reports NOT_OWNER once and never
+     * tries again; its indexes are still ready.
+     */
+    @Test
+    void aBuilderThatDoesNotOwnTheIndexesNeverRetriesTheirStatistics() {
+        seedRowsWithoutExpressionStatistics();
         assertThat(builder.buildMissing()).isTrue();
-        assertThat(jdbc.queryForObject("select count(*) from pg_stats where schemaname = ? and tablename = 'cx_tx_id'",
-                Integer.class, YACI_SCHEMA)).isPositive();
+        JdbcTemplate admin = new JdbcTemplate(new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword()));
+        admin.execute("drop role if exists cx_reader");
+        admin.execute("create role cx_reader login password 'reader'");
+        admin.execute("grant usage on schema " + YACI_SCHEMA + " to cx_reader");
+        admin.execute("grant select on all tables in schema " + YACI_SCHEMA + " to cx_reader");
+        String sep = PG.getJdbcUrl().contains("?") ? "&" : "?";
+        IndexBuilder reader = new IndexBuilder(new DriverManagerDataSource(
+                PG.getJdbcUrl() + sep + "currentSchema=" + YACI_SCHEMA, "cx_reader", "reader"));
+
+        assertThat(reader.ready()).isTrue();
+        assertThat(reader.gatherStatistics()).isEqualTo(IndexBuilder.StatisticsState.NOT_OWNER);
+        assertThat(reader.gatherStatistics()).isEqualTo(IndexBuilder.StatisticsState.NOT_OWNER);
+        assertThat(reader.statisticsDetail()).contains("transaction");
+        assertThat(expressionStatistics("cx_tx_id")).isZero();
     }
 
     @Test

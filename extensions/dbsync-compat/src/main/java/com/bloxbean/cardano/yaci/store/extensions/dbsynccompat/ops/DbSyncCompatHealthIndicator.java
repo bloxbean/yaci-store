@@ -1,5 +1,6 @@
 package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops;
 
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.CompatWorker;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.WorkerStatus;
 import org.springframework.boot.health.contributor.Health;
@@ -20,6 +21,9 @@ import java.util.List;
  *     the lag cannot be read, or one of yaci's create-index.sql indexes ({@link YaciIndexCheck#INDEXES}) is
  *     missing.</li>
  * </ul>
+ * Detail {@code expressionStatistics} ({@link IndexBuilder.StatisticsState}) says whether the cx_* expression indexes
+ * have their statistics, with {@code expressionStatisticsWarning} when they have not; it never degrades the status,
+ * since the consumer's plans do not depend on them.
  * It never reports {@code DOWN} or {@code OUT_OF_SERVICE}, and never throws: a lagging extension must not fail
  * yaci-store's readiness and get it restarted. Its reads are a cached cursor and checkpoint read ({@link LagProbe})
  * and a cached catalog lookup ({@link YaciIndexCheck}).
@@ -103,6 +107,14 @@ public class DbSyncCompatHealthIndicator implements HealthIndicator {
                 .withDetail("yaciIndexes", indexes.state().name());
         if (!indexes.missing().isEmpty()) {
             b.withDetail("missingYaciIndexes", indexes.missing());
+        }
+        IndexBuilder.StatisticsState statistics = worker.statisticsState();
+        if (statistics != null && !standby) {
+            b.withDetail("expressionStatistics", statistics.name());
+            String warning = worker.statisticsDetail();
+            if (statistics != IndexBuilder.StatisticsState.PRESENT && warning != null) {
+                b.withDetail("expressionStatisticsWarning", warning);
+            }
         }
         if (status.lastError() != null) {
             b.withDetail("lastError", status.lastError());

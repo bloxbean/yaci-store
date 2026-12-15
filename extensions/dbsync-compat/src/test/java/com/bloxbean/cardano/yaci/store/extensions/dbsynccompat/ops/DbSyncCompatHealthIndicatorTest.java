@@ -1,5 +1,6 @@
 package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops;
 
+import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.schema.IndexBuilder;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.CompatWorker;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.WorkerStatus;
 import com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.worker.WorkerStatus.State;
@@ -51,6 +52,35 @@ class DbSyncCompatHealthIndicatorTest {
                 .containsEntry("lagBlocks", 1L)
                 .containsEntry("lagAlertBlocks", THRESHOLD)
                 .doesNotContainKey("lastError");
+    }
+
+    /**
+     * Missing statistics of the cx_* expression indexes are a warning in the details, never a degraded status: the
+     * consumer's plans do not depend on them (it runs with enable_incremental_sort off).
+     */
+    @Test
+    void missingExpressionStatisticsAreAWarningNotADegradedStatus() {
+        given(State.CURRENT, 1000, 1001, null);
+        when(worker.statisticsState()).thenReturn(IndexBuilder.StatisticsState.NOT_OWNER);
+        when(worker.statisticsDetail()).thenReturn("not the owner of transaction");
+
+        Health h = indicator.health();
+
+        assertThat(h.getStatus()).isEqualTo(Status.UP);
+        assertThat(h.getDetails()).containsEntry("expressionStatistics", "NOT_OWNER")
+                .containsEntry("expressionStatisticsWarning", "not the owner of transaction");
+    }
+
+    @Test
+    void presentExpressionStatisticsCarryNoWarning() {
+        given(State.CURRENT, 1000, 1001, null);
+        when(worker.statisticsState()).thenReturn(IndexBuilder.StatisticsState.PRESENT);
+
+        Health h = indicator.health();
+
+        assertThat(h.getStatus()).isEqualTo(Status.UP);
+        assertThat(h.getDetails()).containsEntry("expressionStatistics", "PRESENT")
+                .doesNotContainKey("expressionStatisticsWarning");
     }
 
     @Test
