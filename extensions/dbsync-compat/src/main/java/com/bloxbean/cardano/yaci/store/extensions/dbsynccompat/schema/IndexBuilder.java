@@ -80,6 +80,9 @@ public class IndexBuilder {
      *
      * @return true when every index is present and valid afterwards; false when a build failed (logged)
      */
+    // Identifiers cannot be bound parameters. Every one concatenated here is SchemaInstaller.requireSafe-checked
+    // (^[a-z_][a-z0-9_]{0,62}$) or comes from this module's own create-indexes resource.
+    @SuppressWarnings("java:S2077")
     public boolean buildMissing() {
         try (Connection c = dataSource.getConnection()) {
             c.setAutoCommit(true);
@@ -95,7 +98,7 @@ public class IndexBuilder {
                         log.info("dbsync-compat index: {}", indexName(statement));
                         // The statement is this module's own create-indexes resource, and yaci is the datasource's
                         // current schema after SchemaInstaller.requireSafe: no request or configured text reaches it.
-                        st.execute(statement.replace("${yaci}", yaci)); // NOSONAR java:S2077
+                        st.execute(statement.replace("${yaci}", yaci));
                     }
                 } finally {
                     st.execute("RESET statement_timeout");
@@ -154,6 +157,9 @@ public class IndexBuilder {
      *
      * @return the state afterwards
      */
+    // Identifiers cannot be bound parameters. Every one concatenated here is SchemaInstaller.requireSafe-checked
+    // (^[a-z_][a-z0-9_]{0,62}$) or comes from this module's own create-indexes resource.
+    @SuppressWarnings("java:S2077")
     public synchronized StatisticsState gatherStatistics() {
         StatisticsState state = statisticsState;
         if (state == StatisticsState.PRESENT || state == StatisticsState.NOT_OWNER || state == StatisticsState.FAILED
