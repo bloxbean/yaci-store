@@ -142,11 +142,6 @@ class IndexBuilderPostgresIT {
     }
 
     /**
-     * pg_stats shows an index's expression statistics only to its owner, and Postgres skips ANALYZE of a table the role
-     * does not own with a WARNING. A builder that does not own the cx_* indexes reports NOT_OWNER once and never
-     * tries again; its indexes are still ready.
-     */
-    /**
      * gatherStatistics holds one connection at a time and hands it back in autocommit, on every path (a pool reuses it
      * for yaci's own work).
      */
@@ -190,6 +185,11 @@ class IndexBuilderPostgresIT {
         assertThat(autoCommitOnClose).isNotEmpty().containsOnly(true);
     }
 
+    /**
+     * pg_stats shows an index's expression statistics only to its owner, and Postgres skips ANALYZE of a table the role
+     * does not own with a WARNING. A builder that does not own the cx_* indexes reports NOT_OWNER once and never
+     * tries again; its indexes are still ready.
+     */
     @Test
     void aBuilderThatDoesNotOwnTheIndexesNeverRetriesTheirStatistics() {
         seedRowsWithoutExpressionStatistics();
