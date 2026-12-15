@@ -108,6 +108,30 @@ The views and the worker read yaci-store's own tables, so the stores that write 
   any more.
 - PostgreSQL only.
 
+## Consumer settings
+
+The role the consumer (the db-sync client reading `schema`) connects as **must** run with incremental sort off:
+
+```sql
+ALTER ROLE <consumer> SET enable_incremental_sort = off;
+```
+
+It applies to the role's new sessions (reconnect, or restart the consumer's pool). Where the consumer has no role of
+its own, set it on its connection instead: libpq `options='-c enable_incremental_sort=off'` in the connection string,
+or `options=-c%20enable_incremental_sort%3Doff` in a JDBC URL.
+
+Why: the consumer prepares its statements, so PostgreSQL plans them as generic plans. Queries such as
+`token_utxo_for_epoch` and `governance_body_utxo` end in `ORDER BY block_no DESC ... LIMIT 1`. With incremental sort
+on, the planner can choose Limit, Incremental Sort (presorted on `block_no`), over `cx_block_no` read backward from
+the tip. Its LIMIT discounts the walk's cost by the join rows it expects, so the more rows it expects for a token,
+the cheaper the walk looks, whether or not the token has any UTxO up to the asked epoch. On preview (5M blocks) one
+such lookup read 3.7M blocks and took 746 s for 0 rows. With the setting off, the same generic plan starts from the
+watched outputs of the token and took 25 ms; a token with 4,872 UTxOs took 130 ms. Fresh statistics alone did not
+change the plan.
+
+Do **not** set it database-wide (`ALTER DATABASE ... SET`, or in `postgresql.conf`): yaci-store and other readers
+share the database, and their plans may rely on incremental sort.
+
 ## Properties
 
 All under `store.dbsync-compat`.
@@ -142,10 +166,16 @@ stops yaci-store's sync. It starts once yaci-store has started (after yaci-store
    `dbsync_compat_schema_history` in `schema`). A failure here (an invalid value, a missing privilege, foreign
    objects in `schema` that Flyway refuses to migrate over) is retried like any other and shown in health; it never
    fails yaci-store's startup;
-3. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist, then runs
-   `ANALYZE` on `block` and `transaction` when their expression indexes have no statistics yet (autovacuum gathers
-   them only after a tenth of a table changes; without them the planner misjudges `tx.id = x` and `block_no`
-   lookups and the consumer's token and bridge queries walk the chain from the tip);
+3. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist. Then, once per
+   process and never as a gate, it runs `ANALYZE` on `block` and `transaction` when their expression indexes have
+   no statistics yet (autovacuum gathers them only after a tenth of a table changes). This is hygiene for the
+   planner's estimates of `tx.id = x` and `block_no` lookups; it does not keep the consumer's queries off the chain
+   walk, which is what the consumer setting below is for. Each `ANALYZE` runs in its own transaction with
+   `lock_timeout` 5 s: when a lock is held elsewhere it is tried again on a later iteration, at most once a minute,
+   and the worker carries on meanwhile. pg_stats shows an index's expression statistics only to the index's owner,
+   and PostgreSQL skips `ANALYZE` of a table the role does not own, so when the datasource's role does not own
+   `block` and `transaction` the worker does not try at all; run `ANALYZE` on them as their owner instead. Health
+   shows the outcome (`expressionStatistics`, below);
 4. once per process, checks the `transaction.tx_index`/`datum.created_at_tx` precondition above, and advances
    nothing until it holds;
 5. checks its checkpoint (`store_state` row `dbsync_compat`) against yaci-store's block hashes and rolls the side
@@ -215,7 +245,11 @@ checkpoint, read from the database, so it keeps growing while the worker is stuc
 
 Details: `state`, `role` (`active` or `standby`), `checkpointBlock`, `cursorBlock`, `lagBlocks`, `lagAlertBlocks`,
 `yaciIndexes` (`PRESENT`, `MISSING` or `UNKNOWN`), `missingYaciIndexes` when any is missing, and when set `lastError` (the last failed iteration's error, kept in memory, so it is there even
-before the instance first wrote `store_state`) and `reason`.
+before the instance first wrote `store_state`) and `reason`. On the active instance, `expressionStatistics` says
+whether the `cx_*` expression indexes have their statistics: `UNKNOWN` (not tried yet), `PRESENT`, `PENDING` (a lock
+held elsewhere; tried again later), `NOT_OWNER` (the role does not own `block`/`transaction`; never tried) or
+`FAILED` (not tried again until restart). When it is not `PRESENT`, `expressionStatisticsWarning` says why. It never
+changes the status.
 
 The contributor never reports `DOWN` and never throws: a lagging extension must not fail yaci-store's readiness and get
 it restarted. When the module is enabled it registers `DEGRADED` in the aggregator order below `UP`
