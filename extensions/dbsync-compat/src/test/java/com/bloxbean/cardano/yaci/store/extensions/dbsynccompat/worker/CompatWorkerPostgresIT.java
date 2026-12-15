@@ -11,7 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.dao.CannotSerializeTransactionException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
@@ -204,7 +204,7 @@ class CompatWorkerPostgresIT {
             public Checkpoint process(Checkpoint from, long toBlock) {
                 switch (calls.incrementAndGet()) {
                     case 1 -> throw new ChainMovedException(from, "ff");
-                    case 2 -> throw new CannotSerializeTransactionException("could not serialize access");
+                    case 2 -> throw new PessimisticLockingFailureException("could not serialize access"); // what Spring translates 40001 to
                     default -> {
                         return super.process(from, toBlock);
                     }

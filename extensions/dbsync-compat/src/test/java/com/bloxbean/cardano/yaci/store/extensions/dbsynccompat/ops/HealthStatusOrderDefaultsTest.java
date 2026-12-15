@@ -1,13 +1,22 @@
 package com.bloxbean.cardano.yaci.store.extensions.dbsynccompat.ops;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.health.actuate.endpoint.SimpleStatusAggregator;
+import org.springframework.boot.health.actuate.endpoint.StatusAggregator;
 import org.springframework.boot.health.contributor.Status;
+import org.springframework.core.io.UrlResource;
+import org.springframework.core.io.support.PropertiesLoaderUtils;
 import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.mock.env.MockEnvironment;
 
+import java.io.IOException;
+import java.net.URL;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,7 +35,7 @@ class HealthStatusOrderDefaultsTest {
 
         assertThat(env.getProperty(ORDER)).isEqualTo("DOWN,OUT_OF_SERVICE,UP,DEGRADED,UNKNOWN");
         // with that order, a DEGRADED component leaves the aggregate UP, so readiness does not fail
-        SimpleStatusAggregator aggregator = new SimpleStatusAggregator(Arrays.asList(env.getProperty(ORDER).split(",")));
+        StatusAggregator aggregator = StatusAggregator.of(env.getProperty(ORDER).split(","));
         assertThat(aggregator.getAggregateStatus(Set.of(Status.UP, DbSyncCompatHealthIndicator.DEGRADED)))
                 .isEqualTo(Status.UP);
         assertThat(aggregator.getAggregateStatus(Set.of(DbSyncCompatHealthIndicator.DEGRADED)))
@@ -55,8 +64,17 @@ class HealthStatusOrderDefaultsTest {
     }
 
     @Test
-    void isRegisteredAsAnEnvironmentPostProcessor() {
-        assertThat(SpringFactoriesLoader.loadFactoryNames(org.springframework.boot.EnvironmentPostProcessor.class,
-                getClass().getClassLoader())).contains(HealthStatusOrderDefaults.class.getName());
+    void isRegisteredAsAnEnvironmentPostProcessor() throws IOException {
+        // read every spring.factories on the classpath; nothing is instantiated
+        List<String> registered = new ArrayList<>();
+        Enumeration<URL> files = getClass().getClassLoader().getResources(SpringFactoriesLoader.FACTORIES_RESOURCE_LOCATION);
+        while (files.hasMoreElements()) {
+            Properties factories = PropertiesLoaderUtils.loadProperties(new UrlResource(files.nextElement()));
+            String names = factories.getProperty(EnvironmentPostProcessor.class.getName());
+            if (names != null) {
+                Arrays.stream(names.split(",")).map(String::trim).forEach(registered::add);
+            }
+        }
+        assertThat(registered).contains(HealthStatusOrderDefaults.class.getName());
     }
 }
