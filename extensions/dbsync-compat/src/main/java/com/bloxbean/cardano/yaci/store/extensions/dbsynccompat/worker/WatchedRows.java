@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -19,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -282,7 +284,11 @@ class WatchedRows {
         }
     }
 
-    /** md5 of the inline datum's hex text, as the tx_out view computes it to find the datum of an inline datum. */
+    /**
+     * md5 of the inline datum's hex text, as the tx_out view computes it to find the datum of an inline datum. A lookup
+     * key that must equal the view's {@code md5()}, not a security measure: nothing trusts it to resist collisions.
+     */
+    @SuppressWarnings("java:S4790")
     private static String md5Hex(String text) {
         try {
             return HEX.formatHex(MessageDigest.getInstance("MD5").digest(text.getBytes(StandardCharsets.UTF_8)));
@@ -305,6 +311,23 @@ class WatchedRows {
      */
     record Scope(String[] addresses, String[] policies, boolean onlyAdded) {
 
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Scope other && onlyAdded == other.onlyAdded
+                    && Arrays.equals(addresses, other.addresses) && Arrays.equals(policies, other.policies);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * (31 * Arrays.hashCode(addresses) + Arrays.hashCode(policies)) + Boolean.hashCode(onlyAdded);
+        }
+
+        @Override
+        public String toString() {
+            return "Scope[addresses=" + Arrays.toString(addresses) + ", policies=" + Arrays.toString(policies)
+                    + ", onlyAdded=" + onlyAdded + "]";
+        }
+
         static Scope all(WatchList list) {
             return new Scope(list.addressArray(), list.policyArray(), false);
         }
@@ -315,5 +338,20 @@ class WatchedRows {
     }
 
     private record DatumRow(byte[] cbor, String cborMd5) {
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof DatumRow other && Arrays.equals(cbor, other.cbor) && Objects.equals(cborMd5, other.cborMd5);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Arrays.hashCode(cbor) + Objects.hashCode(cborMd5);
+        }
+
+        @Override
+        public String toString() {
+            return "DatumRow[cbor=" + (cbor == null ? "null" : HEX.formatHex(cbor)) + ", cborMd5=" + cborMd5 + "]";
+        }
     }
 }

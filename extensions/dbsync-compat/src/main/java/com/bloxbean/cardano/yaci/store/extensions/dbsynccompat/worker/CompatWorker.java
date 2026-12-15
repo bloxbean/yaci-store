@@ -377,16 +377,20 @@ public class CompatWorker implements SmartLifecycle {
                 wake.drainPermits();
             }
         } catch (InterruptedException e) {
-            // stop() interrupts; the loop checks running
+            // stop() interrupts; the loop checks running and clears a stray flag at the top of each pass
+            Thread.currentThread().interrupt();
         }
     }
 
     /** Sleeps for the backoff; wake-ups do not cut it short, stop() does. */
     private static void await(CountDownLatch stopSignal, Duration d) {
         try {
-            stopSignal.await(d.toMillis(), TimeUnit.MILLISECONDS);
+            if (stopSignal.await(d.toMillis(), TimeUnit.MILLISECONDS)) {
+                return; // stopped; the loop checks running
+            }
         } catch (InterruptedException e) {
-            // stop() interrupts; the loop checks running
+            // stop() interrupts; the loop checks running and clears a stray flag at the top of each pass
+            Thread.currentThread().interrupt();
         }
     }
 

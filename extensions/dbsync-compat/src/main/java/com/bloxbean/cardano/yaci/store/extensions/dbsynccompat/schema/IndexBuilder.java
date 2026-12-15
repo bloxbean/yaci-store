@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
@@ -92,7 +93,9 @@ public class IndexBuilder {
                     }
                     for (String statement : statements) {
                         log.info("dbsync-compat index: {}", indexName(statement));
-                        st.execute(statement.replace("${yaci}", yaci));
+                        // The statement is this module's own create-indexes resource, and yaci is the datasource's
+                        // current schema after SchemaInstaller.requireSafe: no request or configured text reaches it.
+                        st.execute(statement.replace("${yaci}", yaci)); // NOSONAR java:S2077
                     }
                 } finally {
                     st.execute("RESET statement_timeout");
@@ -173,8 +176,10 @@ public class IndexBuilder {
             try {
                 for (String table : lacking) {
                     log.info("dbsync-compat: gathering statistics of {}.{} for its expression indexes", yaci, table);
-                    try (Statement st = c.createStatement()) {
-                        st.execute("SET LOCAL lock_timeout = '" + lockTimeout.toMillis() + "ms'");
+                    try (Statement st = c.createStatement();
+                         PreparedStatement lockTimeoutSetting = c.prepareStatement("SELECT set_config('lock_timeout', ?, true)")) {
+                        lockTimeoutSetting.setString(1, lockTimeout.toMillis() + "ms");
+                        lockTimeoutSetting.execute();
                         st.execute("SET LOCAL statement_timeout = 0");
                         st.execute("ANALYZE " + yaci + "." + SchemaInstaller.requireSafe(table, "table name"));
                         c.commit();
