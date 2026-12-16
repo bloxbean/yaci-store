@@ -222,6 +222,7 @@ public class YaciStoreAutoConfiguration {
         storeProperties.setConwayGenesisFile(properties.getCardano().getConwayGenesisFile());
 
         storeProperties.setDevkitNode(properties.getCardano().isDevkitNode());
+        storeProperties.setDevkitAdminUrl(properties.getCardano().getDevkitAdminUrl());
 
         storeProperties.setBlockDiffToStartSyncProtocol(properties.getCardano().getBlockDiffToStartSyncProtocol());
         storeProperties.setCursorNoOfBlocksToKeep(properties.getCardano().getCursorNoOfBlocksToKeep());

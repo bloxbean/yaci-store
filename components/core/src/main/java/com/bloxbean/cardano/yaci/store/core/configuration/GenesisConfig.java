@@ -78,8 +78,10 @@ public class GenesisConfig {
 
         log.info("Trying to download genesis files from Yaci DevKit's admin endpoint...");
         try {
-            String defaultDevkitAdminBaseUrl = "http://localhost:10000";
-            var devkitGenesisFiles = DevkitGenesisFetcher.fetchDevkitGenesisFiles(defaultDevkitAdminBaseUrl);
+            String devkitAdminBaseUrl = storeProperties.getDevkitAdminUrl() != null && !storeProperties.getDevkitAdminUrl().isEmpty()
+                    ? storeProperties.getDevkitAdminUrl()
+                    : "http://localhost:10000";
+            var devkitGenesisFiles = DevkitGenesisFetcher.fetchDevkitGenesisFiles(devkitAdminBaseUrl);
             storeProperties.setByronGenesisFile(devkitGenesisFiles.byronGenesis());
             storeProperties.setShelleyGenesisFile(devkitGenesisFiles.shelleyGenesis());
             storeProperties.setAlonzoGenesisFile(devkitGenesisFiles.alonzoGenesis());

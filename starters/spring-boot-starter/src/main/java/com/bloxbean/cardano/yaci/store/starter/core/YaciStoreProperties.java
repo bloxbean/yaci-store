@@ -66,6 +66,8 @@ public class YaciStoreProperties {
 
         private boolean devkitNode;
 
+        private String devkitAdminUrl;
+
         private boolean returnTxBodyCbor;
         private boolean returnBlockCbor;
 
