@@ -128,6 +128,9 @@ public class TransactionService {
             return JsonUtil.parseJson(PlutusDataJsonConverter.toJson(plutusData));
         } catch (Exception e) {
             return null;
+        } catch (StackOverflowError e) {
+            // Deeply nested datum: the JSON is optional, the rest of the response must not fail with it
+            return null;
         }
     }
 
