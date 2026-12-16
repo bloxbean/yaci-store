@@ -159,7 +159,7 @@ class SchemaInstallerPostgresIT {
         jdbc.update("insert into block (hash, number, epoch, slot, epoch_slot, block_time, no_of_txs) values (?, 7, 3, 70, 10, 1000, 1)",
                 "ab".repeat(32));
         jdbc.update("insert into transaction (tx_hash, tx_index, block, invalid) values (?, 2, 7, false)", "cd".repeat(32));
-        jdbc.update("insert into epoch_param (epoch, params) values (3, '{\"max_tx_size\": 16384}')");
+        jdbc.update("insert into epoch_param (epoch, params) values (3, '{\"protocol_major_ver\": 7, \"max_tx_size\": 16384}')");
         jdbc.update("insert into cexplorer.epoch_nonce (epoch, nonce) values (3, decode('0102', 'hex'))");
 
         assertThat(jdbc.queryForObject("select id from cexplorer.block", Long.class)).isEqualTo(7L);
@@ -168,6 +168,21 @@ class SchemaInstallerPostgresIT {
                 .isEqualTo(16384);
         assertThat(jdbc.queryForObject("select encode(nonce, 'hex') from cexplorer.epoch_param where epoch_no = 3", String.class))
                 .isEqualTo("0102");
+    }
+
+    /**
+     * db-sync has no epoch_param row for a Byron epoch; yaci keeps one with empty params. The view lists Shelley-era
+     * rows only (those carrying protocol_major_ver), as db-sync does.
+     */
+    @Test
+    void epochParamLeavesOutByronEpochs() {
+        new SchemaInstaller(yaciDs, properties()).install();
+        jdbc.update("insert into epoch_param (epoch, params) select e, '{}'::jsonb from generate_series(0, 3) e");
+        jdbc.update("insert into epoch_param (epoch, params) values (4, '{\"protocol_major_ver\": 2, \"max_tx_size\": 16384}')");
+
+        assertThat(jdbc.queryForList("select epoch_no from cexplorer.epoch_param order by epoch_no", Integer.class))
+                .containsExactly(4);
+        assertThat(jdbc.queryForList("select nonce from cexplorer.epoch_param where epoch_no = 0", byte[].class)).isEmpty();
     }
 
     /**

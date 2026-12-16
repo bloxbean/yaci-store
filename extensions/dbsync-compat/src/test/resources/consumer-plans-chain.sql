@@ -26,7 +26,7 @@ insert into transaction_metadata (id, slot, tx_hash, label, body, block, tx_inde
 select gen_random_uuid(), slot, tx_hash, '674', '{"a":1}', block, tx_index from transaction where block > 0 and block % 7 = 0;
 insert into datum (hash, datum, created_at_tx, slot)
 select md5(tx_hash) || md5(tx_hash), 'd87980', tx_hash, slot from transaction where block > 0 and block % 3 = 0;
-insert into epoch_param (epoch, params) select e, '{"max_tx_size":16384}' from generate_series(0, 70) e;
+insert into epoch_param (epoch, params) select e, '{"protocol_major_ver":7,"max_tx_size":16384}' from generate_series(0, 70) e;
 
 -- Watched tokens, each at output 1 of tx 0 at one script address (addrtok): ident 1 every 60th block from 240,000
 -- (1,001 UTxOs), ident 2 every 120th (500), idents 3-5 three or four UTxOs from block 280,000 (epoch 64), ident 6

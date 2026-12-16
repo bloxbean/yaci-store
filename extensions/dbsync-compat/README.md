@@ -225,6 +225,9 @@ same algorithm from the VRF outputs yaci-store keeps on every `block` row, and e
 and last-block nonces the next epoch continues from. The row of epoch E is saved with E's first block, so a rollback
 past that block removes it.
 
+`epoch_param` lists the Shelley-era epochs only, as db-sync does: yaci-store also keeps a row with empty params for
+every Byron epoch (preprod 0-3, mainnet 0-207), which the view leaves out.
+
 - The first Shelley epoch's nonce is the Blake2b-256 hash of the Shelley genesis file, read from yaci-store's
   `store.cardano.shelley-genesis-file`, or yaci-store's bundled file for mainnet, preprod, preview and sanchonet when
   unset. The file is read when the first nonce row is due: on another network without the property, that batch fails

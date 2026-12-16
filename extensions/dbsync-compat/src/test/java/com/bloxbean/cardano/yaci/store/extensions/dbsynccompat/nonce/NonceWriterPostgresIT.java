@@ -61,8 +61,8 @@ class NonceWriterPostgresIT {
         jdbc.execute("drop schema if exists cexplorer cascade");
         jdbc.update("delete from epoch_param");
         // yaci's epoch_param rows of the TPraos epochs; preview's extra entropy is neutral
-        jdbc.update("insert into epoch_param (epoch, params) select e, '{\"extra_entropy\":\"0,\"}'::jsonb from generate_series(0, 2) e");
-        jdbc.update("insert into epoch_param (epoch, params) select e, '{}'::jsonb from generate_series(3, 9) e");
+        jdbc.update("insert into epoch_param (epoch, params) select e, '{\"protocol_major_ver\":6,\"extra_entropy\":\"0,\"}'::jsonb from generate_series(0, 2) e");
+        jdbc.update("insert into epoch_param (epoch, params) select e, '{\"protocol_major_ver\":7}'::jsonb from generate_series(3, 9) e");
         DbSyncCompatProperties properties = new DbSyncCompatProperties();
         new SchemaInstaller(yaciDs, properties).install();
         writer = new NonceWriter(yaciDs, properties.getSchema(), PreviewNonceFixture.calculator(), PreviewNonceFixture.genesis());
