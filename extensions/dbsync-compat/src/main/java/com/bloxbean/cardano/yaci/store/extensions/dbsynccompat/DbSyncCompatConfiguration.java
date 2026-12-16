@@ -48,6 +48,7 @@ public class DbSyncCompatConfiguration {
 
     /** Creates the configuration; Spring instantiates it. */
     public DbSyncCompatConfiguration() {
+        // nothing to initialise: the beans are created by the methods below
     }
 
     /**

@@ -70,7 +70,7 @@ public class DbSyncCompatMetrics implements MeterBinder {
         return t -> {
             try {
                 return f.applyAsDouble(t);
-            } catch (Throwable e) {
+            } catch (Throwable _) {
                 return Double.NaN;
             }
         };

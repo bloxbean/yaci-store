@@ -61,6 +61,7 @@ class CompatWorkerPostgresIT {
     void setUp() throws Exception {
         JdbcTemplate admin = new JdbcTemplate(new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword()));
         admin.execute("drop schema if exists cexplorer cascade");
+        admin.execute("drop schema if exists cexplorer_b cascade");
         admin.execute("drop schema if exists " + YACI_SCHEMA + " cascade");
         admin.execute("create schema " + YACI_SCHEMA);
 
@@ -103,6 +104,55 @@ class CompatWorkerPostgresIT {
         worker.wakeUp();
         await().atMost(Duration.ofSeconds(10)).until(() -> checkpointBlock() == 2010);
         assertThat(processor.toBlocks).containsExactly(500L, 1000L, 1500L, 2000L, 2010L);
+    }
+
+    /**
+     * The checkpoint is one row per database, so one dbsync-compat schema per database: a worker for a second schema
+     * refuses to start, before its install could reset the first schema's checkpoint, and leaves that row alone.
+     */
+    @Test
+    void aSecondSchemaInTheSameDatabaseRefusesToStart() {
+        addBlocks(1, 600);
+        setCursor(600);
+        CompatWorker first = worker(new CountingProcessor(), Duration.ofMinutes(5));
+        first.start();
+        await().atMost(SETTLE).until(() -> first.status().state() == WorkerStatus.State.CURRENT);
+        assertThat(jdbc.queryForObject("select data::jsonb ->> 'schema' from store_state where state_id = 'dbsync_compat'",
+                String.class)).isEqualTo("cexplorer");
+
+        DbSyncCompatProperties other = new DbSyncCompatProperties();
+        other.setSchema("cexplorer_b");
+        other.setWorkerRetryBackoff(Duration.ofMillis(50));
+        CompatWorker second = new CompatWorker(other, new WorkerLock(yaciDs, "cexplorer_b"),
+                new SchemaInstaller(yaciDs, other), new IndexBuilder(yaciDs), new YaciPreconditions(yaciDs),
+                new WatchListSync(yaciDs, other), new RollbackHandler(yaciDs, other), new RangeProcessor(yaciDs, other, RangeProcessorPostgresIT.nonceWriter(yaciDs, other)),
+                new CheckpointStore(yaciDs, "cexplorer_b"), new CursorReader(yaciDs, 1L));
+        workers.add(second);
+        second.start();
+
+        await().atMost(SETTLE).until(() -> second.status().state() == WorkerStatus.State.RETRYING);
+        assertThat(second.status().lastError()).contains("cexplorer").contains("one dbsync-compat schema per database");
+        assertThat(jdbc.queryForObject("select to_regclass('cexplorer_b.watched_output') is null", Boolean.class)).isTrue();
+        assertThat(checkpointBlock()).isEqualTo(600);
+        assertThat(storedLastError()).isNull();
+        assertThat(first.status().state()).isEqualTo(WorkerStatus.State.CURRENT);
+    }
+
+    /** A checkpoint saved before the row named its schema (an existing install) is kept and claimed, not reset. */
+    @Test
+    void claimsAnExistingCheckpointThatNamesNoSchema() {
+        addBlocks(1, 600);
+        setCursor(600);
+        new CheckpointStore(yaciDs, "cexplorer").save(new Checkpoint(500, 5000, String.format("%064x", 500)));
+        CountingProcessor processor = new CountingProcessor();
+        CompatWorker worker = worker(processor, Duration.ofMinutes(5));
+
+        worker.start();
+
+        await().atMost(SETTLE).until(() -> worker.status().state() == WorkerStatus.State.CURRENT);
+        assertThat(processor.toBlocks).containsExactly(600L);
+        assertThat(jdbc.queryForObject("select data::jsonb ->> 'schema' from store_state where state_id = 'dbsync_compat'",
+                String.class)).isEqualTo("cexplorer");
     }
 
     /** While a full batch is still behind, the worker pauses worker.batch-pause after each batch. */

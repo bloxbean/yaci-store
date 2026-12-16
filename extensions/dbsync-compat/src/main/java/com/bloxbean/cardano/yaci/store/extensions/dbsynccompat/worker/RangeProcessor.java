@@ -134,7 +134,7 @@ public class RangeProcessor {
         int assetOutputs = watchedRows.insertAssetOutputs(r, scope);
         int outputs = watchedRows.insertOutputs(r, scope);
         int spends = watchedRows.insertTxIns(r, scope);
-        int datums = watchedRows.upsertDatums(r, scope);
+        int datums = watchedRows.upsertDatums(r);
         int nonces = writeNonces(last.get(0));
 
         Checkpoint to = new Checkpoint(toBlock, ((Number) last.get(0).get("slot")).longValue(), (String) last.get(0).get("hash"));

@@ -186,6 +186,38 @@ class IndexBuilderPostgresIT {
     }
 
     /**
+     * buildMissing does its work, invalid-index lookup included, on the one connection it holds: the worker lock holds
+     * another, so a third would stall a two-connection pool.
+     */
+    @Test
+    void buildUsesOneConnection() throws Exception {
+        AtomicInteger open = new AtomicInteger();
+        AtomicInteger maxOpen = new AtomicInteger();
+        DataSource tracking = new DelegatingDataSource(yaciDs) {
+            @Override
+            public Connection getConnection() throws SQLException {
+                Connection target = super.getConnection();
+                maxOpen.accumulateAndGet(open.incrementAndGet(), Math::max);
+                return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Connection.class},
+                        (proxy, method, args) -> {
+                            if (method.getName().equals("close")) {
+                                open.decrementAndGet();
+                            }
+                            try {
+                                return method.invoke(target, args);
+                            } catch (InvocationTargetException e) {
+                                throw e.getCause();
+                            }
+                        });
+            }
+        };
+
+        assertThat(new IndexBuilder(tracking).buildMissing()).isTrue();
+
+        assertThat(maxOpen.get()).isEqualTo(1);
+    }
+
+    /**
      * pg_stats shows an index's expression statistics only to its owner, and Postgres skips ANALYZE of a table the role
      * does not own with a WARNING. A builder that does not own the cx_* indexes reports NOT_OWNER once and never
      * tries again; its indexes are still ready.

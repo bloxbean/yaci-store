@@ -67,7 +67,7 @@ class DatumJsonTest {
 
     @Test
     void mapPreservesCborOrder() throws Exception {
-        // {2: 1, 1: 2}
+        // a CBOR map of key 2 to 1, then key 1 to 2
         JsonNode n = convert("a202010102");
         assertThat(n.get("map").get(0).get("k").get("int").asInt()).isEqualTo(2);
         assertThat(n.get("map").get(1).get("k").get("int").asInt()).isEqualTo(1);

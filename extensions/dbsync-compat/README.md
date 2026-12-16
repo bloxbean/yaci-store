@@ -163,8 +163,12 @@ stops yaci-store's sync. It starts once yaci-store has started (after yaci-store
    works; the others report `STANDBY` and take over when the lock frees. The lock lives on a session, so the active
    instance holds **one connection of yaci-store's pool for as long as the worker runs** (and takes a second one
    while a batch runs); size the pool with that in mind. A standby takes a connection only for each short attempt;
-2. once per process, validates the configuration and installs the module's schema (its own Flyway history table
-   `dbsync_compat_schema_history` in `schema`). A failure here (an invalid value, a missing privilege, foreign
+2. once per process, validates the configuration, claims the checkpoint row (`store_state` row `dbsync_compat`,
+   whose `data.schema` names the schema that owns it) and installs the module's schema (its own Flyway history table
+   `dbsync_compat_schema_history` in `schema`). The checkpoint is one row per database, so a database holds **one
+   dbsync-compat schema**: a worker configured with a second `schema` stops here, before installing anything, and
+   reports the owner in health without writing the row. To move to another schema, drop the old one and delete
+   that row. A failure here (an invalid value, a missing privilege, foreign
    objects in `schema` that Flyway refuses to migrate over) is retried like any other and shown in health; it never
    fails yaci-store's startup;
 3. builds the `cx_*` indexes (`CREATE INDEX CONCURRENTLY`) and advances nothing until they exist. Then, once per
@@ -187,7 +191,8 @@ stops yaci-store's sync. It starts once yaci-store has started (after yaci-store
 7. processes the next `worker.batch-blocks` blocks, never past yaci-store's committed block (`cursor_`), in one
    transaction with the checkpoint. The batch first locks the stored checkpoint and requires it to be the one the
    batch started from, so an instance that lost the lock can never move it backwards;
-8. loops at once while behind; at yaci-store's block it sleeps until yaci-store commits a block or a rollback, or for
+8. loops at once while behind (or, while at least a full batch is still behind, after `worker.batch-pause`); at
+   yaci-store's block it sleeps until yaci-store commits a block or a rollback, or for
    5 seconds.
 
 A failed iteration is retried from the same checkpoint after `worker.retry-backoff` (doubling, capped at 10 minutes),

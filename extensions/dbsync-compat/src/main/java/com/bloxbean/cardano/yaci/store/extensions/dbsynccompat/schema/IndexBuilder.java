@@ -90,7 +90,7 @@ public class IndexBuilder {
             try (Statement st = c.createStatement()) {
                 st.execute("SET statement_timeout = 0");
                 try {
-                    for (String invalid : invalidIndexes(yaci)) {
+                    for (String invalid : invalidIndexes(c, yaci)) {
                         log.warn("Dropping invalid index {}.{} before rebuilding it", yaci, invalid);
                         st.execute("DROP INDEX CONCURRENTLY IF EXISTS " + yaci + "." + SchemaInstaller.requireSafe(invalid, "index name"));
                     }
@@ -275,8 +275,8 @@ public class IndexBuilder {
         return new JdbcTemplate(new SingleConnectionDataSource(c, true));
     }
 
-    private List<String> invalidIndexes(String yaci) {
-        return new JdbcTemplate(dataSource).queryForList("""
+    private static List<String> invalidIndexes(Connection c, String yaci) {
+        return onConnection(c).queryForList("""
                 select c.relname from pg_index i
                 join pg_class c on c.oid = i.indexrelid
                 join pg_namespace n on n.oid = c.relnamespace

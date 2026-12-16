@@ -22,6 +22,7 @@ public class DbSyncCompatStarterProperties {
 
     /** Creates the properties with their defaults. */
     public DbSyncCompatStarterProperties() {
+        // nothing to initialise: every field starts at its default
     }
 
     /** The {@code watch} group: what the worker tracks. */
@@ -33,6 +34,7 @@ public class DbSyncCompatStarterProperties {
 
         /** Creates the group with empty lists. */
         public Watch() {
+            // nothing to initialise: every field starts at its default
         }
     }
 
@@ -46,6 +48,7 @@ public class DbSyncCompatStarterProperties {
 
         /** Creates the group with the default batch size (500 blocks), no batch pause and retry delay (30 seconds). */
         public Worker() {
+            // nothing to initialise: every field starts at its default
         }
     }
 
@@ -58,6 +61,7 @@ public class DbSyncCompatStarterProperties {
 
         /** Creates the group with the threshold unset. */
         public Lag() {
+            // nothing to initialise: every field starts at its default
         }
     }
 }

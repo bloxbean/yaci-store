@@ -25,6 +25,7 @@ public class HealthStatusOrderDefaults implements EnvironmentPostProcessor, Orde
 
     /** Creates the post-processor; Spring Boot instantiates it from {@code spring.factories}. */
     public HealthStatusOrderDefaults() {
+        // nothing to initialise: the class keeps no state
     }
 
     @Override

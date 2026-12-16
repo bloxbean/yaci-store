@@ -17,8 +17,9 @@ import java.sql.SQLException;
  * for as long as the worker runs. Two yaci instances on one database (a rolling restart, a second replica) would
  * otherwise race on the same checkpoint, and two index builders would drop each other's in-progress indexes.
  *
- * <p>The key is derived from the extension's schema, so two installs with different schemas in one database do not
- * exclude each other. Postgres releases the lock when the session ends, so a crashed process never leaves it held.
+ * <p>The key is derived from the extension's schema. A database holds one dbsync-compat schema, as the checkpoint is
+ * one {@code store_state} row: a worker for a second schema gets its own lock here and then stops at
+ * {@link CheckpointStore#claim()}. Postgres releases the lock when the session ends, so a crashed process never leaves it held.
  * Only the worker thread calls this class.
  */
 @Slf4j
@@ -101,7 +102,7 @@ public class WorkerLock {
     private static boolean alive(Connection c) {
         try {
             return c.isValid(5);
-        } catch (SQLException e) {
+        } catch (SQLException _) {
             return false;
         }
     }

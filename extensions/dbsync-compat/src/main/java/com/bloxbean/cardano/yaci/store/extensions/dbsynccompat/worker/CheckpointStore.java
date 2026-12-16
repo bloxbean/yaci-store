@@ -15,7 +15,9 @@ import java.util.Optional;
  * <p>The checkpoint is the extension's row in yaci's {@code store_state} (state_id {@value #STATE_ID}); its
  * {@code data} is a JSON object owned by the extension, created as {@code {}}; checkpoint writes never touch it, and
  * {@link #recordError}/{@link #clearError} change only its {@code lastError} key (and {@code status}),
- * {@link #mergeData} only the keys it is given ({@link WatchListSync}'s {@code watchFingerprint} and {@code watchList}). The hashes
+ * {@link #mergeData} only the keys it is given ({@link WatchListSync}'s {@code watchFingerprint} and {@code watchList}),
+ * {@link #claim()} only {@code schema}: the one row means one dbsync-compat schema per database, and {@code schema} names
+ * it. The hashes
  * of the newest {@value #RECENT_BLOCK_LIMIT} processed blocks are in the side table {@code recent_block}.
  */
 public class CheckpointStore {
@@ -71,6 +73,26 @@ public class CheckpointStore {
         Number slot = (Number) r.get("slot");
         return new Checkpoint(((Number) r.get("block")).longValue(), slot == null ? 0 : slot.longValue(),
                 (String) r.get("block_hash"));
+    }
+
+    /**
+     * Makes this store's schema the owner of the row, unless another schema already is. Creates the row (without a
+     * checkpoint) if there is none, and claims a row that names no schema (one saved before rows named it).
+     *
+     * @throws SchemaConflictException when the row belongs to another schema; nothing is written then
+     */
+    void claim() {
+        jdbc.update("INSERT INTO store_state (state_id, data, update_datetime) "
+                        + "VALUES (?, jsonb_build_object('schema', ?::text)::text, now()) "
+                        + "ON CONFLICT (state_id) DO UPDATE SET "
+                        + "  data = (coalesce(nullif(store_state.data, '')::jsonb, '{}'::jsonb) || EXCLUDED.data::jsonb)::text, "
+                        + "  update_datetime = EXCLUDED.update_datetime "
+                        + "WHERE nullif(store_state.data, '')::jsonb ->> 'schema' IS NULL",
+                STATE_ID, schema);
+        String owner = dataText("schema");
+        if (!schema.equals(owner)) {
+            throw new SchemaConflictException(owner, schema);
+        }
     }
 
     /**

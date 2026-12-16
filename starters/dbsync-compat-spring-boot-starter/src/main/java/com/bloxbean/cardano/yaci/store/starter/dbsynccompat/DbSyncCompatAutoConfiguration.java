@@ -16,6 +16,7 @@ public class DbSyncCompatAutoConfiguration {
 
     /** Creates the auto-configuration; Spring instantiates it. */
     public DbSyncCompatAutoConfiguration() {
+        // nothing to initialise: the beans are created by the methods below
     }
 
     /**

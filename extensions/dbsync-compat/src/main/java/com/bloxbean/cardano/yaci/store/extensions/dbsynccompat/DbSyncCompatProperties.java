@@ -45,5 +45,6 @@ public class DbSyncCompatProperties {
 
     /** Creates the properties with their defaults. */
     public DbSyncCompatProperties() {
+        // nothing to initialise: every field starts at its default
     }
 }

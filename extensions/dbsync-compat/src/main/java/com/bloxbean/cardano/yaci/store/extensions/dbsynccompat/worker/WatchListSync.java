@@ -180,7 +180,7 @@ public class WatchListSync {
             watchedRows.insertAssetOutputs(r, scope);
             outputs += watchedRows.insertOutputs(r, scope);
             spends += watchedRows.insertTxIns(r, scope);
-            datums += watchedRows.upsertDatums(r, scope);
+            datums += watchedRows.upsertDatums(r);
         }
         log.info("dbsync-compat: backfill to block {}: {} watched outputs, {} watched spends, {} datums",
                 cp.block(), outputs, spends, datums);

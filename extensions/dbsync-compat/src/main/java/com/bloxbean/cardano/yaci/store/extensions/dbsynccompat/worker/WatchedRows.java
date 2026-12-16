@@ -196,7 +196,7 @@ class WatchedRows {
      * hash-only use left empty. In a backfill the outputs of identifiers watched before are read too: their datums are
      * already stored, so this changes nothing.
      */
-    int upsertDatums(Range r, Scope scope) {
+    int upsertDatums(Range r) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT au.data_hash, au.inline_datum FROM " + schema + ".watched_output o "
                         + "JOIN address_utxo au ON au.tx_hash = o.tx_hash AND au.output_index = o.output_index "
