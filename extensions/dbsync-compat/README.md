@@ -10,9 +10,10 @@ block transaction has committed.
 > Enabling the module builds large indexes on yaci-store's tables in the background, and the first catch-up of the
 > side tables can take a long time on a synced mainnet database. Plan for the extra disk and I/O.
 
-> **Not yet measured on mainnet.** The catch-up batches and the datum lookups of watched outputs are not throttled
-> yet: a first catch-up or a watch-list backfill on a synced mainnet database competes with yaci-store's sync for the
-> database. Measure its load on a mainnet-sized copy before enabling it there.
+> **Not yet measured on mainnet.** A first catch-up or a watch-list backfill reads every output and input in each
+> batch's block range, so on a synced mainnet database it competes with yaci-store's sync and readers for the database.
+> On preprod (5.3M blocks) it took 47 minutes at under one core. Set `worker.batch-pause` to throttle it (see
+> [Worker](#worker)), and watch the database's load when enabling it on mainnet.
 
 ## Supported db-sync subset
 
@@ -120,7 +121,10 @@ It applies to the role's new sessions (reconnect, or restart the consumer's pool
 its own, set it on its connection instead: libpq `options='-c enable_incremental_sort=off'` in the connection string,
 or `options=-c%20enable_incremental_sort%3Doff` in a JDBC URL.
 
-Why: the consumer prepares its statements, so PostgreSQL plans them as generic plans. Queries such as
+A consumer may also require TLS to the database: midnight-node 2.1.300 refused a plaintext connection on preview,
+so enable `ssl` on yaci-store's PostgreSQL server before pointing such a consumer at it.
+
+Why the incremental sort setting: the consumer prepares its statements, so PostgreSQL plans them as generic plans. Queries such as
 `token_utxo_for_epoch` and `governance_body_utxo` end in `ORDER BY block_no DESC ... LIMIT 1`. With incremental sort
 on, the planner can choose Limit, Incremental Sort (presorted on `block_no`), over `cx_block_no` read backward from
 the tip. Its LIMIT discounts the walk's cost by the join rows it expects, so the more rows it expects for a token,
