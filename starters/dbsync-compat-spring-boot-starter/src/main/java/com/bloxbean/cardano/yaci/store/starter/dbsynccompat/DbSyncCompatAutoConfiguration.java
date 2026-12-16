@@ -35,6 +35,7 @@ public class DbSyncCompatAutoConfiguration {
         properties.setWatchPolicies(source.getWatch().getPolicies());
         properties.setNameHolderIndexes(source.getNameHolderIndexes());
         properties.setWorkerBatchBlocks(source.getWorker().getBatchBlocks());
+        properties.setWorkerBatchPause(source.getWorker().getBatchPause());
         properties.setWorkerRetryBackoff(source.getWorker().getRetryBackoff());
         properties.setLagAlertBlocks(source.getLag().getAlertBlocks());
         return properties;

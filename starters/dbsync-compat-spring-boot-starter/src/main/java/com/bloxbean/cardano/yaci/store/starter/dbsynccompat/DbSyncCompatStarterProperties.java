@@ -36,14 +36,15 @@ public class DbSyncCompatStarterProperties {
         }
     }
 
-    /** The {@code worker} group: batch size and retry delay. */
+    /** The {@code worker} group: batch size, pause between batches while behind, and retry delay. */
     @Getter
     @Setter
     public static final class Worker {
         private int batchBlocks = 500;
+        private Duration batchPause = Duration.ZERO;
         private Duration retryBackoff = Duration.ofSeconds(30);
 
-        /** Creates the group with the default batch size (500 blocks) and retry delay (30 seconds). */
+        /** Creates the group with the default batch size (500 blocks), no batch pause and retry delay (30 seconds). */
         public Worker() {
         }
     }

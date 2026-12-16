@@ -105,6 +105,67 @@ class CompatWorkerPostgresIT {
         assertThat(processor.toBlocks).containsExactly(500L, 1000L, 1500L, 2000L, 2010L);
     }
 
+    /** While a full batch is still behind, the worker pauses worker.batch-pause after each batch. */
+    @Test
+    void pausesBetweenBatchesWhileAFullBatchIsBehind() {
+        properties.setWorkerBatchPause(Duration.ofMillis(400));
+        addBlocks(1, 2000);
+        setCursor(2000);
+        CountingProcessor processor = new CountingProcessor();
+        CompatWorker worker = worker(processor, Duration.ofMinutes(5));
+
+        worker.start();
+
+        await().atMost(SETTLE).until(() -> worker.status().state() == WorkerStatus.State.CURRENT);
+        assertThat(processor.toBlocks).containsExactly(500L, 1000L, 1500L, 2000L);
+        // after 500, 1000 and 1500 at least a full batch was still behind; after 2000 nothing was
+        for (int i = 1; i < processor.startedAt.size(); i++) {
+            assertThat(processor.startedAt.get(i) - processor.endedAt.get(i - 1))
+                    .as("gap before batch %d", i + 1).isGreaterThanOrEqualTo(400L);
+        }
+    }
+
+    /** Less than a full batch behind (at the tip, or after a wake-up) the worker never pauses. */
+    @Test
+    void neverPausesWithLessThanAFullBatchBehind() {
+        properties.setWorkerBatchPause(Duration.ofMinutes(5));
+        addBlocks(1, 499);
+        setCursor(499);
+        CountingProcessor processor = new CountingProcessor();
+        CompatWorker worker = worker(processor, Duration.ofMinutes(5));
+
+        worker.start();
+        await().atMost(SETTLE).until(() -> worker.status().state() == WorkerStatus.State.CURRENT);
+
+        addBlocks(500, 510);
+        setCursor(510);
+        worker.wakeUp();
+        await().atMost(Duration.ofSeconds(10)).until(() -> checkpointBlock() == 510);
+        assertThat(processor.toBlocks).containsExactly(499L, 510L);
+    }
+
+    /** stop() ends a pause at once; a wake-up does not. */
+    @Test
+    void stopEndsAPauseAtOnce() {
+        properties.setWorkerBatchPause(Duration.ofMinutes(5));
+        addBlocks(1, 2000);
+        setCursor(2000);
+        CountingProcessor processor = new CountingProcessor();
+        CompatWorker worker = worker(processor, Duration.ofMinutes(5));
+
+        worker.start();
+        await().atMost(SETTLE).until(() -> processor.toBlocks.size() == 1);
+        worker.wakeUp();
+        await().pollDelay(Duration.ofMillis(500)).atMost(SETTLE).until(() -> true);
+        assertThat(processor.toBlocks).containsExactly(500L);
+        assertThat(worker.status().state()).isEqualTo(WorkerStatus.State.CATCHING_UP);
+
+        long t0 = System.nanoTime();
+        worker.stop();
+        assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofSeconds(5));
+        assertThat(worker.threadAlive()).isFalse();
+    }
+
     @Test
     void neverProcessesBeyondCursor() {
         addBlocks(1, 100);
@@ -538,6 +599,8 @@ class CompatWorkerPostgresIT {
         final List<Long> toBlocks = Collections.synchronizedList(new ArrayList<>());
         final AtomicInteger calls = new AtomicInteger();
         final AtomicBoolean failing = new AtomicBoolean();
+        final List<Long> startedAt = Collections.synchronizedList(new ArrayList<>());
+        final List<Long> endedAt = Collections.synchronizedList(new ArrayList<>());
 
         CountingProcessor() {
             super(yaciDs, properties, RangeProcessorPostgresIT.nonceWriter(yaciDs, properties));
@@ -550,7 +613,10 @@ class CompatWorkerPostgresIT {
                 throw new IllegalStateException("boom");
             }
             toBlocks.add(toBlock);
-            return super.process(from, toBlock);
+            startedAt.add(System.nanoTime() / 1_000_000);
+            Checkpoint done = super.process(from, toBlock);
+            endedAt.add(System.nanoTime() / 1_000_000);
+            return done;
         }
     }
 }

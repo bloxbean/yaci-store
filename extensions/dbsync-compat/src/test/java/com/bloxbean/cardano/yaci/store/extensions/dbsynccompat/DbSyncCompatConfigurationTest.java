@@ -41,8 +41,17 @@ class DbSyncCompatConfigurationTest {
                     assertThat(properties.getWatchPolicies()).containsExactly("abababababababababababababababababababababababababababab");
                     assertThat(properties.getSchema()).isEqualTo("cexplorer");
                     assertThat(properties.getWorkerBatchBlocks()).isEqualTo(500);
+                    assertThat(properties.getWorkerBatchPause()).isZero();
                     assertThat(properties.getWorkerRetryBackoff()).isEqualTo(Duration.ofSeconds(30));
                     assertThat(properties.getLagAlertBlocks()).isNull();
                 });
+    }
+
+    @Test
+    void bindsTheBatchPause() {
+        DbSyncCompatWiringPostgresIT.runner(new DriverManagerDataSource("jdbc:postgresql://localhost:1/none"))
+                .withPropertyValues("store.dbsync-compat.enabled=true", "store.dbsync-compat.worker.batch-pause=2s")
+                .run(context -> assertThat(context.getBean(DbSyncCompatProperties.class).getWorkerBatchPause())
+                        .isEqualTo(Duration.ofSeconds(2)));
     }
 }

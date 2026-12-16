@@ -144,6 +144,7 @@ All under `store.dbsync-compat`.
 | `watch.policies` | empty | Policy ids (hex) whose assets are tracked. |
 | `name-holder-indexes` | empty | db-sync index names to create on an empty table, for clients that look them up in `pg_indexes`. |
 | `worker.batch-blocks` | `500` | Blocks the worker processes per batch. |
+| `worker.batch-pause` | `0s` | Pause after each batch while at least a full batch is still behind, so a backfill leaves the database to yaci-store and its readers part of the time. Never used within a batch of the tip; changing it needs a restart. |
 | `worker.retry-backoff` | `30s` | First retry delay after a failure; doubles, capped at 10 minutes. |
 | `lag.alert-blocks` | unset | Lag in blocks at which health turns `DEGRADED`; unset (or not positive) means half the network's security parameter, from yaci-store's genesis config: 1080 on mainnet and preprod, 216 on preview. |
 

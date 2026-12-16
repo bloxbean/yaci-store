@@ -30,6 +30,13 @@ public class DbSyncCompatProperties {
     /** Blocks the worker processes per batch. */
     private int workerBatchBlocks = 500;
 
+    /**
+     * Pause after each batch while at least a full batch is still behind (a backfill), so the worker leaves the
+     * database to yaci and its readers part of the time; zero (the default) never pauses. Never used within a batch of
+     * yaci's tip.
+     */
+    private Duration workerBatchPause = Duration.ZERO;
+
     /** First retry delay of the worker after a failure; it doubles and is capped at 10 minutes. */
     private Duration workerRetryBackoff = Duration.ofSeconds(30);
 
