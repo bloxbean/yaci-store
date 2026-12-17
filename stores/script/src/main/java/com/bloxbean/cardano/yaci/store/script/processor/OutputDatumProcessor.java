@@ -57,7 +57,8 @@ public class OutputDatumProcessor {
         //Final map to keep unique datums
         Map<String, Datum> datumHashToDatumMap = new HashMap<>();
 
-        outputDatumContexts.forEach(datumContext -> datumHashToDatumMap.put(datumContext.getDatum().getHash(), datumContext.getDatum()));
+        outputDatumContexts.forEach(datumContext -> datumHashToDatumMap.merge(datumContext.getDatum().getHash(), datumContext.getDatum(),
+                (existing, next) -> StringUtil.isEmpty(next.getDatum()) ? existing : next));
 
         //If datum value exists in witnessset, create a map for such values
         Map<String, WitnessDatumContext> witnessDatumMap = transaction.isInvalid()
