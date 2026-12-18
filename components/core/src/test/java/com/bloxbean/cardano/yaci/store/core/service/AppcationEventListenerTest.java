@@ -51,6 +51,16 @@ class AppcationEventListenerTest {
         verifyNoInteractions(startService, blockFetchService, publisher);
     }
 
+    /** As above: with Spring AOT, @ReadOnly(false) is evaluated at build time too. */
+    @Test
+    void doesNotStartTheSyncInReadOnlyMode() {
+        when(storeProperties.isReadOnlyMode()).thenReturn(true);
+
+        listener.initialize(null);
+
+        verifyNoInteractions(startService, blockFetchService, publisher);
+    }
+
     @Test
     void aFailedFirstStartIsLeftToAutoRestart() {
         when(storeProperties.isAutoRestartEnabled()).thenReturn(true);

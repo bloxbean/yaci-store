@@ -46,6 +46,16 @@ class RequiredRestartProcessorTest {
         lenient().when(storeProperties.getAutoRestartWindowMs()).thenReturn(WINDOW_MS);
     }
 
+    /** With Spring AOT, @ReadOnly(false) is evaluated at build time, so the processor can exist in read-only mode. */
+    @Test
+    void doesNotRestartInReadOnlyMode() {
+        when(storeProperties.isReadOnlyMode()).thenReturn(true);
+
+        processor.handleRestartInterval(event);
+
+        verifyNoInteractions(startService);
+    }
+
     @Test
     void countsUpWhenAttemptsAreSpacedWithinTheWindow() {
         assertThat(processor.evaluateRestartAttempt(BASE_NOW, event)).isEqualTo(1);

@@ -1,6 +1,7 @@
 package com.bloxbean.cardano.yaci.store.admin.api;
 
 import com.bloxbean.cardano.yaci.store.account.service.AddressBalanceSnapshotService;
+import com.bloxbean.cardano.yaci.store.common.config.StoreProperties;
 import com.bloxbean.cardano.yaci.store.core.annotation.ReadOnly;
 import com.bloxbean.cardano.yaci.store.core.service.StartService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -15,6 +16,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Sync control and balance recalculation. Left out in read-only mode by {@link ReadOnly}; under Spring AOT (a GraalVM
+ * native image) that condition is evaluated at build time, so each action also checks read-only mode.
+ */
 @RestController("AdminController")
 @RequestMapping("${apiPrefix}")
 @Slf4j
@@ -24,16 +29,24 @@ import java.util.concurrent.TimeUnit;
 public class AdminController {
     private final StartService startService;
     private final AddressBalanceSnapshotService addressBalanceSnapshotService;
+    private final StoreProperties storeProperties;
+
+    static final String READ_ONLY_SKIPPED = "Read-only mode. Skipped";
 
     public AdminController(@Autowired(required = true) StartService startService,
-                           @Autowired(required = false) AddressBalanceSnapshotService addressBalanceSnapshotService) {
+                           @Autowired(required = false) AddressBalanceSnapshotService addressBalanceSnapshotService,
+                           StoreProperties storeProperties) {
         this.startService = startService;
         this.addressBalanceSnapshotService = addressBalanceSnapshotService;
+        this.storeProperties = storeProperties;
     }
 
     @PostMapping(value = "/admin/calculate-address-balance", consumes = {MediaType.APPLICATION_JSON_VALUE})
     @Operation(description = "Calculate address balance for list of addresses and update database")
     public String calculateAddressBalance(@RequestBody List<String> addresses) {
+        if (storeProperties.isReadOnlyMode())
+            return READ_ONLY_SKIPPED;
+
         if (addressBalanceSnapshotService == null)
             return "Address balance snapshot service is not enabled. Skipped";
         else
@@ -43,6 +56,9 @@ public class AdminController {
     @PostMapping(value = "/admin/calculate-stakeaddress-balance", consumes = {MediaType.APPLICATION_JSON_VALUE})
     @Operation(description = "Calculate balance for list of stake addresses and update database")
     public String calculateStakeAddressBalance(@RequestBody List<String> stakeAddresses) {
+        if (storeProperties.isReadOnlyMode())
+            return READ_ONLY_SKIPPED;
+
         if (addressBalanceSnapshotService == null)
             return "Address balance snapshot service is not enabled. Skipped";
         else
@@ -53,6 +69,9 @@ public class AdminController {
     @Operation(description = "Restart Sync")
     @SneakyThrows
     public String restartSync() {
+        if (storeProperties.isReadOnlyMode())
+            return READ_ONLY_SKIPPED;
+
         if (startService.isStarted()) {
             startService.stop();
             TimeUnit.SECONDS.sleep(2);
@@ -68,6 +87,9 @@ public class AdminController {
     @Operation(description = "Stop Sync")
     @SneakyThrows
     public String stopSync() {
+        if (storeProperties.isReadOnlyMode())
+            return READ_ONLY_SKIPPED;
+
         boolean wasStarted = startService.isStarted();
         // Stop even if it is not running: after a failed restart, this keeps auto-recovery from starting it again
         startService.stop();
@@ -80,6 +102,9 @@ public class AdminController {
     @Operation(description = "Start Sync")
     @SneakyThrows
     public String startSync() {
+        if (storeProperties.isReadOnlyMode())
+            return READ_ONLY_SKIPPED;
+
         if (!startService.isStarted()) {
             startService.start();
             log.info("Sync started !!!");

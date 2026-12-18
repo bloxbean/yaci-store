@@ -16,6 +16,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
+/**
+ * Restarts the sync on request. Left out in read-only mode by {@link ReadOnly}; under Spring AOT that condition is
+ * evaluated at build time, so read-only mode is also checked when a restart is requested.
+ */
 @Component
 @ReadOnly(false)
 @RequiredArgsConstructor
@@ -40,6 +44,11 @@ public class RequiredRestartProcessor {
     }
 
     void handleRestartInterval(RequiredSyncRestartEvent event) {
+        if (storeProperties.isReadOnlyMode()) {
+            log.warn("Read-only mode: the sync is not restarted. Ignoring event: {}", event.getReason());
+            return;
+        }
+
         if (!storeProperties.isAutoRestartEnabled()) {
             log.warn("Auto-restart is disabled. Ignoring event: {}", event.getReason());
             return;
