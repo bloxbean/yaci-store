@@ -1,5 +1,6 @@
 package com.bloxbean.cardano.yaci.store.extensions.assetstore.cip26.service;
 
+import com.bloxbean.cardano.yaci.store.common.config.StoreProperties;
 import com.bloxbean.cardano.yaci.store.core.annotation.ReadOnly;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +17,9 @@ import java.util.concurrent.TimeUnit;
  * read-only mode ({@code store.read-only-mode=true}). Unlike on-chain processors that are
  * implicitly safe (no block events are published in read-only mode), this cron job runs on
  * a fixed timer and would otherwise attempt git clone/pull and database writes.
+ * <p>
+ * Under Spring AOT (a GraalVM native image) {@code @ReadOnly} is evaluated at build time, so the
+ * job also checks read-only mode each time it runs.
  */
 @Service
 @Slf4j
@@ -24,15 +28,20 @@ import java.util.concurrent.TimeUnit;
 public class Cip26MetadataSyncCronJob implements Runnable {
 
     private final Cip26MetadataSyncService tokenMetadataSyncService;
+    private final StoreProperties storeProperties;
 
-    public Cip26MetadataSyncCronJob(Cip26MetadataSyncService tokenMetadataSyncService) {
+    public Cip26MetadataSyncCronJob(Cip26MetadataSyncService tokenMetadataSyncService, StoreProperties storeProperties) {
         this.tokenMetadataSyncService = tokenMetadataSyncService;
+        this.storeProperties = storeProperties;
     }
 
     @Override
     @Scheduled(timeUnit = TimeUnit.MINUTES, initialDelay = 1L,
             fixedDelayString = "${store.assets.ext.cip26.sync-interval-minutes:60}")
     public void run() {
+        if (storeProperties.isReadOnlyMode())
+            return;
+
         log.info("CIP-26 offchain registry sync — starting.");
         tokenMetadataSyncService.synchronizeDatabase();
         log.info("CIP-26 offchain registry sync — finished.");

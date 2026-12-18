@@ -1,6 +1,7 @@
 package com.bloxbean.cardano.yaci.store.epochaggr.processor;
 
 import com.bloxbean.cardano.yaci.store.common.aspect.EnableIf;
+import com.bloxbean.cardano.yaci.store.common.config.StoreProperties;
 import com.bloxbean.cardano.yaci.store.core.annotation.ReadOnly;
 import com.bloxbean.cardano.yaci.store.epochaggr.service.EpochService;
 import com.bloxbean.cardano.yaci.store.events.EventMetadata;
@@ -29,10 +30,15 @@ import static com.bloxbean.cardano.yaci.store.epochaggr.EpochAggrConfiguration.S
 public class EpochProcessor {
 
     private final EpochService epochService;
+    private final StoreProperties storeProperties;
     private int prevEpoch = -1;
 
     @Scheduled(fixedRateString = "${store.epoch-aggr.epoch-calculation-interval:900}", timeUnit = TimeUnit.SECONDS)
     public void scheduleEpochDataAggregation() {
+        //Left out in read-only mode by @ReadOnly; under Spring AOT that condition is evaluated at build time
+        if (storeProperties.isReadOnlyMode())
+            return;
+
         log.info("Start epoch data aggregation ....");
         epochService.aggregateData();
     }

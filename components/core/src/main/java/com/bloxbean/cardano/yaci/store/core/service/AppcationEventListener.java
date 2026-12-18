@@ -26,6 +26,15 @@ import java.sql.SQLException;
 import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
 
+/**
+ * Starts the sync once the application is ready, unless {@code store.sync-auto-start=false} or
+ * {@code store.read-only-mode=true}.
+ *
+ * <p>Both properties are checked twice. {@link ConditionalOnProperty} and {@link ReadOnly} leave this bean out on the
+ * JVM. With Spring AOT (a GraalVM native image, or a JVM run with {@code -Dspring.aot.enabled=true}) bean conditions
+ * are evaluated when the application is built, where the properties are usually not set, so the bean is always there
+ * and only the check in {@link #initialize} sees the values the application runs with.
+ */
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(
@@ -44,6 +53,15 @@ public class AppcationEventListener {
 
     @EventListener
     public void initialize(ApplicationReadyEvent applicationReadyEvent) {
+        if (!storeProperties.isSyncAutoStart()) {
+            log.info("Sync not started: store.sync-auto-start is false");
+            return;
+        }
+        if (storeProperties.isReadOnlyMode()) {
+            log.info("Sync not started: store.read-only-mode is true");
+            return;
+        }
+
         init();
         try {
             startService.start();

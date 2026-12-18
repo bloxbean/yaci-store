@@ -3,6 +3,7 @@ package com.bloxbean.cardano.yaci.store.core.service;
 import com.bloxbean.cardano.yaci.store.common.config.StoreProperties;
 import com.bloxbean.cardano.yaci.store.common.service.CursorService;
 import com.bloxbean.cardano.yaci.store.events.internal.RequiredSyncRestartEvent;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AppcationEventListenerTest {
@@ -23,6 +25,41 @@ class AppcationEventListenerTest {
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final AppcationEventListener listener = new AppcationEventListener(startService, mock(CursorService.class),
             storeProperties, blockFetchService, publisher);
+
+    @BeforeEach
+    void syncAutoStartOn() {
+        when(storeProperties.isSyncAutoStart()).thenReturn(true);
+    }
+
+    @Test
+    void startsTheSyncWhenTheApplicationIsReady() {
+        listener.initialize(null);
+
+        verify(startService).start();
+    }
+
+    /**
+     * With Spring AOT (a native image) the bean's @ConditionalOnProperty is evaluated at build time, so the listener
+     * exists even when store.sync-auto-start=false at runtime.
+     */
+    @Test
+    void doesNotStartTheSyncWhenSyncAutoStartIsOff() {
+        when(storeProperties.isSyncAutoStart()).thenReturn(false);
+
+        listener.initialize(null);
+
+        verifyNoInteractions(startService, blockFetchService, publisher);
+    }
+
+    /** As above: with Spring AOT, @ReadOnly(false) is evaluated at build time too. */
+    @Test
+    void doesNotStartTheSyncInReadOnlyMode() {
+        when(storeProperties.isReadOnlyMode()).thenReturn(true);
+
+        listener.initialize(null);
+
+        verifyNoInteractions(startService, blockFetchService, publisher);
+    }
 
     @Test
     void aFailedFirstStartIsLeftToAutoRestart() {
