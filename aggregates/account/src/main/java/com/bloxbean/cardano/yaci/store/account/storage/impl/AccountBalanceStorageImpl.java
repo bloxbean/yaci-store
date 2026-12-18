@@ -396,13 +396,14 @@ public class AccountBalanceStorageImpl implements AccountBalanceStorage {
                 .map(pairLongEntry -> dsl.deleteFrom(ADDRESS_BALANCE)
                         .where(ADDRESS_BALANCE.ADDRESS.eq(pairLongEntry.getKey().getFirst()))
                         .and(ADDRESS_BALANCE.UNIT.eq(pairLongEntry.getKey().getSecond()))
-                        .and(ADDRESS_BALANCE.SLOT.lt(pairLongEntry.getValue())));
+                        .and(ADDRESS_BALANCE.SLOT.lt(latestAddressBalanceSlot(pairLongEntry.getKey().getFirst(),
+                                pairLongEntry.getKey().getSecond(), pairLongEntry.getValue()))));
 
         var stakeBalanceDeleteQueries = stakeBalanceKeysToDeleteCache.entrySet().stream()
                 .map(entry -> dsl.deleteFrom(STAKE_ADDRESS_BALANCE)
                         .where(
                                 STAKE_ADDRESS_BALANCE.ADDRESS.eq(entry.getKey())
-                                        .and(STAKE_ADDRESS_BALANCE.SLOT.lt(entry.getValue()))
+                                        .and(STAKE_ADDRESS_BALANCE.SLOT.lt(latestStakeBalanceSlot(entry.getKey(), entry.getValue())))
                         ));
 
         var allDeleteQueries = Stream.concat(addressBalanceDeleteQueries, stakeBalanceDeleteQueries).toList();
@@ -418,6 +419,29 @@ public class AccountBalanceStorageImpl implements AccountBalanceStorage {
         stakeBalanceKeysToDeleteCache.clear();
 
         return totalCount;
+    }
+
+    // The latest row at or before the slot must survive the cleanup. Wrapped in a derived table, as MySQL can't
+    // select from the table a DELETE targets.
+    private Select<Record1<Long>> latestAddressBalanceSlot(String address, String unit, long slot) {
+        var balance = ADDRESS_BALANCE.as("latest_balance");
+        Table<?> latest = select(max(balance.SLOT).as("slot"))
+                .from(balance)
+                .where(balance.ADDRESS.eq(address))
+                .and(balance.UNIT.eq(unit))
+                .and(balance.SLOT.le(slot))
+                .asTable("latest");
+        return select(latest.field("slot", Long.class)).from(latest);
+    }
+
+    private Select<Record1<Long>> latestStakeBalanceSlot(String address, long slot) {
+        var balance = STAKE_ADDRESS_BALANCE.as("latest_balance");
+        Table<?> latest = select(max(balance.SLOT).as("slot"))
+                .from(balance)
+                .where(balance.ADDRESS.eq(address))
+                .and(balance.SLOT.le(slot))
+                .asTable("latest");
+        return select(latest.field("slot", Long.class)).from(latest);
     }
 
     @Transactional
