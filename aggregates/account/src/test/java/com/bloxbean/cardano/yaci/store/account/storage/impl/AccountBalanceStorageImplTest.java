@@ -7,6 +7,8 @@ import com.bloxbean.cardano.yaci.store.account.storage.AccountBalanceStorage;
 import com.bloxbean.cardano.yaci.store.account.storage.impl.repository.AddressBalanceRepository;
 import com.bloxbean.cardano.yaci.store.account.storage.impl.repository.StakeBalanceRepository;
 import com.bloxbean.cardano.yaci.store.common.config.StoreProperties;
+import com.bloxbean.cardano.yaci.store.events.EventMetadata;
+import com.bloxbean.cardano.yaci.store.events.internal.CommitEvent;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeAll;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.util.Pair;
 import org.springframework.test.context.TestPropertySource;
 
 import java.math.BigInteger;
@@ -363,5 +366,68 @@ class AccountBalanceStorageImplTest {
         Optional<StakeAddressBalance> updatedBalance = accountBalanceStorage.getCurrentStakeAddressBalance(stakeAddress);
         assertTrue(updatedBalance.isPresent());
         assertEquals(new BigInteger("1000000"), updatedBalance.get().getQuantity());
+    }
+
+    @Test
+    void historyCleanup_batchDelete_keepsLatestAddressBalanceAtOrBeforeCutoff() {
+        String address = "addr_test1_history_cleanup_1509";
+        String unit = "lovelace";
+
+        accountBalanceStorage.saveAddressBalances(List.of(
+                addressBalance(address, unit, "1000", 50L),
+                addressBalance(address, unit, "2000", 100L),
+                addressBalance(address, unit, "3000", 200L)));
+
+        accountBalanceStorage.deleteAddressBalanceBeforeSlotExceptTop(List.of(Pair.of(address, unit)), 150L);
+        ((AccountBalanceStorageImpl) accountBalanceStorage).handleBalanceDeleteOnCommit(syncModeCommitEvent());
+
+        List<Long> slots = addressBalanceRepository.findAll().stream()
+                .filter(e -> address.equals(e.getAddress()))
+                .map(e -> e.getSlot())
+                .sorted()
+                .toList();
+        assertEquals(List.of(100L, 200L), slots);
+        assertEquals(new BigInteger("2000"), accountBalanceStorage.getAddressBalance(address, unit, 199L).get().getQuantity());
+    }
+
+    @Test
+    void historyCleanup_batchDelete_keepsLatestStakeBalanceAtOrBeforeCutoff() {
+        String stakeAddress = "stake_test1_history_cleanup_1509";
+
+        accountBalanceStorage.saveStakeAddressBalances(List.of(
+                stakeBalance(stakeAddress, "1000", 50L),
+                stakeBalance(stakeAddress, "2000", 100L),
+                stakeBalance(stakeAddress, "3000", 200L)));
+
+        accountBalanceStorage.deleteStakeBalanceBeforeSlotExceptTop(List.of(stakeAddress), 150L);
+        ((AccountBalanceStorageImpl) accountBalanceStorage).handleBalanceDeleteOnCommit(syncModeCommitEvent());
+
+        List<Long> slots = stakeBalanceRepository.findAll().stream()
+                .filter(e -> stakeAddress.equals(e.getAddress()))
+                .map(e -> e.getSlot())
+                .sorted()
+                .toList();
+        assertEquals(List.of(100L, 200L), slots);
+    }
+
+    private AddressBalance addressBalance(String address, String unit, String quantity, long slot) {
+        AddressBalance balance = new AddressBalance();
+        balance.setAddress(address);
+        balance.setUnit(unit);
+        balance.setQuantity(new BigInteger(quantity));
+        balance.setSlot(slot);
+        return balance;
+    }
+
+    private StakeAddressBalance stakeBalance(String address, String quantity, long slot) {
+        StakeAddressBalance balance = new StakeAddressBalance();
+        balance.setAddress(address);
+        balance.setQuantity(new BigInteger(quantity));
+        balance.setSlot(slot);
+        return balance;
+    }
+
+    private CommitEvent syncModeCommitEvent() {
+        return new CommitEvent(EventMetadata.builder().syncMode(true).build(), List.of());
     }
 }
