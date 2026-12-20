@@ -10,13 +10,15 @@ import static org.mockito.Mockito.when;
 
 class HealthServiceTest {
     private BlockFetchService blockFetchService;
+    private StoreProperties storeProperties;
     private HealthService healthService;
 
     @BeforeEach
     void setUp() {
         blockFetchService = mock(BlockFetchService.class);
-        StoreProperties storeProperties = new StoreProperties();
+        storeProperties = new StoreProperties();
         storeProperties.setBlockReceiveDelaySeconds(120);
+        storeProperties.setSyncAutoStart(true);
         healthService = new HealthService(blockFetchService, storeProperties);
     }
 
@@ -58,5 +60,25 @@ class HealthServiceTest {
         when(blockFetchService.getLastSessionStartTime()).thenReturn(System.currentTimeMillis() - 200_000);
 
         assertThat(healthService.getHealthStatus().isReceivingBlocks()).isFalse();
+    }
+
+    @Test
+    void syncNotStartedWhenAutoStartIsOffAndNoSessionOrBlock() {
+        storeProperties.setSyncAutoStart(false);
+
+        assertThat(healthService.getHealthStatus().isSyncNotStarted()).isTrue();
+    }
+
+    @Test
+    void syncNotStartedIsNotSetWhenAutoStartIsOn() {
+        assertThat(healthService.getHealthStatus().isSyncNotStarted()).isFalse();
+    }
+
+    @Test
+    void syncNotStartedIsNotSetOnceASessionWasStarted() {
+        storeProperties.setSyncAutoStart(false);
+        when(blockFetchService.getLastSessionStartTime()).thenReturn(System.currentTimeMillis() - 10_000);
+
+        assertThat(healthService.getHealthStatus().isSyncNotStarted()).isFalse();
     }
 }

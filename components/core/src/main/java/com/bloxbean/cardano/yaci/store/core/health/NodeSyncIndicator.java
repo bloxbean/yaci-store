@@ -31,7 +31,8 @@ import java.util.Locale;
  *   <li>{@code UP} — fully synced to chain tip</li>
  *   <li>{@code OUT_OF_SERVICE} — still syncing, or not receiving blocks, or scheduled to stop</li>
  *   <li>{@code DOWN} — connection lost or sync error</li>
- *   <li>{@code UNKNOWN} — block fetcher not yet initialised at the time of the probe</li>
+ *   <li>{@code UNKNOWN} — block fetcher not yet initialised at the time of the probe, or the sync was never
+ *   started because {@code store.sync-auto-start=false}</li>
  * </ul>
  *
  * <p>Conditional on {@link HealthService}: in read-only mode
@@ -58,6 +59,12 @@ public class NodeSyncIndicator implements HealthIndicator {
         } catch (NullPointerException e) {
             return Health.unknown()
                     .withDetail(DETAIL_SYNC_STATUS, "Block fetcher not initialized")
+                    .build();
+        }
+
+        if (status.isSyncNotStarted()) {
+            return Health.unknown()
+                    .withDetail(DETAIL_SYNC_STATUS, "Sync not started (store.sync-auto-start=false)")
                     .build();
         }
 

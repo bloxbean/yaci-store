@@ -95,4 +95,15 @@ class NodeHealthIndicatorTest {
         assertThat(health.getStatus()).isEqualTo(Status.UNKNOWN);
         assertThat(health.getDetails()).containsEntry("syncStatus", "Block fetcher not initialized");
     }
+
+    @Test
+    void unknown_whenSyncNotStartedOnPurpose() {
+        // store.sync-auto-start=false: the connection is missing on purpose, not lost (#1517)
+        when(healthService.getHealthStatus()).thenReturn(HealthStatus.builder().isSyncNotStarted(true).build());
+
+        Health health = indicator.health();
+
+        assertThat(health.getStatus()).isEqualTo(Status.UNKNOWN);
+        assertThat(health.getDetails()).containsEntry("syncStatus", "Sync not started (store.sync-auto-start=false)");
+    }
 }
