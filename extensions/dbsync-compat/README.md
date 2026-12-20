@@ -62,6 +62,9 @@ Differences from db-sync to know about:
   They have no transactions. A batch ending on such a number covers both rows and checkpoints its highest-slot row;
   a checkpoint is on yaci's chain while yaci has a row with its number and hash, so a checkpoint taken at the main
   block before yaci commits the epoch boundary block stays valid.
+- `block.tx_count` is yaci-store's `no_of_txs`, which yaci-store records as 0 for every Byron block (mainnet: all
+  4.49M Byron blocks), so `tx_count` is 0 for Byron blocks where db-sync counts their transactions. Shelley and
+  later blocks match. midnight-node never reads Byron blocks.
 - Genesis transactions (yaci-store's block `-1`) have no `tx_index`, so their `tx.id` is NULL; db-sync gives them
   ids. Genesis outputs are never in `tx_out` (the worker processes blocks from 1).
 
