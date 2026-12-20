@@ -75,6 +75,15 @@ class HealthServiceTest {
     }
 
     @Test
+    void syncNotStartedIsNotSetWhenAStartFailed() {
+        // e.g. POST /admin/start-sync could not reach the node: report it, so auto-recovery retries
+        storeProperties.setSyncAutoStart(false);
+        when(blockFetchService.isError()).thenReturn(true);
+
+        assertThat(healthService.getHealthStatus().isSyncNotStarted()).isFalse();
+    }
+
+    @Test
     void syncNotStartedIsNotSetOnceASessionWasStarted() {
         storeProperties.setSyncAutoStart(false);
         when(blockFetchService.getLastSessionStartTime()).thenReturn(System.currentTimeMillis() - 10_000);

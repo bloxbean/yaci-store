@@ -37,9 +37,11 @@ public class HealthService {
         boolean isConnectionAlive = blockFetchService.isRunning();
 
         // With store.sync-auto-start=false the sync is not started on purpose. Until it is started (e.g. through
-        // the admin API), the missing connection is not a lost connection.
+        // the admin API), the missing connection is not a lost connection. A start that failed sets the error flag
+        // and is reported as before, so auto-recovery retries it.
         boolean isSyncNotStarted = !storeProperties.isSyncAutoStart()
-                && blockFetchService.getLastSessionStartTime() == 0 && lastReceivedBlockTime == 0;
+                && blockFetchService.getLastSessionStartTime() == 0 && lastReceivedBlockTime == 0
+                && !blockFetchService.isError();
 
         return HealthStatus.builder()
                 .isConnectionAlive(isConnectionAlive)
