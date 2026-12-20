@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.bloxbean.cardano.yaci.store.script.helper.ScriptUtil.getDatumHash;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -92,5 +93,45 @@ class OutputDatumProcessorTest {
                         tuple(deepDatumHash, deepDatum));
 
         Mockito.verify(publisher).publishEvent(Mockito.any(Object.class));
+    }
+
+    @Test
+    void givenInlineDatumAndLaterHashOnlyOutput_shouldSaveInlineDatum() {
+        String datum = "d87980";
+        processOutputs(inlineOutput(datum), hashOnlyOutput(getDatumHash(datum)));
+        assertSavedOnly(datum);
+    }
+
+    @Test
+    void givenHashOnlyOutputAndLaterInlineDatum_shouldSaveInlineDatum() {
+        String datum = "d87980";
+        processOutputs(hashOnlyOutput(getDatumHash(datum)), inlineOutput(datum));
+        assertSavedOnly(datum);
+    }
+
+    private void processOutputs(TransactionOutput... outputs) {
+        outputDatumProcessor.handleOutputDatumInTransaction(TransactionEvent.builder()
+                .metadata(EventMetadata.builder().slot(100).build())
+                .transactions(List.of(Transaction.builder()
+                        .txHash("aa".repeat(32))
+                        .body(TransactionBody.builder().outputs(List.of(outputs)).build())
+                        .witnesses(Witnesses.builder().build())
+                        .build()))
+                .build());
+    }
+
+    private void assertSavedOnly(String datum) {
+        Mockito.verify(datumStorage).saveAll(datumCaptor.capture());
+        assertThat(datumCaptor.getValue())
+                .extracting(Datum::getHash, Datum::getDatum)
+                .containsExactly(tuple(getDatumHash(datum), datum));
+    }
+
+    private static TransactionOutput inlineOutput(String datum) {
+        return TransactionOutput.builder().address("addr_test").inlineDatum(datum).build();
+    }
+
+    private static TransactionOutput hashOnlyOutput(String datumHash) {
+        return TransactionOutput.builder().address("addr_test").datumHash(datumHash).build();
     }
 }
