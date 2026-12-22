@@ -1,12 +1,14 @@
 package com.bloxbean.cardano.yaci.store.account.scheduler;
 
 import com.bloxbean.cardano.yaci.store.account.AccountStoreProperties;
+import com.bloxbean.cardano.yaci.store.account.service.StakeBalanceCleanupLimitProvider;
 import com.bloxbean.cardano.yaci.store.common.aspect.EnableIf;
 import com.bloxbean.cardano.yaci.store.common.service.CursorService;
 import com.bloxbean.cardano.yaci.store.core.service.EraService;
 import com.bloxbean.cardano.yaci.store.events.EpochChangeEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -36,18 +38,21 @@ public class BalancePruningService {
     private final AccountStoreProperties accountStoreProperties;
     private final DSLContext dslContext;
     private final PlatformTransactionManager transactionManager;
+    private final ObjectProvider<StakeBalanceCleanupLimitProvider> stakeBalanceCleanupLimitProvider;
 
     private TransactionTemplate transactionTemplate;
 
     private AtomicBoolean isPruning = new AtomicBoolean(false);
 
     public BalancePruningService(CursorService cursorService, EraService eraService, AccountStoreProperties accountStoreProperties,
-                                 DSLContext dslContext, PlatformTransactionManager transactionManager) {
+                                 DSLContext dslContext, PlatformTransactionManager transactionManager,
+                                 ObjectProvider<StakeBalanceCleanupLimitProvider> stakeBalanceCleanupLimitProvider) {
         this.cursorService = cursorService;
         this.eraService = eraService;
         this.accountStoreProperties = accountStoreProperties;
         this.dslContext = dslContext;
         this.transactionManager = transactionManager;
+        this.stakeBalanceCleanupLimitProvider = stakeBalanceCleanupLimitProvider;
 
         init();
     }
@@ -89,7 +94,7 @@ public class BalancePruningService {
         Thread.startVirtualThread(() -> deleteAddressBalance());
     }
 
-    private void deleteAddressBalance() {
+    void deleteAddressBalance() {
         isPruning.set(true);
         try {;
             cursorService.getCursor().ifPresent(cursor -> {
@@ -106,15 +111,21 @@ public class BalancePruningService {
                 if (fromSlot > 0) {
                     long t1 = System.currentTimeMillis();
                     long deleteCount = performAddressBalanceDelete(fromSlot);
-                    long deleteStakeCount = performStakeAddressBalanceDelete(fromSlot);
+                    long stakeFromSlot = getStakeBalanceCleanupSlot(fromSlot);
+                    long deleteStakeCount = stakeFromSlot > 0 ? performStakeAddressBalanceDelete(stakeFromSlot) : 0;
                     long t2 = System.currentTimeMillis();
-                    log.info(">> Deleted {} address_balance, {} stake_address_balance - before slot {}, Time taken: {} ms",
-                            deleteCount, deleteStakeCount, fromSlot, (t2 - t1));
+                    log.info(">> Deleted {} address_balance before slot {}, {} stake_address_balance before slot {}, Time taken: {} ms",
+                            deleteCount, fromSlot, deleteStakeCount, stakeFromSlot, (t2 - t1));
                 }
             });
         } finally {
             isPruning.set(false);
         }
+    }
+
+    private long getStakeBalanceCleanupSlot(long fromSlot) {
+        var limitProvider = stakeBalanceCleanupLimitProvider.getIfAvailable();
+        return limitProvider != null ? Math.min(fromSlot, limitProvider.getMaxCleanupSlot()) : fromSlot;
     }
 
     long performAddressBalanceDelete(long fromSlot) {
