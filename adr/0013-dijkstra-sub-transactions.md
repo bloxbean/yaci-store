@@ -159,7 +159,8 @@ tables. The tests use the session's temporary schema.
 
 ```sh
 ./gradlew :stores:utxo:test --tests '*NestedTransactionRepresentationTest' \
-  --tests '*NestedLedgerEffectsTest' --tests '*NestedMusashiSpendTest' --rerun
+  --tests '*NestedLedgerEffectsTest' --tests '*NestedMusashiSpendTest' \
+  --tests '*NestedMusashiOrderTest' --rerun
 ```
 
 The [donation fixture][golden] spends the same input
@@ -192,6 +193,29 @@ Expect that child output to return with 52,467,735 lovelace, 10,000 BLUB
 and 4,846,926 MNGO. The earlier parent's output 1 stays unspent throughout.
 Replay 4,980 and check that each spend appears once. These are acceptance
 criteria for Store. The fixture test checks the decoded transactions only.
+
+### Children that spend without creating outputs
+
+`NestedMusashiOrderTest` decodes the [first transaction][siblings] in
+[block 4,569][sibling-block] at slot 94,153 on the December reset. The
+block marks it valid. Its three children each spend a different 6 ADA
+input at the same address. Only the middle child creates an output.
+
+| `sub_tx_index` | Child hash prefix | Input | Output |
+| ---: | --- | --- | --- |
+| 0 | `3c9d2aa9` | `bd4cc655…#6` | None |
+| 1 | `966f765c` | `50c06507…#5` | 2.5 ADA and 366,164 STRW units at index 0 |
+| 2 | `571f4311` | `d69087bb…#0` | None |
+
+Use encoded order for all three rows. Sorting by hash swaps the last
+two children. Walking outputs alone loses two spends. Check that the
+four top-level transactions in the block still occupy four positions
+and that Store charges this parent's 1,364,452 lovelace fee once.
+
+For each sync mode, check the three spenders and the middle child's
+output after a retry. Roll back to 4,568. All three inputs must return
+and the new output must disappear. Replay 4,569 and check each effect
+once. These writer checks are separate from the decoder test.
 
 ### Acceptance cases for the implementation
 
@@ -237,5 +261,7 @@ both sequential and parallel sync.
 [reset]: https://github.com/input-output-hk/ouroboros-leios/releases/tag/rc-2026w51
 [receive]: ../stores/utxo/src/test/resources/nested-transaction/musashi-w51-4978.hex
 [spend]: ../stores/utxo/src/test/resources/nested-transaction/musashi-w51-4980.hex
+[siblings]: ../stores/utxo/src/test/resources/nested-transaction/musashi-w51-4569.hex
+[sibling-block]: https://kleioscan.com/api/musashi/blocks/4569
 [receipt]: https://kleioscan.com/api/musashi/txs/d4b4e00590cc052815db3a42caa7cbd009730ac00920146e44a3e2271c1df95d
 [spender]: https://kleioscan.com/api/musashi/txs/54c0e59eb8f215a64f8face0f936535046da29c0e352b6b47c3ab5ab7aece2cf
