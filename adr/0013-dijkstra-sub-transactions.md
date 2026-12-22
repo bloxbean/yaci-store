@@ -1,145 +1,210 @@
-# ADR 0013. Index Dijkstra sub-transactions by parent and position
+# ADR 0013. Store applied Dijkstra sub-transactions in the transaction table
+
+Use one `transaction` row for each top-level transaction and one for each
+applied child. The child owns its outputs. The enclosing transaction
+occupies one position in the block and pays the fee once.
 
 ## Status
 
-Proposed for review on `main`. Satya will choose the integration branch after
-the 3.0.0-beta6 release. [Dijkstra and Leios tracking issue](https://github.com/bloxbean/yaci-store/issues/1483)
+[The maintainers chose the single-table model][decision] on December 22,
+2026. This ADR is a draft. How Store records ledger order and recovers
+from partial writes remains open. The [integration branch][tracking] is a
+separate decision.
 
-## Which transaction owns the payment?
+## Why child identity matters
 
-In Musashi block 59,625 at slot 1,338,003, output 0 of child
-`5d76e2e95326df264b9772a1b097957f8eb6a18e7333ab446bac8bb7bfdb92cb`
-pays 74 ADA and two native tokens. Its parent is
-`dac250a5629c8b6f5d76349588ae5b7fd1762ca6523057748d5aa14762682b94`.
-Each ID is the BLAKE2b-256 hash of its own original body bytes. RC1 indexed
-the parent on adoption, removed it on rollback, and indexed it again on
-replay. The child outpoint was missing at each step.
-[Original wire and chain evidence](https://github.com/bloxbean/yaci-store/issues/1425#issuecomment-7409597641)
+In the [October 18 Musashi capture][payment], both bodies create output 0.
+The receiver's 74 ADA and one unit each of `cardano-c-v4-sub` and
+`lace-v4-sub` belong to the child. A later spend must name the child's
+hash and output index 0.
 
-## Proposed representation
+| Body | BLAKE2b-256 of the original encoded body |
+| --- | --- |
+| Parent | `dac250a5629c8b6f5d76349588ae5b7fd1762ca6523057748d5aa14762682b94` |
+| Child | `5d76e2e95326df264b9772a1b097957f8eb6a18e7333ab446bac8bb7bfdb92cb` |
 
-Keep one row in `transaction` for each top-level transaction. Add a
-`transaction_child` row for each applied child with the parent's hash, the
-zero-based position in the encoded body-key-23 collection, and the child's
-body hash. Key the relation by parent hash and position. Index the child
-hash for reverse lookup. Derive slot, block hash and block transaction
-index by joining to the parent. Two children occupy distinct positions
-under the same block transaction index.
-[Candidate SQL](../stores/utxo/src/test/resources/nested-transaction/transaction_child.sql)
+The captured block is 59,625 at slot 1,338,003, before the December 4
+reset. Its hash is
+`edc27b0fca90ac28247d3c469c123dedeaf07eb9015eaa0c050ac904c56d4d30`.
+RC1 indexed the parent on adoption and replay but missed the
+child's output both times. Use the [captured bytes][fixture] to reproduce
+the payment across resets.
 
-A child owns its inputs and outputs. Consumers identify an output by the
-child hash and output index. A successful batch pays its fee once through
-the enclosing transaction. On a phase-2 failure, apply the enclosing
-transaction's collateral rules and omit all child effects. Capture the
-block's validity result with the transaction event. The signed envelope
-alone does not carry that result.
-[Yaci transaction contract](https://github.com/bloxbean/yaci/blob/613c6ec4a41762597b7d81713369285d35e8e08b/helper/src/main/java/com/bloxbean/cardano/yaci/helper/model/Transaction.java) ·
-[CIP-118](https://cips.cardano.org/cip/CIP-0118)
+[Store's hash lookup][lookup] and the [last step of Blockfrost address
+history][history] read `transaction`. With a separate child table, that
+step can lose a payment already visible in the receiver's balance. A
+child also has its own inputs, outputs, witnesses, and optional auxiliary
+data. Ordinary rows let Store reuse the mappings for those fields.
 
-For adoption, write the adopted parent, its child links and corresponding
-effects within the same database transaction. Process the children in
-their encoded order and apply the parent body once. Keep the block's
-transaction count and fee aggregates on the top-level path. When Store
-rolls back past the parent, the foreign key removes its child links. The
-UTxO rollback removes the orphaned outputs and restores the inputs they
-spent. Reapplying the block must recreate each effect once.
+## Identity and placement
 
-### Which certificate is latest?
+Add nullable `parent_tx_hash` and `sub_tx_index` to `transaction`. Index
+`parent_tx_hash` for lookup of a parent's children. Both fields are null
+for top-level rows, including Conway transactions. For each applied child,
+store its own `tx_hash`, the enclosing hash, and its zero-based position in
+the encoded collection at body key 23. Copy the enclosing block, slot,
+and `tx_index` to the child. Keep each body's effects under its own hash.
 
-Within one block transaction, the ledger applies children in encoded order,
-then the parent. Certificate indexes restart in each body. To rank the latest
-delegation for a stake address, retain the enclosing `tx_index` and the
-nullable `sub_tx_index` on each delegation. Sort by slot and transaction
-index first. Within that transaction, rank the parent first when reading
-newest to oldest, then children by descending position, then certificates
-within each body by descending index. An ordinary top-level row has a null
-child position. Use the same order wherever two certificate positions are
-compared, including deregistrations in the stake snapshot.
-[Dijkstra ledger order](https://github.com/IntersectMBO/cardano-ledger/blob/4c43974d0e1f6e8f7a1baf740ddf90f6afe16e13/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/Ledger.hs#L401-L435) ·
-[Child sequence](https://github.com/IntersectMBO/cardano-ledger/blob/4c43974d0e1f6e8f7a1baf740ddf90f6afe16e13/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/SubLedgers.hs#L139-L146) ·
-[Store's current delegation ranking](https://github.com/bloxbean/yaci-store/blob/7482916a00e1b7c5fbf2b040ff908fe8588ffd24/aggregates/adapot/src/main/java/com/bloxbean/cardano/yaci/store/adapot/snapshot/StakeSnapshotService.java#L109-L126)
+For block `A, B{C1, C2}, D`, the [ledger applies the children][ledger] in
+[encoded order][sequence] before B. The last column illustrates the
+required order. Its storage is open.
 
-### How much reaches the treasury?
+| Body | `parent_tx_hash` | `tx_index` | `sub_tx_index` | Application order |
+| --- | --- | ---: | ---: | ---: |
+| A | null | 0 | null | 0 |
+| C1 | B | 1 | 0 | 1 |
+| C2 | B | 1 | 1 | 2 |
+| B | null | 1 | null | 3 |
+| D | null | 2 | null | 4 |
 
-Store each body's own donation (key 22) on its row. For the epoch total,
-sum donations from valid top-level transactions and their applied children.
-The ledger golden example carries 1 ADA in the parent and 1 ADA in its
-child. A parent-only sum returns 1 ADA. The proposed query counts both
-contributions, preserves the parent's signed amount, and returns 2 ADA on
-adoption and replay. A rollback removes the child contribution with its
-parent. A phase-2 failure contributes neither amount.
-[Ledger golden transaction](https://github.com/IntersectMBO/cardano-ledger/blob/95b369053fd32422695a81fb7d5289d6dd35eee2/eras/dijkstra/impl/golden/tx.cbor) ·
-[Child donation and validity](https://github.com/IntersectMBO/cardano-ledger/blob/4c43974d0e1f6e8f7a1baf740ddf90f6afe16e13/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/SubUtxo.hs#L253-L262) ·
-[Parent donation](https://github.com/IntersectMBO/cardano-ledger/blob/4c43974d0e1f6e8f7a1baf740ddf90f6afe16e13/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/Utxo.hs#L421-L425) ·
-[Candidate queries](../stores/utxo/src/test/resources/nested-transaction/ledger-effects.sql)
+Expand children once in the core event layer. Give block consumers the
+original top-level list. Give effect writers a consistent ordered view
+with identity, parent, position, and the block's validity result. Preserve
+the original encoded bytes. A signed envelope alone cannot determine
+phase-2 validity.
 
-### Look up a child output
+## Queries and accounting
 
-A lookup of the 74 ADA output can resolve its enclosing block in one join.
+The same five rows serve different readers. A block listing returns A, B,
+and D. A recipient's history includes the child that paid them.
+
+- **Lookup.** Return the child's own details, parent hash, and position
+  for a child hash. Return applied children in `sub_tx_index` order for
+  the parent. Address and account history must keep each matching hash
+  exactly once, including when a page splits siblings. Use a consistent
+  order for page selection and rendering when block positions tie.
+- **Block counts and fees.** Count and list top-level transactions only.
+  Charge the enclosing fee once. A child has no fee field. Audit Store,
+  Blockfrost, and Rosetta block listings and fee resolution for this rule.
+- **Output totals.** Include every applied output once, including the
+  child's 74 ADA. [BlockProcessor][totals] currently walks the enclosing
+  bodies. Keep this total separate from the top-level count.
+- **Donations.** Preserve each body's own key-22 value. Sum valid rows
+  once for the epoch. A valid parent and child donating 1 ADA each
+  contribute 2 ADA.
+- **Phase-2 failure.** Retain the invalid parent and apply its collateral
+  rules, including any collateral return. Skip child rows and all child
+  effects, including spends, outputs, mint, withdrawals, certificates,
+  governance, and donations.
+
+These example queries use the proposed columns. The first returns one
+block position for a batch. The second resolves the original payment while
+transaction history is available.
 
 ```sql
-select child.child_index, parent.tx_hash as parent_hash,
-       parent.block_hash, output.lovelace_amount
-from transaction_child child
-join transaction parent on parent.tx_hash = child.parent_tx_hash
-join address_utxo output on output.tx_hash = child.child_tx_hash
-where child.child_tx_hash = '5d76e2e95326df264b9772a1b097957f8eb6a18e7333ab446bac8bb7bfdb92cb'
-  and output.output_index = 0;
+select tx_hash, tx_index
+from transaction
+where block_hash = :block_hash and parent_tx_hash is null
+order by tx_index;
+
+select t.tx_hash, t.parent_tx_hash, t.sub_tx_index, t.tx_index,
+       t.block_hash, o.output_index, o.lovelace_amount
+from transaction t
+join address_utxo o on o.tx_hash = t.tx_hash
+where t.tx_hash = :child_hash and o.output_index = 0;
 ```
 
-## Comparison with db-sync
+## Rollback, pruning, and repeated certification
 
-The experimental `dijkstra-0-0` tag stores an applied child in its normal
-transaction table and points it to the parent. This makes a child available
-to existing per-transaction joins. Adopting that design in Store would
-require auditing every transaction listing, aggregate and event consumer
-that assumes a row represents a top-level transaction. The companion
-relation preserves that contract and requires child-aware detail and history
-queries. Both designs can preserve the child's outpoint identity.
-[db-sync block insertion](https://github.com/IntersectMBO/cardano-db-sync/blob/8b548af13f62785ced9fd1daeb6f1dca6e278447/cardano-db-sync/src/Cardano/DbSync/Era/Universal/Block.hs#L111-L124) ·
-[db-sync child fee and effects](https://github.com/IntersectMBO/cardano-db-sync/blob/8b548af13f62785ced9fd1daeb6f1dca6e278447/cardano-db-sync/src/Cardano/DbSync/Era/Shelley/Generic/Tx/Dijkstra.hs#L138-L184)
+Treat `parent_tx_hash` as a logical reference. Store modules can run,
+commit, roll back, and prune independently. The design requires no
+foreign key or cascading delete.
 
-## Run the representation tests
+- **Rollback.** Each store undoes effects above the rollback point. Use
+  the recorded slot to remove orphaned transaction rows. Undo spends and
+  restore their inputs. Replaying the block reproduces each effect once.
+- **Pruning.** [Transaction pruning][pruning] can remove both rows. While
+  the child row remains, its parent hash and position are available even
+  without the parent row. Once the child row is pruned, the UTxO alone
+  guarantees the outpoint and value. Clients cannot assume that parent
+  details or the child position remain available. The output stays
+  spendable. The same independence applies with the transaction store off.
+- **Repeated certification.** Distinguish the body hash, its appearances
+  in blocks, and its applied effects. A repeat cannot duplicate an output,
+  spend, fee, or donation. Rolling back only the later appearance must
+  preserve the earlier application. Coordinate occurrence tracking with
+  [the EB provenance proposal][provenance].
 
-The test reads the captured CBOR with the published era-aware Yaci decoder.
-It loads Store's transaction and UTxO table definitions and adds the proposed
-relation in a test database. It checks the 74 ADA payment through adoption,
-duplicate delivery, rollback and replay, its single top-level fee, the
-failure case, and child ordering in a second fixture. A Conway control
-uses the original 120-byte body at index 14 of preprod block 5,013,964.
-It retains the 10,000 ADA output and the 200,000-lovelace fee.
-[Musashi parent bytes](https://github.com/bloxbean/yaci/blob/613c6ec4a41762597b7d81713369285d35e8e08b/core/src/test/resources/block/dijkstra/kleioscan-musashi-dac250a5.txt) ·
-[Two-child fixture](https://github.com/bloxbean/yaci/blob/613c6ec4a41762597b7d81713369285d35e8e08b/core/src/test/resources/block/dijkstra/rc-2026w42-v4-sub-witness.txt) ·
-[Preprod block](https://github.com/bloxbean/yaci/blob/613c6ec4a41762597b7d81713369285d35e8e08b/core/src/test/resources/block/preprod5013964.txt)
+## Open implementation questions
 
-Run on JDK 25. The default uses an in-memory H2 database. To exercise
-PostgreSQL, set `YACI_NESTED_TEST_JDBC_URL` to a test JDBC URL with
-permission to create temporary tables and rerun the same command. The
-PostgreSQL test uses only the session's temporary schema.
+Two decisions need evidence from the actual writers. The outcomes below
+apply regardless of the mechanism chosen.
+
+1. **How is ledger order stored?** Evaluate an internal `ledger_tx_index`
+   or an equivalent shared ordering for delegation, deregistration, stake
+   snapshots, and governance. Keep `tx_index` as the block position.
+   Certificate indexes restart in each body. If C1 delegates at index 6,
+   C2 at 0, and B at 0 for the same stake key, B wins. If B omits its
+   delegation, C2 wins. Compare certificate indexes only within one body.
+2. **How do writers recover from a partial write?** The [UTxO listener][utxo]
+   runs at order 2 and the [transaction listener][txn] at order 3.
+   [Parallel sync][parallel] also dispatches other effects asynchronously.
+   Identify the commit and restart boundaries in both modes. Interrupt
+   processing after one writer commits but before another finishes.
+   Restart and replay the block. The final state and checkpoint must match
+   a clean run, including when an existing transaction row would otherwise
+   mask missing effects.
+
+## Verification
+
+The six existing tests exercise the earlier companion-table projection
+on one JDBC connection. They document fixture identity, ordering, and
+accounting. The `transaction_child` table, cascading delete, and
+parent-first inserts belong to that earlier design. These tests do not
+exercise the single-table writers or prove recovery across stores.
+
+On JDK 25, run the baseline with H2. To use PostgreSQL, set
+`YACI_NESTED_TEST_JDBC_URL` to a test database that permits temporary
+tables. The tests use the session's temporary schema.
 
 ```sh
-./gradlew :stores:utxo:test --tests '*NestedTransactionRepresentationTest' --tests '*NestedLedgerEffectsTest' --rerun
+./gradlew :stores:utxo:test --tests '*NestedTransactionRepresentationTest' \
+  --tests '*NestedLedgerEffectsTest' --rerun
 ```
 
-The ledger-effects tests use Store's staking and transaction schemas.
-Synthetic delegations demonstrate when sorting only by certificate index
-selects the wrong pool. The donation test decodes the ledger golden CBOR,
-checks duplicate delivery, rollback, replay and phase-2 failure, and
-preserves an earlier epoch's ordinary donation.
+The [donation fixture][golden] spends the same input
+`ee155ace…3e25#0` in both bodies. The test forces validity to exercise
+decoding and the SQL sum. A ledger-accepted batch with distinct inputs
+is still needed to verify the 2 ADA epoch change.
 
-## Decisions before integration
+### Acceptance cases for the implementation
 
-- Should Store use this companion relation or represent each child as a
-  transaction row? Which child lookup and address-history response should
-  downstream users receive?
-- How should Store retain placement when a later certification repeats a
-  hash and only the later block rolls back? Decide the query semantics for
-  multiple occurrences before adding uniqueness on the child hash.
-- The executable projection covers identity, ordinary outputs, parent
-  fees, delegation ordering and treasury donations. Before enabling child
-  effects, exercise input restoration, multi-asset history, collateral,
-  mint, withdrawals, scripts and governance
-  with their Store writers. Check sequential and parallel sync, existing
-  Conway queries, pruning and snapshot restoration on the chosen branch.
-  [Indexing requirements](https://github.com/bloxbean/yaci-store/issues/1437) ·
-  [Related EB provenance proposal](https://github.com/bloxbean/yaci-store/pull/1432)
+Start with the captured payment. Exercise the real writers and APIs in
+both sequential and parallel sync.
+
+1. Adopt block 59,625 and deliver it again. Expect one applied child,
+   one enclosing position, one fee of 192,760 lovelace for this batch,
+   and exactly one child output 0 holding 74,000,000 lovelace and both
+   tokens. Parent output 0 holds 4,909,991,123 lovelace. Together these
+   outputs contribute 4,983,991,123 lovelace to the block output total.
+2. Query both hashes, ordered children, and paginated receiver history.
+   Check siblings across page boundaries in both directions. Spend the
+   child's output in a later transaction. Roll back that spend and check
+   that the exact child output and both tokens return.
+3. Roll back to 59,624. Verify that both rows and their outputs disappear
+   and the original inputs return. Replay 59,625 and repeat the lookups.
+   Separately roll back only a later repeat of the same certification.
+4. Verify pruning with an unspent child, UTxO-only operation, interrupted
+   writes, phase-2 collateral, delegation order, and a child proposal
+   followed by a vote. Exercise mint, withdrawals, and snapshot restoration.
+   Include a ledger-accepted donation with distinct inputs and verify
+   a 2 ADA increase, its removal on rollback, and one increase on replay.
+5. Run the Conway control from preprod block 5,013,964 at index 14.
+   Expect one top-level row with both new fields null, the original
+   10,000 ADA output, and a 200,000-lovelace fee.
+
+[decision]: https://github.com/bloxbean/yaci-store/pull/1493#issuecomment-7942112830
+[tracking]: https://github.com/bloxbean/yaci-store/issues/1483
+[payment]: https://github.com/bloxbean/yaci-store/issues/1425#issuecomment-7409597641
+[fixture]: ../stores/utxo/src/test/resources/nested-transaction/musashi-59625.hex
+[lookup]: ../stores-api/transaction-api/src/main/java/com/bloxbean/cardano/yaci/store/api/transaction/service/TransactionService.java
+[history]: ../extensions/blockfrost/address/src/main/java/com/bloxbean/cardano/yaci/store/blockfrost/address/storage/impl/BFAddressStorageReaderImpl.java
+[ledger]: https://github.com/IntersectMBO/cardano-ledger/blob/4c43974d0e1f6e8f7a1baf740ddf90f6afe16e13/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/Ledger.hs#L401-L435
+[sequence]: https://github.com/IntersectMBO/cardano-ledger/blob/4c43974d0e1f6e8f7a1baf740ddf90f6afe16e13/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/SubLedgers.hs#L139-L146
+[totals]: ../stores/blocks/src/main/java/com/bloxbean/cardano/yaci/store/blocks/processor/BlockProcessor.java
+[pruning]: ../stores/transaction/src/main/java/com/bloxbean/cardano/yaci/store/transaction/scheduler/TransactionPruningService.java
+[provenance]: https://github.com/bloxbean/yaci-store/pull/1432
+[utxo]: ../stores/utxo/src/main/java/com/bloxbean/cardano/yaci/store/utxo/processor/UtxoProcessor.java
+[txn]: ../stores/transaction/src/main/java/com/bloxbean/cardano/yaci/store/transaction/processor/TransactionProcessor.java
+[parallel]: ../components/core/src/main/java/com/bloxbean/cardano/yaci/store/core/service/publisher/ShelleyBlockEventPublisher.java
+[golden]: ../stores/utxo/src/test/resources/nested-transaction/ledger-golden-tx.hex
