@@ -19,6 +19,12 @@ public class HealthStatus {
     private boolean isStarting;
 
     /**
+     * The sync was never started, because store.sync-auto-start is false (e.g. an API-only instance).
+     * Not set any more once a sync is started, e.g. through the admin API.
+     */
+    private boolean isSyncNotStarted;
+
+    /**
      * This is to indicate if there is any error
      */
     private boolean isError;
