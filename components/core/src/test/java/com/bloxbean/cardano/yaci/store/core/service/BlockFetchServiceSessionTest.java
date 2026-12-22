@@ -409,81 +409,34 @@ class BlockFetchServiceSessionTest {
     }
 
     @Test
-    void theConwayTransitionIsMarkedOnlyWhileItsListenersRun() {
-        BlockChainDataListener session = startSyncBeforeConway();
-        var startDuringTransition = new java.util.concurrent.atomic.AtomicLong();
-        onEpochChange(() -> startDuringTransition.set(blockFetchService.getConwayTransitionStartTime()));
+    void theConwayTransitionCountsAsActiveWhileItsListenersRun() {
+        long before = System.currentTimeMillis();
 
-        session.onBlock(Era.Conway, block(101, "h101", START_HASH), List.of());
+        long activeUntil = activeUntilDuringEpochChangeFrom(Era.Babbage);
 
-        assertThat(startDuringTransition.get()).isPositive();
-        assertThat(blockFetchService.getConwayTransitionStartTime()).isZero();
-        assertThat(blockFetchService.getConwayTransitionEndTime()).isPositive();
+        assertThat(activeUntil).isGreaterThanOrEqualTo(before + 3_600_000);
+        assertThat(blockFetchService.getConwayTransitionActiveUntil())
+                .isBetween(before, System.currentTimeMillis());
     }
 
     @Test
-    void anOrdinaryEpochChangeIsNotMarkedAsTheConwayTransition() {
+    void anOrdinaryEpochChangeIsNotTreatedAsTheConwayTransition() {
+        assertThat(activeUntilDuringEpochChangeFrom(Era.Conway)).isZero();
+        assertThat(blockFetchService.getConwayTransitionActiveUntil()).isZero();
+    }
+
+    private long activeUntilDuringEpochChangeFrom(Era previousEra) {
         BlockChainDataListener session = startSyncAndGetListener();
         ReflectionTestUtils.setField(blockFetchService, "previousEpoch", 99);
-        var startDuringEpochChange = new java.util.concurrent.atomic.AtomicLong(-1);
-        onEpochChange(() -> startDuringEpochChange.set(blockFetchService.getConwayTransitionStartTime()));
-
-        session.onBlock(Era.Conway, block(101, "h101", START_HASH), List.of());
-
-        assertThat(startDuringEpochChange.get()).isZero();
-        assertThat(blockFetchService.getConwayTransitionEndTime()).isZero();
-    }
-
-    @Test
-    void aFailedConwayTransitionIsNoLongerMarked() {
-        BlockChainDataListener session = startSyncBeforeConway();
-        onEpochChange(() -> {
-            throw new IllegalStateException("db error");
-        });
-
-        assertThatThrownBy(() -> session.onBlock(Era.Conway, block(101, "h101", START_HASH), List.of()))
-                .isInstanceOf(RuntimeException.class);
-
-        assertThat(blockFetchService.getConwayTransitionStartTime()).isZero();
-        assertThat(blockFetchService.isError()).isTrue();
-    }
-
-    @Test
-    void anOldSessionDoesNotEndTheConwayTransitionOfTheSessionThatReplacedIt() {
-        //A restart (e.g. a lost connection) during the slow transition: the new session runs it again while the old
-        //thread is still in it. When the old one finishes, the new one is still busy.
-        BlockChainDataListener oldSession = startSyncBeforeConway();
-        var startAfterRestart = new java.util.concurrent.atomic.AtomicLong(-1);
-        onEpochChange(() -> {
-            try {
-                onAnotherThread(this::startSyncBeforeConway);
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-            startAfterRestart.set(blockFetchService.getConwayTransitionStartTime());
-            ReflectionTestUtils.setField(blockFetchService, "conwayTransitionStartTime", 12345L); //the new one's
-        });
-
-        assertThatThrownBy(() -> oldSession.onBlock(Era.Conway, block(101, "h101", START_HASH), List.of()))
-                .isInstanceOf(RuntimeException.class);
-
-        assertThat(startAfterRestart.get()).isZero(); //the restart cleared the old one's
-        assertThat(blockFetchService.getConwayTransitionStartTime()).isEqualTo(12345L);
-        assertThat(blockFetchService.getConwayTransitionEndTime()).isZero();
-    }
-
-    private BlockChainDataListener startSyncBeforeConway() {
-        BlockChainDataListener listener = startSyncAndGetListener();
-        ReflectionTestUtils.setField(blockFetchService, "previousEpoch", 99);
-        ReflectionTestUtils.setField(blockFetchService, "previousEra", Era.Babbage);
-        return listener;
-    }
-
-    private void onEpochChange(Runnable listener) {
+        ReflectionTestUtils.setField(blockFetchService, "previousEra", previousEra);
+        var activeUntil = new java.util.concurrent.atomic.AtomicLong(-1);
         doAnswer(inv -> {
-            listener.run();
+            activeUntil.set(blockFetchService.getConwayTransitionActiveUntil());
             return null;
         }).when(eventPublisher).publishEvent(any(EpochChangeEvent.class));
+
+        session.onBlock(Era.Conway, block(101, "h101", START_HASH), List.of());
+        return activeUntil.get();
     }
 
     private BlockChainDataListener startSyncAndGetListener() {

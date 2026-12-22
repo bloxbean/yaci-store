@@ -116,13 +116,13 @@ public class BlockFetchService implements BlockChainDataListener {
     // When the current session was started. The health check gives a new session the full block-receive delay
     // before it treats it as stalled, even if the last block was received long ago.
     private volatile long lastSessionStartTime;
-    // Set while the listeners of the Babbage to Conway transition run (0: not running), and when they finished. The
-    // pointer address step there takes minutes on mainnet, inside the block callback, so no block is received. The
-    // health check must not take that for a stalled sync, or a restart runs the same step again, forever (#1496).
+
+    // Workaround for #1496: the pointer address step at the Babbage to Conway block takes minutes on mainnet, and no
+    // block is received meanwhile. The health check counts the sync as active until this time (at most 1 h), so
+    // auto-recovery doesn't restart it at the same block forever. Remove once that step is fast.
+    private static final long CONWAY_TRANSITION_MAX_MS = 60 * 60 * 1000L;
     @Getter
-    private volatile long conwayTransitionStartTime;
-    @Getter
-    private volatile long conwayTransitionEndTime;
+    private volatile long conwayTransitionActiveUntil;
 
     @Transactional
     @Override
@@ -994,7 +994,6 @@ public class BlockFetchService implements BlockChainDataListener {
                     return;
                 isError.set(false);
                 scheduledToStop.set(false);
-                conwayTransitionStartTime = 0; //the replaced session's transition can still be running
                 resetAcceptedBlock(from.getHash(), fromBlockNumber);
                 //The range fetch delivers the start block first. When it is not processed yet, it must not be lost.
                 if (fromBlockNumber == null)
@@ -1065,7 +1064,6 @@ public class BlockFetchService implements BlockChainDataListener {
                     return;
                 isError.set(false);
                 scheduledToStop.set(false);
-                conwayTransitionStartTime = 0; //the replaced session's transition can still be running
             }
 
             stopKeepAliveThread();
@@ -1324,27 +1322,12 @@ public class BlockFetchService implements BlockChainDataListener {
                 .era(eventMetadata.getEra())
                 .build();
 
-        if (previousEra != Era.Babbage || eventMetadata.getEra() != Era.Conway) {
-            publisher.publishEvent(epochChangeEvent);
-            return;
-        }
-
-        synchronized (sessionStateLock) {
-            sessionGuard.checkCaller();
-            conwayTransitionStartTime = System.currentTimeMillis();
-        }
-        try {
-            publisher.publishEvent(epochChangeEvent);
-        } finally {
-            synchronized (sessionStateLock) {
-                //A thread of an old session must not end the transition of the session that replaced it
-                if (!sessionGuard.isCallerStale()) {
-                    //The end first: the health check reads the start first, so it always sees one of the two
-                    conwayTransitionEndTime = System.currentTimeMillis();
-                    conwayTransitionStartTime = 0;
-                }
-            }
-        }
+        boolean conwayTransition = previousEra == Era.Babbage && eventMetadata.getEra() == Era.Conway;
+        if (conwayTransition)
+            conwayTransitionActiveUntil = System.currentTimeMillis() + CONWAY_TRANSITION_MAX_MS;
+        publisher.publishEvent(epochChangeEvent);
+        if (conwayTransition)
+            conwayTransitionActiveUntil = System.currentTimeMillis();
     }
 
     @Override

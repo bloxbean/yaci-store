@@ -12,9 +12,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @Slf4j
 public class HealthService {
-    // How long the Babbage to Conway transition may run before it counts as a stall (about 8 minutes on mainnet)
-    private static final long CONWAY_TRANSITION_MAX_MS = 60 * 60 * 1000L;
-
     private final BlockFetchService blockFetchService;
     private final StoreProperties storeProperties;
 
@@ -29,19 +26,14 @@ public class HealthService {
         // before the outage and is restarted again at the next check.
         long lastActivityTime = Math.max(lastReceivedBlockTime, blockFetchService.getLastSessionStartTime());
 
-        // No block is received while the Conway transition runs. Its end counts as activity too: the last block was
-        // received before it started.
-        long conwayTransitionStartTime = blockFetchService.getConwayTransitionStartTime();
-        boolean isConwayTransitionRunning = conwayTransitionStartTime > 0
-                && currentTime - conwayTransitionStartTime <= CONWAY_TRANSITION_MAX_MS;
-        lastActivityTime = Math.max(lastActivityTime, blockFetchService.getConwayTransitionEndTime());
+        // Workaround for #1496: the Conway transition counts as activity while it runs, see BlockFetchService
+        lastActivityTime = Math.max(lastActivityTime,
+                Math.min(currentTime, blockFetchService.getConwayTransitionActiveUntil()));
 
         // Consider blocks are being received if:
         // - No session started and no block received yet OR
-        // - The Conway transition is running OR
-        // - Time since the last block, since the session started, or since that transition ended, is within the threshold
-        boolean isReceivingBlocks = (lastActivityTime == 0) || isConwayTransitionRunning
-                || (currentTime - lastActivityTime <= blockReceiveDelayThreshold);
+        // - Time since the last block, or since the session started, is within the threshold
+        boolean isReceivingBlocks = (lastActivityTime == 0) || (currentTime - lastActivityTime <= blockReceiveDelayThreshold);
 
         // Read "starting" before the connection: read the other way round, a start that finishes in between
         // would look like a dead connection that is not starting.
