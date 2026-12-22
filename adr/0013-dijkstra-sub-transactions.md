@@ -159,13 +159,39 @@ tables. The tests use the session's temporary schema.
 
 ```sh
 ./gradlew :stores:utxo:test --tests '*NestedTransactionRepresentationTest' \
-  --tests '*NestedLedgerEffectsTest' --rerun
+  --tests '*NestedLedgerEffectsTest' --tests '*NestedMusashiSpendTest' --rerun
 ```
 
 The [donation fixture][golden] spends the same input
 `ee155ace…3e25#0` in both bodies. The test forces validity to exercise
 decoding and the SQL sum. A ledger-accepted batch with distinct inputs
 is still needed to verify the 2 ADA epoch change.
+
+### A child spends another child's output
+
+`NestedMusashiSpendTest` checks the original body hashes, disjoint inputs,
+outputs and fees from two public Musashi transactions on December 19.
+The fixtures contain the three-element transaction CBOR returned by Yaci
+from IO's relay. Both enclosing transactions were valid at block index 0
+on the [December 18 reset][reset]. Validity comes from the blocks.
+
+| Block and slot | Parent output 1 | Child output 0 | Total output | Fee |
+| --- | ---: | ---: | ---: | ---: |
+| [4,978][receive] at 103,248 | 1,941,470 | 52,467,735 | 923,198,513,506 | 1,229,663 |
+| [4,980][spend] at 103,288 | 1,500,000 | 44,467,735 | 923,195,375,804 | 1,196,232 |
+
+Values are in lovelace. Total output includes all three parent outputs
+and the child's output. At 4,978 the same address receives the parent's
+output 1 and the [child's output 0][receipt]. Restrict history to this
+block and request one result per page. Expect both distinct hashes once
+across two pages, in reverse order when the sort direction changes.
+
+At 4,980 the parent spends the earlier parent's outputs 0 and 2. Its
+[child][spender] spends the earlier child's output 0. Roll back to 4,979.
+Expect that child output to return with 52,467,735 lovelace, 10,000 BLUB
+and 4,846,926 MNGO. The earlier parent's output 1 stays unspent throughout.
+Replay 4,980 and check that each spend appears once. These are acceptance
+criteria for Store. The fixture test checks the decoded transactions only.
 
 ### Acceptance cases for the implementation
 
@@ -208,3 +234,8 @@ both sequential and parallel sync.
 [txn]: ../stores/transaction/src/main/java/com/bloxbean/cardano/yaci/store/transaction/processor/TransactionProcessor.java
 [parallel]: ../components/core/src/main/java/com/bloxbean/cardano/yaci/store/core/service/publisher/ShelleyBlockEventPublisher.java
 [golden]: ../stores/utxo/src/test/resources/nested-transaction/ledger-golden-tx.hex
+[reset]: https://github.com/input-output-hk/ouroboros-leios/releases/tag/rc-2026w51
+[receive]: ../stores/utxo/src/test/resources/nested-transaction/musashi-w51-4978.hex
+[spend]: ../stores/utxo/src/test/resources/nested-transaction/musashi-w51-4980.hex
+[receipt]: https://kleioscan.com/api/musashi/txs/d4b4e00590cc052815db3a42caa7cbd009730ac00920146e44a3e2271c1df95d
+[spender]: https://kleioscan.com/api/musashi/txs/54c0e59eb8f215a64f8face0f936535046da29c0e352b6b47c3ab5ab7aece2cf
