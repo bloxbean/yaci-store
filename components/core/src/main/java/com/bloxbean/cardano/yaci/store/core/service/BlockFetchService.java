@@ -116,6 +116,13 @@ public class BlockFetchService implements BlockChainDataListener {
     // When the current session was started. The health check gives a new session the full block-receive delay
     // before it treats it as stalled, even if the last block was received long ago.
     private volatile long lastSessionStartTime;
+    // Set while the listeners of the Babbage to Conway transition run (0: not running), and when they finished. The
+    // pointer address step there takes minutes on mainnet, inside the block callback, so no block is received. The
+    // health check must not take that for a stalled sync, or a restart runs the same step again, forever (#1496).
+    @Getter
+    private volatile long conwayTransitionStartTime;
+    @Getter
+    private volatile long conwayTransitionEndTime;
 
     @Transactional
     @Override
@@ -987,6 +994,7 @@ public class BlockFetchService implements BlockChainDataListener {
                     return;
                 isError.set(false);
                 scheduledToStop.set(false);
+                conwayTransitionStartTime = 0; //the replaced session's transition can still be running
                 resetAcceptedBlock(from.getHash(), fromBlockNumber);
                 //The range fetch delivers the start block first. When it is not processed yet, it must not be lost.
                 if (fromBlockNumber == null)
@@ -1057,6 +1065,7 @@ public class BlockFetchService implements BlockChainDataListener {
                     return;
                 isError.set(false);
                 scheduledToStop.set(false);
+                conwayTransitionStartTime = 0; //the replaced session's transition can still be running
             }
 
             stopKeepAliveThread();
@@ -1314,7 +1323,28 @@ public class BlockFetchService implements BlockChainDataListener {
                 .previousEra(previousEra)
                 .era(eventMetadata.getEra())
                 .build();
-        publisher.publishEvent(epochChangeEvent);
+
+        if (previousEra != Era.Babbage || eventMetadata.getEra() != Era.Conway) {
+            publisher.publishEvent(epochChangeEvent);
+            return;
+        }
+
+        synchronized (sessionStateLock) {
+            sessionGuard.checkCaller();
+            conwayTransitionStartTime = System.currentTimeMillis();
+        }
+        try {
+            publisher.publishEvent(epochChangeEvent);
+        } finally {
+            synchronized (sessionStateLock) {
+                //A thread of an old session must not end the transition of the session that replaced it
+                if (!sessionGuard.isCallerStale()) {
+                    //The end first: the health check reads the start first, so it always sees one of the two
+                    conwayTransitionEndTime = System.currentTimeMillis();
+                    conwayTransitionStartTime = 0;
+                }
+            }
+        }
     }
 
     @Override
