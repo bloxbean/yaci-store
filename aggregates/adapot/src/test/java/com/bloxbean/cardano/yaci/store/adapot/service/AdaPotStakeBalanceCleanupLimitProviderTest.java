@@ -1,5 +1,6 @@
 package com.bloxbean.cardano.yaci.store.adapot.service;
 
+import com.bloxbean.cardano.yaci.store.adapot.AdaPotProperties;
 import com.bloxbean.cardano.yaci.store.adapot.job.domain.AdaPotJob;
 import com.bloxbean.cardano.yaci.store.adapot.job.domain.AdaPotJobStatus;
 import com.bloxbean.cardano.yaci.store.adapot.job.domain.AdaPotJobType;
@@ -15,16 +16,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AdaPotStakeBalanceCleanupLimitProviderTest {
+    private AdaPotProperties adaPotProperties;
     private AdaPotJobStorage adaPotJobStorage;
     private EraService eraService;
     private AdaPotStakeBalanceCleanupLimitProvider provider;
 
     @BeforeEach
     void setUp() {
+        adaPotProperties = AdaPotProperties.builder().enabled(true).build();
         adaPotJobStorage = mock(AdaPotJobStorage.class);
         eraService = mock(EraService.class);
         when(eraService.getFirstNonByronEpoch()).thenReturn(Optional.of(4)); //preprod
-        provider = new AdaPotStakeBalanceCleanupLimitProvider(adaPotJobStorage, eraService);
+        provider = new AdaPotStakeBalanceCleanupLimitProvider(adaPotProperties, adaPotJobStorage, eraService);
     }
 
     @Test
@@ -56,6 +59,13 @@ class AdaPotStakeBalanceCleanupLimitProviderTest {
         when(eraService.getFirstNonByronEpoch()).thenReturn(Optional.empty());
 
         assertThat(provider.getMaxCleanupSlot()).isEqualTo(-1);
+    }
+
+    @Test
+    void returnsNoLimit_whenAdaPotIsDisabledAtRuntime() {
+        adaPotProperties.setEnabled(false);
+
+        assertThat(provider.getMaxCleanupSlot()).isEqualTo(Long.MAX_VALUE);
     }
 
     private void lastCompletedJob(int epoch) {

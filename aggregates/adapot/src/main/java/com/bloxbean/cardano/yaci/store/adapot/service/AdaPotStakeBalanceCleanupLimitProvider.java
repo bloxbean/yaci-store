@@ -1,6 +1,7 @@
 package com.bloxbean.cardano.yaci.store.adapot.service;
 
 import com.bloxbean.cardano.yaci.store.account.service.StakeBalanceCleanupLimitProvider;
+import com.bloxbean.cardano.yaci.store.adapot.AdaPotProperties;
 import com.bloxbean.cardano.yaci.store.adapot.job.domain.AdaPotJobStatus;
 import com.bloxbean.cardano.yaci.store.adapot.job.domain.AdaPotJobType;
 import com.bloxbean.cardano.yaci.store.adapot.job.storage.AdaPotJobStorage;
@@ -19,11 +20,16 @@ public class AdaPotStakeBalanceCleanupLimitProvider implements StakeBalanceClean
     //Extra epochs kept behind the last completed job, so that recent jobs can run again (e.g. after a rollback)
     static final int SAFE_EPOCHS = 5;
 
+    private final AdaPotProperties adaPotProperties;
     private final AdaPotJobStorage adaPotJobStorage;
     private final EraService eraService;
 
     @Override
     public long getMaxCleanupSlot() {
+        //A native image keeps this bean even if AdaPot is disabled at runtime. No job runs then, so there is no limit.
+        if (!adaPotProperties.isEnabled())
+            return Long.MAX_VALUE;
+
         var lastCompletedJob = adaPotJobStorage.getLatestJobByTypeAndStatus(AdaPotJobType.REWARD_CALC, AdaPotJobStatus.COMPLETED);
         var firstNonByronEpoch = eraService.getFirstNonByronEpoch();
         if (lastCompletedJob.isEmpty() || firstNonByronEpoch.isEmpty())
