@@ -60,7 +60,7 @@ class BlockFetchServiceSessionTest {
         storeProperties = mock(StoreProperties.class);
         errorStorage = mock(ErrorStorage.class);
         when(storeProperties.getKeepAliveInterval()).thenReturn(60_000);
-        when(eraService.getEpochNo(eq(Era.Conway), anyLong())).thenReturn(100);
+        when(eraService.getEpochNo(any(), anyLong())).thenReturn(100);
 
         blockFetchService = new BlockFetchService(
                 eventPublisher,
@@ -412,20 +412,26 @@ class BlockFetchServiceSessionTest {
     void theConwayTransitionCountsAsActiveWhileItsListenersRun() {
         long before = System.currentTimeMillis();
 
-        long activeUntil = activeUntilDuringEpochChangeFrom(Era.Babbage);
+        long activeUntil = activeUntilDuringEpochChange(Era.Babbage, Era.Conway);
 
-        assertThat(activeUntil).isGreaterThanOrEqualTo(before + 3_600_000);
+        assertThat(activeUntil).isBetween(before + 3_600_000, System.currentTimeMillis() + 3_600_000);
         assertThat(blockFetchService.getConwayTransitionActiveUntil())
                 .isBetween(before, System.currentTimeMillis());
     }
 
     @Test
     void anOrdinaryEpochChangeIsNotTreatedAsTheConwayTransition() {
-        assertThat(activeUntilDuringEpochChangeFrom(Era.Conway)).isZero();
+        assertThat(activeUntilDuringEpochChange(Era.Conway, Era.Conway)).isZero();
         assertThat(blockFetchService.getConwayTransitionActiveUntil()).isZero();
     }
 
-    private long activeUntilDuringEpochChangeFrom(Era previousEra) {
+    @Test
+    void anEpochChangeWithinBabbageIsNotTreatedAsTheConwayTransition() {
+        assertThat(activeUntilDuringEpochChange(Era.Babbage, Era.Babbage)).isZero();
+        assertThat(blockFetchService.getConwayTransitionActiveUntil()).isZero();
+    }
+
+    private long activeUntilDuringEpochChange(Era previousEra, Era era) {
         BlockChainDataListener session = startSyncAndGetListener();
         ReflectionTestUtils.setField(blockFetchService, "previousEpoch", 99);
         ReflectionTestUtils.setField(blockFetchService, "previousEra", previousEra);
@@ -435,7 +441,7 @@ class BlockFetchServiceSessionTest {
             return null;
         }).when(eventPublisher).publishEvent(any(EpochChangeEvent.class));
 
-        session.onBlock(Era.Conway, block(101, "h101", START_HASH), List.of());
+        session.onBlock(era, block(101, "h101", START_HASH), List.of());
         return activeUntil.get();
     }
 
