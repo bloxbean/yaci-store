@@ -1,10 +1,12 @@
 package com.bloxbean.cardano.yaci.store.account.processor;
 
 import com.bloxbean.cardano.yaci.store.account.AccountStoreProperties;
+import com.bloxbean.cardano.yaci.store.account.service.StakeBalanceCleanupLimitProvider;
 import com.bloxbean.cardano.yaci.store.account.storage.AccountBalanceStorage;
 import com.bloxbean.cardano.yaci.store.common.aspect.EnableIf;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +22,7 @@ import static com.bloxbean.cardano.yaci.store.account.AccountStoreConfiguration.
 public class AccountBalanceHistoryCleanupHelper {
     private final AccountBalanceStorage accountBalanceStorage;
     private final AccountStoreProperties accountStoreProperties;
+    private final ObjectProvider<StakeBalanceCleanupLimitProvider> stakeBalanceCleanupLimitProvider;
 
     private final AtomicLong deleteCountAddrBal = new AtomicLong(0);
     private final AtomicLong deleteCountStakeBal = new AtomicLong(0);
@@ -54,7 +57,7 @@ public class AccountBalanceHistoryCleanupHelper {
         if (!accountStoreProperties.isHistoryCleanupEnabled())
             return;
 
-        long slot = currentSlot - accountStoreProperties.getBalanceCleanupSlotCount();
+        long slot = getStakeBalanceCleanupSlot(currentSlot - accountStoreProperties.getBalanceCleanupSlotCount());
         if(slot < 0)
             return;
 
@@ -73,5 +76,10 @@ public class AccountBalanceHistoryCleanupHelper {
             log.info("\tTotal stake addr balances deleted: " + count);
         }
 
+    }
+
+    private long getStakeBalanceCleanupSlot(long slot) {
+        var limitProvider = stakeBalanceCleanupLimitProvider.getIfAvailable();
+        return limitProvider != null ? Math.min(slot, limitProvider.getMaxCleanupSlot()) : slot;
     }
 }

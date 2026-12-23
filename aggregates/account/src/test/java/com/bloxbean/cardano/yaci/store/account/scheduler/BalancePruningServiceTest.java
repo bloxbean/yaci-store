@@ -2,12 +2,16 @@ package com.bloxbean.cardano.yaci.store.account.scheduler;
 
 import com.bloxbean.cardano.yaci.store.account.AccountStoreProperties;
 import com.bloxbean.cardano.yaci.store.account.config.JooqTestConfig;
+import com.bloxbean.cardano.yaci.store.account.service.StakeBalanceCleanupLimitProvider;
+import com.bloxbean.cardano.yaci.store.common.domain.Cursor;
+import com.bloxbean.cardano.yaci.store.common.service.CursorService;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
@@ -17,8 +21,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @DataJpaTest
 @Import({JooqTestConfig.class})
@@ -45,6 +52,8 @@ class BalancePruningServiceTest {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    private CursorService cursorService;
+    private ObjectProvider<StakeBalanceCleanupLimitProvider> limitProvider;
     private BalancePruningService pruningService;
 
     @BeforeAll
@@ -53,10 +62,16 @@ class BalancePruningServiceTest {
     }
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
         dsl.execute("delete from address_balance");
         dsl.execute("delete from stake_address_balance");
-        pruningService = new BalancePruningService(null, null, new AccountStoreProperties(), dsl, transactionManager);
+        var properties = new AccountStoreProperties();
+        cursorService = mock(CursorService.class);
+        when(cursorService.getCursor()).thenReturn(Optional.of(
+                Cursor.builder().slot(CUTOFF + properties.getBalanceCleanupSlotCount()).build()));
+        limitProvider = mock(ObjectProvider.class);
+        pruningService = new BalancePruningService(cursorService, null, properties, dsl, transactionManager, limitProvider);
     }
 
     @Test
@@ -123,6 +138,54 @@ class BalancePruningServiceTest {
         pruningService.performStakeAddressBalanceDelete(CUTOFF);
 
         assertThat(stakeAddressBalanceSlots("stake_x")).containsExactly(CUTOFF, 1500L);
+    }
+
+    @Test
+    void pruning_keepsStakeRowNeededByLaterSnapshot_whenLimitIsBehindSync() {
+        when(limitProvider.getIfAvailable()).thenReturn(() -> 599);
+        insertStakeAddressBalance("stake_x", 300);
+        insertStakeAddressBalance("stake_x", 500); //latest row at or before the limit
+        insertStakeAddressBalance("stake_x", 600); //first slot after the limit
+        insertStakeAddressBalance("stake_x", 900);
+        insertAddressBalance("addr_x", 500);
+        insertAddressBalance("addr_x", 900);
+
+        pruningService.deleteAddressBalance();
+
+        assertThat(stakeAddressBalanceSlots("stake_x")).containsExactly(500L, 600L, 900L);
+        assertThat(addressBalanceSlots("addr_x")).containsExactly(900L);
+    }
+
+    @Test
+    void pruning_deletesNoStakeRow_whenNothingCanBeDeletedYet() {
+        when(limitProvider.getIfAvailable()).thenReturn(() -> -1);
+        insertStakeAddressBalance("stake_x", 500);
+        insertStakeAddressBalance("stake_x", 900);
+        insertAddressBalance("addr_x", 500);
+        insertAddressBalance("addr_x", 900);
+
+        pruningService.deleteAddressBalance();
+
+        assertThat(stakeAddressBalanceSlots("stake_x")).containsExactly(500L, 900L);
+        assertThat(addressBalanceSlots("addr_x")).containsExactly(900L);
+    }
+
+    @Test
+    void pruning_usesSyncCutoffForStakeRows_whenLimitIsAheadOrAbsent() {
+        insertStakeAddressBalance("stake_x", 500);
+        insertStakeAddressBalance("stake_x", 900);
+        insertStakeAddressBalance("stake_x", 1500);
+        insertStakeAddressBalance("stake_x", 1600);
+        when(limitProvider.getIfAvailable()).thenReturn(() -> 5000);
+
+        pruningService.deleteAddressBalance();
+        assertThat(stakeAddressBalanceSlots("stake_x")).containsExactly(900L, 1500L, 1600L);
+
+        insertStakeAddressBalance("stake_x", 500);
+        when(limitProvider.getIfAvailable()).thenReturn(null);
+
+        pruningService.deleteAddressBalance();
+        assertThat(stakeAddressBalanceSlots("stake_x")).containsExactly(900L, 1500L, 1600L);
     }
 
     private void insertAddressBalance(String address, long slot) {
