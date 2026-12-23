@@ -63,6 +63,27 @@ class HealthServiceTest {
     }
 
     @Test
+    void aRunningConwayTransitionIsNotAStall() {
+        long now = System.currentTimeMillis();
+        when(blockFetchService.getLastReceivedBlockTime()).thenReturn(now - 480_000);
+        when(blockFetchService.getConwayTransitionActiveUntil()).thenReturn(now + 3_000_000);
+
+        assertThat(healthService.getHealthStatus().isReceivingBlocks()).isTrue();
+    }
+
+    @Test
+    void theNextBlockGetsTheFullThresholdAfterTheConwayTransition() {
+        // the same once the transition runs for longer than its limit
+        long now = System.currentTimeMillis();
+        when(blockFetchService.getLastReceivedBlockTime()).thenReturn(now - 480_000);
+        when(blockFetchService.getConwayTransitionActiveUntil()).thenReturn(now - 10_000);
+        assertThat(healthService.getHealthStatus().isReceivingBlocks()).isTrue();
+
+        when(blockFetchService.getConwayTransitionActiveUntil()).thenReturn(now - 200_000);
+        assertThat(healthService.getHealthStatus().isReceivingBlocks()).isFalse();
+    }
+
+    @Test
     void syncNotStartedWhenAutoStartIsOffAndNoSessionOrBlock() {
         storeProperties.setSyncAutoStart(false);
 

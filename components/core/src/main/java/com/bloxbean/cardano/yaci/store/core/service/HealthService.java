@@ -26,9 +26,13 @@ public class HealthService {
         // before the outage and is restarted again at the next check.
         long lastActivityTime = Math.max(lastReceivedBlockTime, blockFetchService.getLastSessionStartTime());
 
+        // Workaround for #1496: the Conway transition counts as activity while it runs, see BlockFetchService
+        lastActivityTime = Math.max(lastActivityTime,
+                Math.min(currentTime, blockFetchService.getConwayTransitionActiveUntil()));
+
         // Consider blocks are being received if:
         // - No session started and no block received yet OR
-        // - Time since the last block, or since the session started, is within the threshold
+        // - Time since the last block, since the session started, or since the Conway transition, is within the threshold
         boolean isReceivingBlocks = (lastActivityTime == 0) || (currentTime - lastActivityTime <= blockReceiveDelayThreshold);
 
         // Read "starting" before the connection: read the other way round, a start that finishes in between
