@@ -992,6 +992,7 @@ public class BlockFetchService implements BlockChainDataListener {
             synchronized (sessionStateLock) {
                 if (startEnded(session, "range fetch", from))
                     return;
+                conwayTransitionActiveUntil = 0; //the replaced session's transition may have failed or still be running
                 isError.set(false);
                 scheduledToStop.set(false);
                 resetAcceptedBlock(from.getHash(), fromBlockNumber);
@@ -1062,6 +1063,7 @@ public class BlockFetchService implements BlockChainDataListener {
             synchronized (sessionStateLock) {
                 if (startEnded(session, "chain sync", from))
                     return;
+                conwayTransitionActiveUntil = 0; //the replaced session's transition may have failed or still be running
                 isError.set(false);
                 scheduledToStop.set(false);
             }
@@ -1322,12 +1324,24 @@ public class BlockFetchService implements BlockChainDataListener {
                 .era(eventMetadata.getEra())
                 .build();
 
-        boolean conwayTransition = previousEra == Era.Babbage && eventMetadata.getEra() == Era.Conway;
-        if (conwayTransition)
+        if (previousEra != Era.Babbage || eventMetadata.getEra() != Era.Conway) {
+            publisher.publishEvent(epochChangeEvent);
+            return;
+        }
+
+        synchronized (sessionStateLock) {
+            sessionGuard.checkCaller();
             conwayTransitionActiveUntil = System.currentTimeMillis() + CONWAY_TRANSITION_MAX_MS;
-        publisher.publishEvent(epochChangeEvent);
-        if (conwayTransition)
-            conwayTransitionActiveUntil = System.currentTimeMillis();
+        }
+        try {
+            publisher.publishEvent(epochChangeEvent);
+        } finally {
+            synchronized (sessionStateLock) {
+                //A thread of an old session must not end the transition of the session that replaced it
+                if (!sessionGuard.isCallerStale())
+                    conwayTransitionActiveUntil = System.currentTimeMillis();
+            }
+        }
     }
 
     @Override

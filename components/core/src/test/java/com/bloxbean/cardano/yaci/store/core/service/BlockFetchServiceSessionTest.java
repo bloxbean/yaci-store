@@ -431,6 +431,108 @@ class BlockFetchServiceSessionTest {
         assertThat(blockFetchService.getConwayTransitionActiveUntil()).isZero();
     }
 
+    @Test
+    void aStalledSessionAfterAFailedConwayTransitionIsNotReportedAsReceiving() {
+        BlockChainDataListener session = beforeConway(startSyncAndGetListener());
+        onEpochChange(() -> {
+            throw new IllegalStateException("db error");
+        });
+
+        assertThatThrownBy(() -> session.onBlock(Era.Conway, block(101, "h101", START_HASH), List.of()))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(blockFetchService.isError()).isTrue();
+        assertThat(blockFetchService.getConwayTransitionActiveUntil()).isLessThanOrEqualTo(System.currentTimeMillis());
+
+        startSyncAndGetListener(); //the restart connects, but no block arrives
+        assertThat(isReceivingBlocksAfterFiveQuietMinutes()).isFalse();
+    }
+
+    @Test
+    void anOldSessionDoesNotEndTheConwayTransitionOfTheChainSyncThatReplacedIt() throws Exception {
+        assertReplacementHasItsOwnConwayTransition(this::startSyncAndGetListener);
+    }
+
+    @Test
+    void anOldSessionDoesNotEndTheConwayTransitionOfTheRangeFetchThatReplacedIt() throws Exception {
+        assertReplacementHasItsOwnConwayTransition(this::startFetchFromCursorAndGetListener);
+    }
+
+    //A restart (e.g. a lost connection) while the old session's listeners still run. The new session runs the
+    //transition again, and is still in it when the old listeners finish.
+    private void assertReplacementHasItsOwnConwayTransition(
+            java.util.function.Supplier<BlockChainDataListener> restart) throws Exception {
+        var oldEntered = new java.util.concurrent.CountDownLatch(1);
+        var newEntered = new java.util.concurrent.CountDownLatch(1);
+        var releaseOld = new java.util.concurrent.CountDownLatch(1);
+        var releaseNew = new java.util.concurrent.CountDownLatch(1);
+        var runs = new java.util.concurrent.atomic.AtomicInteger();
+        onEpochChange(() -> {
+            boolean old = runs.incrementAndGet() == 1;
+            (old ? oldEntered : newEntered).countDown();
+            await(old ? releaseOld : releaseNew);
+        });
+
+        try {
+            BlockChainDataListener oldSession = beforeConway(startSyncAndGetListener());
+            Block oldBlock = block(101, "h101", START_HASH);
+            var oldRun = java.util.concurrent.CompletableFuture.runAsync(
+                    () -> oldSession.onBlock(Era.Conway, oldBlock, List.of()));
+            await(oldEntered);
+
+            BlockChainDataListener newSession = beforeConway(restart.get());
+            assertThat(isReceivingBlocksAfterFiveQuietMinutes()).isFalse(); //nothing left from the old session
+
+            Block newBlock = block(101, "h101", START_HASH);
+            var newRun = java.util.concurrent.CompletableFuture.runAsync(
+                    () -> newSession.onBlock(Era.Conway, newBlock, List.of()));
+            await(newEntered);
+
+            releaseOld.countDown();
+            oldRun.handle((r, e) -> null).get(10, java.util.concurrent.TimeUnit.SECONDS); //may be refused as stale
+            //still the new session's own time, not the moment the old one finished
+            assertThat(blockFetchService.getConwayTransitionActiveUntil())
+                    .isGreaterThan(System.currentTimeMillis() + 3_000_000);
+            assertThat(isReceivingBlocksAfterFiveQuietMinutes()).isTrue();
+
+            releaseNew.countDown();
+            newRun.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(blockFetchService.getConwayTransitionActiveUntil())
+                    .isLessThanOrEqualTo(System.currentTimeMillis());
+        } finally {
+            releaseOld.countDown();
+            releaseNew.countDown();
+        }
+    }
+
+    private BlockChainDataListener beforeConway(BlockChainDataListener session) {
+        ReflectionTestUtils.setField(blockFetchService, "previousEpoch", 99);
+        ReflectionTestUtils.setField(blockFetchService, "previousEra", Era.Babbage);
+        return session;
+    }
+
+    private boolean isReceivingBlocksAfterFiveQuietMinutes() {
+        when(storeProperties.getBlockReceiveDelaySeconds()).thenReturn(120);
+        long fiveMinutesAgo = System.currentTimeMillis() - 300_000;
+        ReflectionTestUtils.setField(blockFetchService, "lastReceivedBlockTime", fiveMinutesAgo);
+        ReflectionTestUtils.setField(blockFetchService, "lastSessionStartTime", fiveMinutesAgo);
+        return new HealthService(blockFetchService, storeProperties).getHealthStatus().isReceivingBlocks();
+    }
+
+    private static void await(java.util.concurrent.CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private void onEpochChange(Runnable listener) {
+        doAnswer(inv -> {
+            listener.run();
+            return null;
+        }).when(eventPublisher).publishEvent(any(EpochChangeEvent.class));
+    }
+
     private long activeUntilDuringEpochChange(Era previousEra, Era era) {
         BlockChainDataListener session = startSyncAndGetListener();
         ReflectionTestUtils.setField(blockFetchService, "previousEpoch", 99);
