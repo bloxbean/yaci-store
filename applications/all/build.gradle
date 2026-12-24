@@ -48,6 +48,12 @@ graalvmNative {
         main {
             imageName = 'yaci-store'
             buildArgs = ['-H:+ReportExceptionStackTraces',  '-H:Class=com.bloxbean.cardano.yaci.store.app.YaciStoreApplication']
+            // On Java 25 Netty 4.2 frees direct buffers through Arena.ofShared (CleanerJava25), which a native image
+            // only supports with SharedArenaSupport. Without it the first freed chunk throws UnsupportedFeatureError
+            // half-way through a release: the decoder's buffer is left released (an endless
+            // IllegalReferenceCountException flood), the memory is never returned (OutOfDirectMemoryError) and the
+            // sync stops a few thousand blocks in.
+            buildArgs.addAll(['-H:+UnlockExperimentalVMOptions', '-H:+SharedArenaSupport', '-H:-UnlockExperimentalVMOptions'])
             sharedLibrary = false
 
             def os = OperatingSystem.current()
@@ -108,6 +114,8 @@ task distNativeZip(type: Zip) {
     from('build/native/nativeCompile') {
         include 'yaci-store*'
         into(zipDirName)
+        // Gradle 9 archives normalise permissions (files 644), which left the binary not executable
+        filePermissions { unix('rwxr-xr-x') }
     }
 
     from('../../') {

@@ -10,6 +10,8 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
+import com.bloxbean.cardano.yaci.store.blockfrost.pools.dto.BFPoolMetadataDto;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -77,6 +79,8 @@ public class BFPoolsController {
 
     @GetMapping("/{poolId}/metadata")
     @Operation(summary = "Stake pool metadata")
+    // Returns Map.of() or a BFPoolMetadataDto: name the DTO, or a native image serializes it as {}
+    @RegisterReflectionForBinding(BFPoolMetadataDto.class)
     public Object getPoolMetadata(@PathVariable String poolId) {
         validatePoolId(poolId);
         return bfPoolsService.getPoolMetadata(poolId);
