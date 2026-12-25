@@ -169,10 +169,17 @@ public class BlockProcessor {
         block.setTotalFees(totalFees == null ? BigInteger.ZERO : totalFees);
     }
 
+    // A valid transaction applies the outputs of its sub transactions too.
     // An invalid transaction applies only its collateral return output, if present.
     private List<TransactionOutput> appliedOutputs(TransactionBody body, boolean invalid) {
-        if (!invalid)
-            return body.getOutputs();
+        if (!invalid) {
+            if (body.getSubTransactions() == null)
+                return body.getOutputs();
+
+            List<TransactionOutput> outputs = new ArrayList<>(body.getOutputs());
+            body.getSubTransactions().forEach(subTransaction -> outputs.addAll(subTransaction.getBody().getOutputs()));
+            return outputs;
+        }
 
         return body.getCollateralReturn() == null ? List.of() : List.of(body.getCollateralReturn());
     }

@@ -73,14 +73,13 @@ public class TransactionProcessor {
     @Order(3)
     @Transactional
     public void handleTransactionEvent(TransactionEvent event) {
-        List<Transaction> transactions = event.getTransactions();
         List<Txn> txList = new ArrayList<>();
         List<TxnCbor> txnCborList = new ArrayList<>();
         //saveFullTxCbor works standalone -- it doesn't require saveCbor to also be enabled.
         boolean collectCbor = transactionStoreProperties.isSaveCbor() || transactionStoreProperties.isSaveFullTxCbor();
 
-        var txIndex = new AtomicInteger(0);
-        transactions.forEach(transaction -> {
+        event.appliedTransactions().forEach(appliedTransaction -> {
+            Transaction transaction = appliedTransaction.transaction();
             List<UtxoKey> inputs = transaction.getBody().getInputs().stream()
                     .map(transactionInput -> new UtxoKey(transactionInput.getTransactionId(), transactionInput.getIndex()))
                     .collect(Collectors.toList());
@@ -115,7 +114,9 @@ public class TransactionProcessor {
                     .blockNumber(transaction.getBlockNumber())
                     .blockTime(event.getMetadata().getBlockTime())
                     .slot(transaction.getSlot())
-                    .txIndex(txIndex.getAndIncrement())
+                    .txIndex(appliedTransaction.txIndex())
+                    .parentTxHash(appliedTransaction.parentTxHash())
+                    .subTxIndex(appliedTransaction.subTxIndex())
                     .epoch(event.getMetadata().getEpochNumber())
                     .inputs(inputs)
                     .outputs(outputs)
@@ -135,7 +136,8 @@ public class TransactionProcessor {
                     .invalid(transaction.isInvalid())
                     .build();
 
-            if (collectCbor) {
+            //A sub transaction has no full tx cbor of its own
+            if (collectCbor && !(appliedTransaction.isSubTransaction() && transactionStoreProperties.isSaveFullTxCbor())) {
                 collectTransactionCbor(transaction, txnCborList);
             }
 
@@ -215,10 +217,10 @@ public class TransactionProcessor {
             return;
         }
 
-        List<Transaction> transactions = event.getTransactions();
         List<TxnWitness> txnWitnesses = new ArrayList<>();
         int index = 0;
-        for(Transaction transaction: transactions) {
+        for (var appliedTransaction : event.appliedTransactions()) {
+            Transaction transaction = appliedTransaction.transaction();
             if (transaction.isInvalid() || transaction.getWitnesses() == null)
                 continue;
 

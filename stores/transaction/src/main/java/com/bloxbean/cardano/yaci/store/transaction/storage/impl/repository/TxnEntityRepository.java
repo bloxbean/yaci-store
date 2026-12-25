@@ -13,8 +13,8 @@ import java.util.Optional;
 public interface TxnEntityRepository extends JpaRepository<TxnEntity, String> {
 
     Optional<TxnEntity> findByTxHash(String txHash);
-    List<TxnEntity> findAllByBlockHash(String blockHash);
-    List<TxnEntity> findAllByBlockNumber(Long blockNumber);
+    List<TxnEntity> findAllByBlockHashAndParentTxHashIsNull(String blockHash);
+    List<TxnEntity> findAllByBlockNumberAndParentTxHashIsNull(Long blockNumber);
 
     @Query("select sum(t.fee) from TxnEntity t where t.epoch = :epoch")
     BigInteger getTotalFee(long epoch);
