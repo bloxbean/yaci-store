@@ -66,16 +66,15 @@ public class UtxoProcessor {
     @Transactional
     public void handleTransactionEvent(TransactionEvent event) {
         try {
-            List<Transaction> transactions = event.getTransactions();
-            if (transactions == null)
+            if (event.getTransactions() == null)
                 return;
 
-            // Iterate by position so each output can be stamped with its producing transaction's
-            // index within the block (tx_index). The index counts every transaction, including any
-            // that yield no TxInputOutput, so it stays aligned with the canonical block tx order.
+            // Each output is stamped with its producing transaction's index within the block (tx_index);
+            // the output of a sub transaction has the index of the parent.
             List<TxInputOutput> txInputOutputs = new ArrayList<>();
-            for (int txIndex = 0; txIndex < transactions.size(); txIndex++) {
-                Transaction transaction = transactions.get(txIndex);
+            for (var appliedTransaction : event.appliedTransactions()) {
+                Transaction transaction = appliedTransaction.transaction();
+                int txIndex = appliedTransaction.txIndex();
                 Optional<TxInputOutput> txInputOutputOptional;
                 if (transaction.isInvalid()) {
                     txInputOutputOptional = handleInvalidTransaction(event.getMetadata(), transaction, txIndex);

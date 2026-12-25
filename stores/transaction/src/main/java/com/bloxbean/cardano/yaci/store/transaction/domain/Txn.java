@@ -26,6 +26,8 @@ public class Txn extends BlockAwareDomain {
     private String blockHash;
     private Long slot;
     private Integer txIndex;
+    private String parentTxHash;
+    private Integer subTxIndex;
     private Integer epoch;
     private List<UtxoKey> inputs;
     private List<UtxoKey> outputs;

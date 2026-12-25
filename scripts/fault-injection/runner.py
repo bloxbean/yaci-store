@@ -378,7 +378,7 @@ def checks(c, frm, to):
      "gap_numbers": f"select n from generate_series({frm},{to}) n left join block b on b.number=n where b.hash is null limit 25",
      "broken_parent_link": f"select b.number from block b left join block p on p.hash=b.prev_hash where p.hash is null and b.number between {frm+1} and {to} limit 25",
      "two_blocks_same_number": f"select number from block where number between {frm} and {to} group by number having count(*)>1 limit 25",
-     "tx_count_mismatch": f"with t as (select block,count(*) c from transaction where block between {frm} and {to} group by 1) select b.number,b.no_of_txs,coalesce(t.c,0) from block b left join t on t.block=b.number where b.number between {frm} and {to} and b.no_of_txs<>coalesce(t.c,0) limit 25",
+     "tx_count_mismatch": f"with t as (select block,count(*) c from transaction where block between {frm} and {to} and parent_tx_hash is null group by 1) select b.number,b.no_of_txs,coalesce(t.c,0) from block b left join t on t.block=b.number where b.number between {frm} and {to} and b.no_of_txs<>coalesce(t.c,0) limit 25",
      "duplicate_tx": f"select tx_hash from transaction where block between {frm} and {to} group by 1 having count(*)>1 limit 10",
      "dup_metadata": f"select tx_hash,label from transaction_metadata where block between {frm} and {to} group by 1,2 having count(*)>1 limit 10",
      "dup_assets": f"select tx_hash,unit from assets where block between {frm} and {to} group by 1,2 having count(*)>1 limit 10",
