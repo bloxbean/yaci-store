@@ -39,8 +39,8 @@ public class AddressTxAmountProcessor {
     private final UtxoClient retryableUtxoClient;
     private final AccountStoreProperties accountStoreProperties;
 
-    private List<Pair<EventMetadata, TxInputOutput>> pendingTxInputOutputListCache = Collections.synchronizedList(new ArrayList<>());
-    private List<AddressTxAmount> addressTxAmountListCache = Collections.synchronizedList(new ArrayList<>());
+    private volatile List<Pair<EventMetadata, TxInputOutput>> pendingTxInputOutputListCache = Collections.synchronizedList(new ArrayList<>());
+    private volatile List<AddressTxAmount> addressTxAmountListCache = Collections.synchronizedList(new ArrayList<>());
 
     public AddressTxAmountProcessor(AddressTxAmountStorage addressTxAmountStorage,
                                     UtxoClient utxoClient,
@@ -194,9 +194,16 @@ public class AddressTxAmountProcessor {
         if (!accountStoreProperties.isSaveAddressTxAmount())
             return;
 
+        //Take the batch out of the fields: if this save is still running when a restart starts a new session, it must
+        //not clear the blocks of that session when it ends
+        List<Pair<EventMetadata, TxInputOutput>> batchPendingTxs = pendingTxInputOutputListCache;
+        List<AddressTxAmount> batchTxAmounts = addressTxAmountListCache;
+        pendingTxInputOutputListCache = Collections.synchronizedList(new ArrayList<>());
+        addressTxAmountListCache = Collections.synchronizedList(new ArrayList<>());
+
         try {
             List<AddressTxAmount> addressTxAmountList = new ArrayList<>();
-            for (var pair : pendingTxInputOutputListCache) {
+            for (var pair : batchPendingTxs) {
                 EventMetadata metadata = pair.getFirst();
                 TxInputOutput txInputOutput = pair.getSecond();
 
@@ -208,26 +215,30 @@ public class AddressTxAmountProcessor {
             }
 
             if (addressTxAmountList.size() > 0) {
-                addressTxAmountListCache.addAll(addressTxAmountList);
+                batchTxAmounts.addAll(addressTxAmountList);
             }
 
             long t1 = System.currentTimeMillis();
-            if (addressTxAmountListCache.size() > 0) {
-                addressTxAmountStorage.save(addressTxAmountListCache);
+            if (batchTxAmounts.size() > 0) {
+                addressTxAmountStorage.save(batchTxAmounts);
             }
 
             long t2 = System.currentTimeMillis();
             log.info("Time taken to save additional address_tx_amounts records : {}, time: {} ms",
-                    addressTxAmountListCache.size(), (t2 - t1));
+                    batchTxAmounts.size(), (t2 - t1));
         } finally {
-            pendingTxInputOutputListCache.clear();
-            addressTxAmountListCache.clear();
+            batchPendingTxs.clear();
+            batchTxAmounts.clear();
         }
     }
 
     @EventListener
     @Transactional
     public void handleRollback(RollbackEvent rollbackEvent) {
+        //Drop what a batch that never reached PreCommitEvent left. It may not be on the chain after the rollback.
+        pendingTxInputOutputListCache.clear();
+        addressTxAmountListCache.clear();
+
         int addressTxAmountDeleted = addressTxAmountStorage.deleteAddressBalanceBySlotGreaterThan(rollbackEvent.getRollbackTo().getSlot());
 
         log.info("Rollback -- {} address_tx_amounts records", addressTxAmountDeleted);
