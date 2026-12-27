@@ -18,7 +18,7 @@ public class VariableProviderFactory {
     private List<VariableProvider> variableProviders;
     private List<VariableProvider> configuredVariableProviders;
 
-    private Map<String, Object> variables;
+    private volatile Map<String, Object> variables;
 
     public VariableProviderFactory(List<VariableProvider> variableProviders) {
         this.variableProviders = variableProviders;
@@ -34,19 +34,23 @@ public class VariableProviderFactory {
 
     public Map<String, Object> getVariables() {
         if (variables == null) {
-            variables = new ConcurrentHashMap<>();
+            //Other threads must only see the map once it is complete. This takes no lock, as providers may look up beans
+            //during startup. Threads that get here at the same time each build a complete map.
+            Map<String, Object> allVariables = new ConcurrentHashMap<>();
 
             if (variableProviders != null) { // Variable providers automatically registered
                 for (VariableProvider variableProvider : variableProviders) {
-                    variables.putAll(variableProvider.getVariables());
+                    allVariables.putAll(variableProvider.getVariables());
                 }
             }
 
             if (configuredVariableProviders != null) { // Variable providers configured via plugin yml
                 for (VariableProvider variableProvider : configuredVariableProviders) {
-                    variables.putAll(variableProvider.getVariables());
+                    allVariables.putAll(variableProvider.getVariables());
                 }
             }
+
+            variables = allVariables;
         }
 
         return variables;
