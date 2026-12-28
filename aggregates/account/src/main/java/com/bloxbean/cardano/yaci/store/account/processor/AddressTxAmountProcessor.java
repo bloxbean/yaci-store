@@ -90,7 +90,8 @@ public class AddressTxAmountProcessor {
         var txHash = txInputOutput.getTxHash();
         var inputs = txInputOutput.getInputs();
         var outputs = txInputOutput.getOutputs();
-        if (inputs == null || inputs.isEmpty() || outputs == null || outputs.isEmpty())
+        // A sub transaction, or an invalid transaction without a collateral return, can have no outputs.
+        if (inputs == null || inputs.isEmpty() || outputs == null)
             return null;
 
         var inputUtxoKeys = inputs.stream()
