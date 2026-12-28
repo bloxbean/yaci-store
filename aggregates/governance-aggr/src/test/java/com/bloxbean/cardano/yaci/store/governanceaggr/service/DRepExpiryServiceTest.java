@@ -172,6 +172,7 @@ class DRepExpiryServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     type varchar(50),
                     drep_hash varchar(56),
                     cred_type varchar(40),
@@ -187,6 +188,7 @@ class DRepExpiryServiceTest {
                     epoch int,
                     slot bigint,
                     tx_index int,
+                    ledger_tx_index int,
                     idx int
                 )
                 """);
@@ -196,7 +198,8 @@ class DRepExpiryServiceTest {
                     idx int,
                     epoch int,
                     slot bigint,
-                    tx_index int
+                    tx_index int,
+                    ledger_tx_index int
                 )
                 """);
         jdbcTemplate.execute("""
@@ -234,16 +237,16 @@ class DRepExpiryServiceTest {
     private void insertDRepRegistration(int epoch, long slot) {
         jdbcTemplate.update("""
                 INSERT INTO drep_registration
-                    (tx_hash, cert_index, tx_index, type, drep_hash, cred_type, epoch, slot)
-                VALUES ('drep-reg', 0, 0, 'REG_DREP_CERT', ?, 'ADDR_KEYHASH', ?, ?)
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, type, drep_hash, cred_type, epoch, slot)
+                VALUES ('drep-reg', 0, 0, 0, 'REG_DREP_CERT', ?, 'ADDR_KEYHASH', ?, ?)
                 """, DREP_HASH, epoch, slot);
     }
 
     private void insertProposal(String txHash, int epoch, long slot) {
         jdbcTemplate.update("""
                 INSERT INTO gov_action_proposal
-                    (tx_hash, idx, epoch, slot, tx_index)
-                VALUES (?, 0, ?, ?, 0)
+                    (tx_hash, idx, epoch, slot, tx_index, ledger_tx_index)
+                VALUES (?, 0, ?, ?, 0, 0)
                 """, txHash, epoch, slot);
     }
 

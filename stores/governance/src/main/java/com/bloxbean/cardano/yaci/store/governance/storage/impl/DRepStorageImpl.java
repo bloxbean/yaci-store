@@ -40,8 +40,8 @@ public class DRepStorageImpl implements DRepStorage {
     }
 
     @Override
-    public Optional<DRep> findRecentDRepRegistrationBefore(String dRepId, Integer maxEpoch, long slot, int txIndex, int certIndex) {
-        return dRepRepository.findRecentRegistrationByDRepIdAndEpochBefore(dRepId, maxEpoch, slot, txIndex, certIndex)
+    public Optional<DRep> findRecentDRepRegistrationBefore(String dRepId, Integer maxEpoch, long slot, int ledgerTxIndex, int certIndex) {
+        return dRepRepository.findRecentRegistrationByDRepIdAndEpochBefore(dRepId, maxEpoch, slot, ledgerTxIndex, certIndex)
                 .map(dRepMapper::toDRep);
     }
 
@@ -53,6 +53,7 @@ public class DRepStorageImpl implements DRepStorage {
                         Tables.DREP.TX_HASH,
                         Tables.DREP.CERT_INDEX,
                         Tables.DREP.TX_INDEX,
+                        Tables.DREP.LEDGER_TX_INDEX,
                         Tables.DREP.CERT_TYPE,
                         Tables.DREP.STATUS,
                         Tables.DREP.EPOCH,
@@ -62,7 +63,7 @@ public class DRepStorageImpl implements DRepStorage {
                         Tables.DREP.BLOCK_TIME,
                         Tables.DREP.UPDATE_DATETIME,
                         rowNumber().over(DSL.partitionBy(Tables.DREP.DREP_ID)
-                                        .orderBy(Tables.DREP.SLOT.desc(), Tables.DREP.TX_INDEX.desc(), Tables.DREP.CERT_INDEX.desc()))
+                                        .orderBy(Tables.DREP.SLOT.desc(), Tables.DREP.LEDGER_TX_INDEX.desc(), Tables.DREP.CERT_INDEX.desc()))
                                 .as("row_num")
                 )
                 .from(Tables.DREP)
@@ -80,6 +81,7 @@ public class DRepStorageImpl implements DRepStorage {
                                 .txHash(record.get(Tables.DREP.TX_HASH))
                                 .certIndex(record.get(Tables.DREP.CERT_INDEX))
                                 .txIndex(record.get(Tables.DREP.TX_INDEX))
+                                .ledgerTxIndex(record.get(Tables.DREP.LEDGER_TX_INDEX))
                                 .certType(record.get(Tables.DREP.CERT_TYPE) != null ? CertificateType.valueOf(record.get(Tables.DREP.CERT_TYPE)) : null)
                                 .status(DRepStatus.valueOf(record.get(Tables.DREP.STATUS)))
                                 .epoch(record.get(Tables.DREP.EPOCH))

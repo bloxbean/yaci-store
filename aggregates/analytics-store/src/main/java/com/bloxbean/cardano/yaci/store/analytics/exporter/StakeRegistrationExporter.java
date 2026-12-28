@@ -49,6 +49,7 @@ public class StakeRegistrationExporter extends AbstractTableExporter {
                     sr.tx_hash,
                     sr.cert_index,
                     sr.tx_index,
+                    sr.ledger_tx_index,
                     sr.credential,
                     sr.cred_type,
                     sr.type,

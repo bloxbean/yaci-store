@@ -49,6 +49,7 @@ public class VotingProcedureExporter extends AbstractTableExporter {
                     vp.tx_hash,
                     vp.idx,
                     vp.tx_index,
+                    vp.ledger_tx_index,
                     vp.slot,
                     vp.voter_type,
                     vp.voter_hash,

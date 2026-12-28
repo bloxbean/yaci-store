@@ -89,7 +89,7 @@ class PoolDepositRefundProcessorTest {
                 .poolId(POOL_ID)
                 .status(status)
                 .txHash(txHash)
-                .txIndex(0)
+                .txIndex(0).ledgerTxIndex(0)
                 .certIndex(0)
                 .epoch(epoch)
                 .slot(slot)

@@ -159,11 +159,11 @@ class BFAccountStorageReaderImplTest {
 
     private static Record registration(String type, int epoch, long slot) {
         Record rec = CREATE.newRecord(STAKE_REGISTRATION.TYPE, STAKE_REGISTRATION.EPOCH, STAKE_REGISTRATION.SLOT,
-                STAKE_REGISTRATION.TX_INDEX, STAKE_REGISTRATION.CERT_INDEX);
+                STAKE_REGISTRATION.LEDGER_TX_INDEX, STAKE_REGISTRATION.CERT_INDEX);
         rec.set(STAKE_REGISTRATION.TYPE, type);
         rec.set(STAKE_REGISTRATION.EPOCH, epoch);
         rec.set(STAKE_REGISTRATION.SLOT, slot);
-        rec.set(STAKE_REGISTRATION.TX_INDEX, 0);
+        rec.set(STAKE_REGISTRATION.LEDGER_TX_INDEX, 0);
         rec.set(STAKE_REGISTRATION.CERT_INDEX, 0);
         return rec;
     }
@@ -224,7 +224,7 @@ class BFAccountStorageReaderImplTest {
             sqls.add(sql);
             if (sql.contains("\"stake_registration\"")) {
                 Result<Record> result = result(STAKE_REGISTRATION.TYPE, STAKE_REGISTRATION.EPOCH,
-                        STAKE_REGISTRATION.SLOT, STAKE_REGISTRATION.TX_INDEX, STAKE_REGISTRATION.CERT_INDEX);
+                        STAKE_REGISTRATION.SLOT, STAKE_REGISTRATION.LEDGER_TX_INDEX, STAKE_REGISTRATION.CERT_INDEX);
                 result.addAll(registrations);
                 return new MockResult(result.size(), result);
             }

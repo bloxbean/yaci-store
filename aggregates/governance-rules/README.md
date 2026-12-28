@@ -19,7 +19,7 @@ GovernanceEvaluationInput input = GovernanceEvaluationInput.builder()
             .votingData(votingData)                  // VotingData with DRep/SPO/Committee votes
             .govActionId(govActionId)
             .proposalSlot(slot)
-            .txIndex(txIndex)                        // position of the proposal's tx in its block
+            .txIndex(txIndex)                        // position of the proposal's tx in the order the ledger applies the block
             .maxAllowedVotingEpoch(proposalEpoch + govActionLifetime)
             .build()
     ))
@@ -43,7 +43,7 @@ result.isActionRatificationDelayed(); // True if a delaying action was ACCEPT in
 
 ## Concepts and I/O
 - Input
-  - `currentProposals`: List of `ProposalContext` (GovAction, VotingData, GovActionId, slot, txIndex, maxAllowedVotingEpoch). Proposals of the same priority are evaluated in submission order: slot, then txIndex, then gov action index.
+  - `currentProposals`: List of `ProposalContext` (GovAction, VotingData, GovActionId, slot, txIndex, maxAllowedVotingEpoch). Proposals of the same priority are evaluated in submission order: slot, then txIndex, then gov action index. For a proposal of a sub-transaction, `txIndex` must place it before its parent.
   - Governance state: `currentEpoch`, `ProtocolParams` (thresholds), `ConstitutionCommittee` (members/threshold/state), `isBootstrapPhase`, `treasury`, `lastEnactedGovActionIds`.
 - Output
   - `proposalResults`: ACCEPT (RATIFIED), CONTINUE (ACTIVE), REJECT (EXPIRED) per proposal.

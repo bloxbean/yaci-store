@@ -55,10 +55,10 @@ public class BFAccountStorageReaderImpl implements BFAccountStorageReader {
     @Override
     public Optional<AccountInfo> getAccountInfo(String stakeAddress) {
         var registrations = dsl.select(STAKE_REGISTRATION.TYPE, STAKE_REGISTRATION.EPOCH, STAKE_REGISTRATION.SLOT,
-                        STAKE_REGISTRATION.TX_INDEX, STAKE_REGISTRATION.CERT_INDEX)
+                        STAKE_REGISTRATION.LEDGER_TX_INDEX, STAKE_REGISTRATION.CERT_INDEX)
                 .from(STAKE_REGISTRATION)
                 .where(STAKE_REGISTRATION.ADDRESS.eq(stakeAddress))
-                .orderBy(STAKE_REGISTRATION.SLOT.asc(), STAKE_REGISTRATION.TX_INDEX.asc(), STAKE_REGISTRATION.CERT_INDEX.asc())
+                .orderBy(STAKE_REGISTRATION.SLOT.asc(), STAKE_REGISTRATION.LEDGER_TX_INDEX.asc(), STAKE_REGISTRATION.CERT_INDEX.asc())
                 .fetch();
 
         // A stake address that was never registered is still an account: Blockfrost answers 200 with
@@ -92,7 +92,7 @@ public class BFAccountStorageReaderImpl implements BFAccountStorageReader {
         }
 
         Long currentCycleSlot = registered && lastReg != null ? lastReg.get(STAKE_REGISTRATION.SLOT) : null;
-        Integer currentCycleTxIndex = registered && lastReg != null ? lastReg.get(STAKE_REGISTRATION.TX_INDEX) : null;
+        Integer currentCycleLedgerTxIndex = registered && lastReg != null ? lastReg.get(STAKE_REGISTRATION.LEDGER_TX_INDEX) : null;
         Integer currentCycleCertIndex = registered && lastReg != null ? lastReg.get(STAKE_REGISTRATION.CERT_INDEX) : null;
 
         BigInteger controlledAmount = BigInteger.ZERO;
@@ -119,12 +119,12 @@ public class BFAccountStorageReaderImpl implements BFAccountStorageReader {
                     .where(DELEGATION.ADDRESS.eq(stakeAddress))
                     .and(isAtOrAfterCurrentCycle(
                             DELEGATION.SLOT,
-                            DELEGATION.TX_INDEX,
+                            DELEGATION.LEDGER_TX_INDEX,
                             DELEGATION.CERT_INDEX,
                             currentCycleSlot,
-                            currentCycleTxIndex,
+                            currentCycleLedgerTxIndex,
                             currentCycleCertIndex))
-                    .orderBy(DELEGATION.SLOT.desc(), DELEGATION.TX_INDEX.desc(), DELEGATION.CERT_INDEX.desc())
+                    .orderBy(DELEGATION.SLOT.desc(), DELEGATION.LEDGER_TX_INDEX.desc(), DELEGATION.CERT_INDEX.desc())
                     .limit(1)
                     .fetchOne();
             if (delRec != null) {
@@ -202,12 +202,12 @@ public class BFAccountStorageReaderImpl implements BFAccountStorageReader {
                     .where(DELEGATION_VOTE.ADDRESS.eq(stakeAddress))
                     .and(isAtOrAfterCurrentCycle(
                             DELEGATION_VOTE.SLOT,
-                            DELEGATION_VOTE.TX_INDEX,
+                            DELEGATION_VOTE.LEDGER_TX_INDEX,
                             DELEGATION_VOTE.CERT_INDEX,
                             currentCycleSlot,
-                            currentCycleTxIndex,
+                            currentCycleLedgerTxIndex,
                             currentCycleCertIndex))
-                    .orderBy(DELEGATION_VOTE.SLOT.desc(), DELEGATION_VOTE.TX_INDEX.desc(), DELEGATION_VOTE.CERT_INDEX.desc())
+                    .orderBy(DELEGATION_VOTE.SLOT.desc(), DELEGATION_VOTE.LEDGER_TX_INDEX.desc(), DELEGATION_VOTE.CERT_INDEX.desc())
                     .limit(1)
                     .fetchOne();
             if (drepRec != null) {
@@ -323,8 +323,8 @@ public class BFAccountStorageReaderImpl implements BFAccountStorageReader {
     public List<AccountDelegation> findDelegations(String stakeAddress, int page, int count, Order order) {
         int offset = Math.max(page, 0) * count;
         List<SortField<?>> orderBy = order == Order.desc
-                ? List.of(DELEGATION.SLOT.desc(), DELEGATION.TX_INDEX.desc(), DELEGATION.CERT_INDEX.desc())
-                : List.of(DELEGATION.SLOT.asc(), DELEGATION.TX_INDEX.asc(), DELEGATION.CERT_INDEX.asc());
+                ? List.of(DELEGATION.SLOT.desc(), DELEGATION.LEDGER_TX_INDEX.desc(), DELEGATION.CERT_INDEX.desc())
+                : List.of(DELEGATION.SLOT.asc(), DELEGATION.LEDGER_TX_INDEX.asc(), DELEGATION.CERT_INDEX.asc());
 
         // Older pointer-address outputs may not have owner_stake_addr populated.
         // Use the stake-attributed sum when available; otherwise fall back to the
@@ -373,20 +373,20 @@ public class BFAccountStorageReaderImpl implements BFAccountStorageReader {
                 });
     }
 
-    private Condition isAtOrAfterCurrentCycle(Field<Long> slotField, Field<Integer> txIndexField, Field<Integer> certIndexField,
-                                              Long cycleSlot, Integer cycleTxIndex, Integer cycleCertIndex) {
+    private Condition isAtOrAfterCurrentCycle(Field<Long> slotField, Field<Integer> ledgerTxIndexField, Field<Integer> certIndexField,
+                                              Long cycleSlot, Integer cycleLedgerTxIndex, Integer cycleCertIndex) {
         if (cycleSlot == null) {
             return DSL.trueCondition();
         }
 
-        int txIndex = cycleTxIndex != null ? cycleTxIndex : 0;
+        int ledgerTxIndex = cycleLedgerTxIndex != null ? cycleLedgerTxIndex : 0;
         int certIndex = cycleCertIndex != null ? cycleCertIndex : 0;
-        Field<Integer> txIndexOrZero = DSL.coalesce(txIndexField, 0);
+        Field<Integer> ledgerTxIndexOrZero = DSL.coalesce(ledgerTxIndexField, 0);
         Field<Integer> certIndexOrZero = DSL.coalesce(certIndexField, 0);
 
         return slotField.gt(cycleSlot)
-                .or(slotField.eq(cycleSlot).and(txIndexOrZero.gt(txIndex)))
-                .or(slotField.eq(cycleSlot).and(txIndexOrZero.eq(txIndex)).and(certIndexOrZero.ge(certIndex)));
+                .or(slotField.eq(cycleSlot).and(ledgerTxIndexOrZero.gt(ledgerTxIndex)))
+                .or(slotField.eq(cycleSlot).and(ledgerTxIndexOrZero.eq(ledgerTxIndex)).and(certIndexOrZero.ge(certIndex)));
     }
 
     private String normalizeDrepId(String drepId, String drepType) {
@@ -409,8 +409,8 @@ public class BFAccountStorageReaderImpl implements BFAccountStorageReader {
     public List<AccountRegistration> findRegistrations(String stakeAddress, int page, int count, Order order) {
         int offset = Math.max(page, 0) * count;
         List<SortField<?>> orderBy = order == Order.desc
-                ? List.of(STAKE_REGISTRATION.SLOT.desc(), STAKE_REGISTRATION.TX_INDEX.desc(), STAKE_REGISTRATION.CERT_INDEX.desc())
-                : List.of(STAKE_REGISTRATION.SLOT.asc(), STAKE_REGISTRATION.TX_INDEX.asc(), STAKE_REGISTRATION.CERT_INDEX.asc());
+                ? List.of(STAKE_REGISTRATION.SLOT.desc(), STAKE_REGISTRATION.LEDGER_TX_INDEX.desc(), STAKE_REGISTRATION.CERT_INDEX.desc())
+                : List.of(STAKE_REGISTRATION.SLOT.asc(), STAKE_REGISTRATION.LEDGER_TX_INDEX.asc(), STAKE_REGISTRATION.CERT_INDEX.asc());
         return dsl.select(STAKE_REGISTRATION.TX_HASH, STAKE_REGISTRATION.TYPE, STAKE_REGISTRATION.SLOT,
                         STAKE_REGISTRATION.DEPOSIT, TRANSACTION.BLOCK_TIME, TRANSACTION.BLOCK)
                 .from(STAKE_REGISTRATION)

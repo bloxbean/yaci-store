@@ -66,6 +66,7 @@ public class PoolRegistrationExporter extends AbstractTableExporter {
                     pr.tx_hash,
                     pr.cert_index,
                     pr.tx_index,
+                    pr.ledger_tx_index,
                     pr.slot,
                     pr.pool_id,
                     pr.vrf_key as vrf_key_hash,

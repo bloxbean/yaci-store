@@ -2,6 +2,7 @@ package com.bloxbean.cardano.yaci.store.staking.domain;
 
 import com.bloxbean.cardano.yaci.core.model.CredentialType;
 import com.bloxbean.cardano.yaci.store.common.domain.BlockAwareDomain;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
@@ -24,6 +25,10 @@ public class Delegation extends BlockAwareDomain {
     private String txHash;
     private int certIndex;
     private int txIndex;
+
+    /** Position in the order the ledger applies the block. A sub-transaction comes before its parent. */
+    @JsonIgnore
+    private Integer ledgerTxIndex;
     private int epoch;
     private long slot;
     private String blockHash;

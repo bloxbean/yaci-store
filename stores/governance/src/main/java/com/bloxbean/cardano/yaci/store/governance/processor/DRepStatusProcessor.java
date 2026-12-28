@@ -47,7 +47,7 @@ public class DRepStatusProcessor {
             for (var drepRegistrationEvent : dRepRegistrationsCache) {
                 List<DRepRegistration> dRepRegistrations = drepRegistrationEvent.getDRepRegistrations();
                 EventMetadata metadata = drepRegistrationEvent.getMetadata();
-                dRepRegistrations.sort(Comparator.comparingLong(DRepRegistration::getTxIndex)
+                dRepRegistrations.sort(Comparator.comparingLong(DRepRegistration::getLedgerTxIndex)
                         .thenComparingLong(DRepRegistration::getCertIndex));
 
                 for (var drepRegistration : dRepRegistrations) {
@@ -57,6 +57,7 @@ public class DRepStatusProcessor {
                             .txHash(drepRegistration.getTxHash())
                             .certIndex((int) drepRegistration.getCertIndex())
                             .txIndex(drepRegistration.getTxIndex())
+                            .ledgerTxIndex(drepRegistration.getLedgerTxIndex())
                             .certType(drepRegistration.getType())
                             .deposit(drepRegistration.getDeposit())
                             .epoch(drepRegistration.getEpoch())
@@ -76,7 +77,7 @@ public class DRepStatusProcessor {
                                 .filter(dRep -> dRep.getDrepId().equals(drepRegistration.getDrepId()))
                                 .reduce((first, second) -> second)
                                 .or(() -> dRepStorage.findRecentDRepRegistrationBefore(drepRegistration.getDrepId(),
-                                        metadata.getEpochNumber(), metadata.getSlot(), drepRegistration.getTxIndex(),
+                                        metadata.getEpochNumber(), metadata.getSlot(), drepRegistration.getLedgerTxIndex(),
                                         (int) drepRegistration.getCertIndex()));
 
                         if (recentDRepOpt.isEmpty()) {

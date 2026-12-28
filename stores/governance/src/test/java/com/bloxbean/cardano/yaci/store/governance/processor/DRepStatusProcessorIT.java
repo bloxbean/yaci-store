@@ -141,7 +141,7 @@ class DRepStatusProcessorIT {
         var cert = DRepRegistration.builder()
                 .txHash(txHash)
                 .certIndex(0)
-                .txIndex(0)
+                .txIndex(0).ledgerTxIndex(0)
                 .type(type)
                 .slot(slot)
                 .deposit(type == CertificateType.UNREG_DREP_CERT ? BigInteger.valueOf(-500_000_000)

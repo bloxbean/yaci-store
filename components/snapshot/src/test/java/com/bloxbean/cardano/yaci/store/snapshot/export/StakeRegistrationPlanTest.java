@@ -13,7 +13,7 @@ class StakeRegistrationPlanTest {
     void rejectsLegacyCatalogWithoutDepositBeforePackaging() throws Exception {
         var catalog = mock(DuckLakeCatalog.class);
         var columns = new HashMap<>(Map.of("slot", "BIGINT", "epoch", "INTEGER",
-                "block_time", "TIMESTAMPTZ", "date", "DATE"));
+                "block_time", "TIMESTAMPTZ", "date", "DATE", "ledger_tx_index", "INTEGER"));
         when(catalog.columns("stake_registration", 1)).thenReturn(columns);
         var spec = SnapshotSpecRegistry.builtIn().byId("stake-registration").orElseThrow();
         var planner = new ExportPlanner(catalog);

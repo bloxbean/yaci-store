@@ -149,10 +149,14 @@ public class SnapshotExporter {
                 TablePlan plan = planner.plan(spec, snapshotId, selection.completedEpoch(),
                         selection.point().slot());
                 plans.add(plan);
-                catalog.filesPredatingColumns(spec.relation(), snapshotId).forEach((column, files) ->
+                catalog.filesPredatingColumns(spec.relation(), snapshotId).forEach((column, files) -> {
+                    // The import fills it from tx_index, so nothing is lost.
+                    if (!column.equals("ledger_tx_index")) {
                         predatingColumns.add(spec.targetTable() + ": " + files + " of its exported files predate the"
                                 + " export column '" + column + "' and restore it as NULL; re-export those"
-                                + " partitions to fill it"));
+                                + " partitions to fill it");
+                    }
+                });
                 plan.problems().forEach(p -> blockers.add("[" + spec.id() + "] " + p));
                 if (plan.rowCount() == 0) {
                     warnings.add("Table '" + spec.id() + "' contributes no rows at the consistency point");

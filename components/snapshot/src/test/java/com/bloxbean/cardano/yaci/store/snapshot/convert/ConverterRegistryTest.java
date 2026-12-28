@@ -52,6 +52,20 @@ class ConverterRegistryTest {
         }
     }
 
+    /** Before the column existed there were no sub-transactions, so both positions were the same. */
+    @Test
+    void ledgerTxIndexOfAnOlderExportIsTheTxIndex() throws SQLException {
+        String sql = registry.get("ledger-tx-index").toSql("ledger_tx_index");
+        try (Connection conn = DriverManager.getConnection("jdbc:duckdb:");
+             ResultSet rs = conn.createStatement().executeQuery("SELECT " + sql + " FROM (VALUES (1, 4), (2, NULL)) "
+                     + "AS t(tx_index, ledger_tx_index) ORDER BY tx_index")) {
+            assertThat(rs.next()).isTrue();
+            assertThat(rs.getInt(1)).isEqualTo(4);
+            assertThat(rs.next()).isTrue();
+            assertThat(rs.getInt(1)).isEqualTo(2);
+        }
+    }
+
     @Test
     void uuidV5SqlMatchesTheJavaReferenceImplementation() throws SQLException {
         UuidV5Converter converter = (UuidV5Converter) registry.get("uuid-v5:tx_hash,idx");

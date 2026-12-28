@@ -28,6 +28,9 @@ public class DelegationVoteEntity extends BlockAwareEntity {
     @Column(name = "tx_index")
     private int txIndex;
 
+    @Column(name = "ledger_tx_index")
+    private Integer ledgerTxIndex;
+
     @Column(name = "slot")
     private Long slot;
 

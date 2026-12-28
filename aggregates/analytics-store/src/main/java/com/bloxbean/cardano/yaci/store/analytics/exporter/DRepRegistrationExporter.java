@@ -49,6 +49,7 @@ public class DRepRegistrationExporter extends AbstractTableExporter {
                     dr.tx_hash,
                     dr.cert_index,
                     dr.tx_index,
+                    dr.ledger_tx_index,
                     dr.slot,
                     dr.drep_hash,
                     dr.drep_id,

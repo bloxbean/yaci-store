@@ -27,6 +27,9 @@ public class DelegationEntity extends BlockAwareEntity {
     @Column(name = "tx_index")
     private int txIndex;
 
+    @Column(name = "ledger_tx_index")
+    private Integer ledgerTxIndex;
+
     @Column(name = "credential")
     private String credential;
 

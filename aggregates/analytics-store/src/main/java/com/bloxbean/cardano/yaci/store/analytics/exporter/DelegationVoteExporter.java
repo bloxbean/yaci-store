@@ -49,6 +49,7 @@ public class DelegationVoteExporter extends AbstractTableExporter {
                     dv.tx_hash,
                     dv.cert_index,
                     dv.tx_index,
+                    dv.ledger_tx_index,
                     dv.address,
                     dv.drep_hash,
                     dv.drep_id,

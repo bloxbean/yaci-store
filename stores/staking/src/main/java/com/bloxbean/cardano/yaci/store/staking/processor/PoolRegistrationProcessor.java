@@ -48,6 +48,7 @@ public class PoolRegistrationProcessor {
         for (TxCertificates txCertificates: certificateEvent.getTxCertificatesList()) {
             String txHash = txCertificates.getTxHash();
             int txIndex = txCertificates.getTxIndex();
+            int ledgerTxIndex = txCertificates.getLedgerTxIndex();
             List<Certificate> certificates = txCertificates.getCertificates();
 
             List<PoolRegistration> poolRegistrations = new ArrayList<>();
@@ -78,6 +79,7 @@ public class PoolRegistrationProcessor {
                             .txHash(txHash)
                             .certIndex(index)
                             .txIndex(txIndex)
+                            .ledgerTxIndex(ledgerTxIndex)
                             .poolId(poolRegistrationCert.getPoolParams().getOperator())
                             .vrfKeyHash(poolRegistrationCert.getPoolParams().getVrfKeyHash())
                             .pledge(poolRegistrationCert.getPoolParams().getPledge())
@@ -105,6 +107,7 @@ public class PoolRegistrationProcessor {
                             .txHash(txHash)
                             .certIndex(index)
                             .txIndex(txIndex)
+                            .ledgerTxIndex(ledgerTxIndex)
                             .poolId(poolRetirementCert.getPoolKeyHash())
                             .retirementEpoch((int)poolRetirementCert.getEpoch())
                             .epoch(eventMetadata.getEpochNumber())

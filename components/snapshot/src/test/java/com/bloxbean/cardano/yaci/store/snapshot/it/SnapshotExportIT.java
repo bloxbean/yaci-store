@@ -67,8 +67,12 @@ class SnapshotExportIT {
             st.execute("CREATE TABLE lake.delegation(hash VARCHAR, slot BIGINT, block_time TIMESTAMPTZ, date DATE)");
             st.execute("ALTER TABLE lake.delegation SET PARTITIONED BY (date)");
             st.execute("INSERT INTO lake.delegation VALUES ('d',1,'2026-01-01 12:00:00+00','2026-01-01')");
+            // Files from before ledger_tx_index restore it from tx_index, so the export below needs no allowIncomplete.
+            st.execute("ALTER TABLE lake.delegation ADD COLUMN ledger_tx_index INTEGER");
         }
         try (var catalog = DuckLakeCatalog.open(root, root.resolve("work"))) {
+            assertThat(catalog.filesPredatingColumns("delegation", catalog.latestSnapshotId()))
+                    .containsExactly(Map.entry("ledger_tx_index", 1L));
             assertThat(catalog.firstNonByronEpoch(catalog.latestSnapshotId())).hasValue(0);
         }
         var registry = mock(SnapshotSpecRegistry.class);

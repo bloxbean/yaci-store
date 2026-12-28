@@ -65,14 +65,14 @@ public class CommitteeMemberStorageImpl implements CommitteeMemberStorage {
                         COMMITTEE_REGISTRATION.HOT_KEY,
                         COMMITTEE_REGISTRATION.CRED_TYPE,
                         COMMITTEE_REGISTRATION.SLOT,
-                        COMMITTEE_REGISTRATION.TX_INDEX,
+                        COMMITTEE_REGISTRATION.LEDGER_TX_INDEX,
                         COMMITTEE_REGISTRATION.CERT_INDEX,
                         rowNumber()
                                 .over()
                                 .partitionBy(COMMITTEE_REGISTRATION.COLD_KEY)
                                 .orderBy(
                                         COMMITTEE_REGISTRATION.SLOT.desc(),
-                                        COMMITTEE_REGISTRATION.TX_INDEX.desc(),
+                                        COMMITTEE_REGISTRATION.LEDGER_TX_INDEX.desc(),
                                         COMMITTEE_REGISTRATION.CERT_INDEX.desc()
                                 ).as("rn")
                 )
@@ -125,11 +125,11 @@ public class CommitteeMemberStorageImpl implements CommitteeMemberStorage {
                                         COMMITTEE_DEREGISTRATION.SLOT.gt(latestRegistration.field(COMMITTEE_REGISTRATION.SLOT))
                                                 .or(
                                                         COMMITTEE_DEREGISTRATION.SLOT.eq(latestRegistration.field(COMMITTEE_REGISTRATION.SLOT))
-                                                                .and(COMMITTEE_DEREGISTRATION.TX_INDEX.gt(latestRegistration.field(COMMITTEE_REGISTRATION.TX_INDEX)))
+                                                                .and(COMMITTEE_DEREGISTRATION.LEDGER_TX_INDEX.gt(latestRegistration.field(COMMITTEE_REGISTRATION.LEDGER_TX_INDEX)))
                                                 )
                                                 .or(
                                                         COMMITTEE_DEREGISTRATION.SLOT.eq(latestRegistration.field(COMMITTEE_REGISTRATION.SLOT))
-                                                                .and(COMMITTEE_DEREGISTRATION.TX_INDEX.eq(latestRegistration.field(COMMITTEE_REGISTRATION.TX_INDEX)))
+                                                                .and(COMMITTEE_DEREGISTRATION.LEDGER_TX_INDEX.eq(latestRegistration.field(COMMITTEE_REGISTRATION.LEDGER_TX_INDEX)))
                                                                 .and(COMMITTEE_DEREGISTRATION.CERT_INDEX.gt(latestRegistration.field(COMMITTEE_REGISTRATION.CERT_INDEX)))
                                                 )
                                 )

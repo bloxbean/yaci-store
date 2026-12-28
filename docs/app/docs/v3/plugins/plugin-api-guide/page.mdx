@@ -1337,7 +1337,8 @@ txInputOutput.outputs    // List<AddressUtxo>: Transaction outputs
 ```mvel
 // Transaction reference
 txCerts.txHash           // String: Transaction hash
-txCerts.txIndex          // int: Transaction index
+txCerts.txIndex          // int: Position of the transaction in the block; a sub-transaction has its parent's
+txCerts.ledgerTxIndex    // int: Position in the order the ledger applies the block; a sub-transaction comes before its parent
 txCerts.certificates     // List<Certificate>: Certificate data (yaci-core)
 ```
 
@@ -1362,7 +1363,8 @@ txMintBurn.amounts       // List<Amount>: Asset amounts (see [`Amount`](#amount)
 ```mvel
 // Transaction reference
 txGov.txHash             // String: Transaction hash
-txGov.txIndex            // int: Transaction index
+txGov.txIndex            // int: Position of the transaction in the block; a sub-transaction has its parent's
+txGov.ledgerTxIndex      // int: Position in the order the ledger applies the block; a sub-transaction comes before its parent
 txGov.votingProcedures   // VotingProcedures: Voting data (see [`VotingProcedures`](#votingprocedures-1))
 txGov.proposalProcedures // List<ProposalProcedure>: Proposal data (see [`ProposalProcedure`](#proposalprocedure))
 ```

@@ -42,11 +42,11 @@ public class DRepStorageReaderImpl implements DRepStorageReader {
                             d.STATUS,
                             d.REGISTRATION_SLOT,
                             d.SLOT,
-                            d.TX_INDEX,
+                            d.LEDGER_TX_INDEX,
                             d.CERT_INDEX,
                             DSL.rowNumber().over()
                                     .partitionBy(d.DREP_ID)
-                                    .orderBy(d.SLOT.desc(), d.TX_INDEX.desc(), d.CERT_INDEX.desc())
+                                    .orderBy(d.SLOT.desc(), d.LEDGER_TX_INDEX.desc(), d.CERT_INDEX.desc())
                                     .as("rn")
                     )
                     .from(d)
@@ -97,11 +97,11 @@ public class DRepStorageReaderImpl implements DRepStorageReader {
                         d.STATUS,
                         d.REGISTRATION_SLOT,
                         d.SLOT,
-                        d.TX_INDEX,
+                        d.LEDGER_TX_INDEX,
                         d.CERT_INDEX,
                         DSL.rowNumber().over()
                                 .partitionBy(d.DREP_ID)
-                                .orderBy(d.SLOT.desc(), d.TX_INDEX.desc(), d.CERT_INDEX.desc())
+                                .orderBy(d.SLOT.desc(), d.LEDGER_TX_INDEX.desc(), d.CERT_INDEX.desc())
                                 .as("rn")
                 )
                 .from(d)
@@ -194,7 +194,7 @@ public class DRepStorageReaderImpl implements DRepStorageReader {
                 )
                 .from(d)
                 .where(d.DREP_ID.eq(drepId).and(d.EPOCH.le(epoch)))
-                .orderBy(d.SLOT.desc(), d.TX_INDEX.desc(), d.CERT_INDEX.desc())
+                .orderBy(d.SLOT.desc(), d.LEDGER_TX_INDEX.desc(), d.CERT_INDEX.desc())
                 .limit(1)
                 .fetchOne();
 

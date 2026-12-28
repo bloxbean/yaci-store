@@ -21,6 +21,10 @@ snapshot-table:
     target-table: stake_registration
     mode: MAPPED
     columns:
+      # An export from before this column has only NULLs, and no sub-transactions.
+      ledger_tx_index:
+        source: ledger_tx_index
+        converter: "ledger-tx-index"
       deposit:
         source: deposit
       block_time:

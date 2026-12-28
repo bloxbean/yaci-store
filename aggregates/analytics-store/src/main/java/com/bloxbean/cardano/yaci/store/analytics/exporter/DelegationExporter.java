@@ -49,6 +49,7 @@ public class DelegationExporter extends AbstractTableExporter {
                     d.tx_hash,
                     d.cert_index,
                     d.tx_index,
+                    d.ledger_tx_index,
                     d.credential,
                     d.cred_type,
                     d.pool_id,

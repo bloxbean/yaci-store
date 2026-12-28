@@ -177,6 +177,7 @@ class VotingAggrServiceTest {
                 .set(VOTING_PROCEDURE.TX_HASH, txHash)
                 .set(VOTING_PROCEDURE.IDX, index)
                 .set(VOTING_PROCEDURE.TX_INDEX, txIndex)
+                .set(VOTING_PROCEDURE.LEDGER_TX_INDEX, txIndex)
                 .set(VOTING_PROCEDURE.VOTER_TYPE, voterType.name())
                 .set(VOTING_PROCEDURE.VOTER_HASH, voterHash)
                 .set(VOTING_PROCEDURE.GOV_ACTION_TX_HASH, GOV_ACTION_TX_HASH)
@@ -201,6 +202,7 @@ class VotingAggrServiceTest {
                 .set(DREP_REGISTRATION.TX_HASH, txHash)
                 .set(DREP_REGISTRATION.CERT_INDEX, certIndex)
                 .set(DREP_REGISTRATION.TX_INDEX, txIndex)
+                .set(DREP_REGISTRATION.LEDGER_TX_INDEX, txIndex)
                 .set(DREP_REGISTRATION.TYPE, type.name())
                 .set(DREP_REGISTRATION.DREP_HASH, DREP_HASH)
                 .set(DREP_REGISTRATION.CRED_TYPE, StakeCredType.ADDR_KEYHASH.name())
@@ -225,6 +227,7 @@ class VotingAggrServiceTest {
                     tx_hash varchar(64) not null,
                     idx int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     voter_type varchar(50),
                     voter_hash varchar(56),
                     gov_action_tx_hash varchar(64),
@@ -245,6 +248,7 @@ class VotingAggrServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     type varchar(50),
                     deposit bigint,
                     drep_hash varchar(56),

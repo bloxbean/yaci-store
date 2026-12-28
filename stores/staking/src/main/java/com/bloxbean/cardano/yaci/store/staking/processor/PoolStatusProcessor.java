@@ -119,8 +119,8 @@ public class PoolStatusProcessor {
         var metadata = poolRegistrationEvent.getMetadata();
         BigInteger ppPoolDeposit = depositParamService.getPoolDeposit(metadata.getEpochNumber());
 
-        //TOD0 -- Should we sort pool registrations based on txIndex, certIndex
-        poolRegistrationEvent.getPoolRegistrations().sort(Comparator.comparingLong(PoolRegistration::getTxIndex)
+        //TOD0 -- Should we sort pool registrations based on ledgerTxIndex, certIndex
+        poolRegistrationEvent.getPoolRegistrations().sort(Comparator.comparingLong(PoolRegistration::getLedgerTxIndex)
                 .thenComparingLong(PoolRegistration::getCertIndex));
 
         List<Pool> poolRegsUpdates = new ArrayList<>();
@@ -129,7 +129,7 @@ public class PoolStatusProcessor {
             // Only look at registrations before this certificate. When a block is processed again after a restart,
             // its own row is already stored and must not turn this registration into an update.
             var poolRegistrationOpt = poolStorage.findRecentPoolRegistrationBefore(poolId, metadata.getEpochNumber(),
-                    metadata.getSlot(), poolRegistration.getTxIndex(), poolRegistration.getCertIndex());
+                    metadata.getSlot(), poolRegistration.getLedgerTxIndex(), poolRegistration.getCertIndex());
             var poolRetiredOpt = poolStorage.findRecentPoolRetired(poolId, metadata.getEpochNumber());
 
             var poolRegistrationSlot = poolRegistrationOpt.map(Pool::getSlot).orElse(-1L);
@@ -142,6 +142,7 @@ public class PoolStatusProcessor {
                         .txHash(poolRegistration.getTxHash())
                         .certIndex(poolRegistration.getCertIndex())
                         .txIndex(poolRegistration.getTxIndex())
+                        .ledgerTxIndex(poolRegistration.getLedgerTxIndex())
                         .status(PoolStatusType.REGISTRATION)
                         .amount(ppPoolDeposit)
                         .epoch(metadata.getEpochNumber())
@@ -161,6 +162,7 @@ public class PoolStatusProcessor {
                         .txHash(poolRegistration.getTxHash())
                         .certIndex(poolRegistration.getCertIndex())
                         .txIndex(poolRegistration.getTxIndex())
+                        .ledgerTxIndex(poolRegistration.getLedgerTxIndex())
                         .status(PoolStatusType.UPDATE)
                         .amount(BigInteger.ZERO)
                         .epoch(metadata.getEpochNumber())
@@ -183,8 +185,8 @@ public class PoolStatusProcessor {
     public void handlePoolRetirement(PoolRetirementEvent poolRetirementEvent) {
         var metadata = poolRetirementEvent.getMetadata();
 
-        //TODO -- should we sort pool retirements based on txIndex, certIndex
-        poolRetirementEvent.getPoolRetirements().sort(Comparator.comparingLong(PoolRetirement::getTxIndex)
+        //TODO -- should we sort pool retirements based on ledgerTxIndex, certIndex
+        poolRetirementEvent.getPoolRetirements().sort(Comparator.comparingLong(PoolRetirement::getLedgerTxIndex)
                 .thenComparingLong(PoolRetirement::getCertIndex));
 
         for (var poolRetirement : poolRetirementEvent.getPoolRetirements()) {
@@ -198,6 +200,7 @@ public class PoolStatusProcessor {
                     .txHash(poolRetirement.getTxHash())
                     .certIndex(poolRetirement.getCertIndex())
                     .txIndex(poolRetirement.getTxIndex())
+                    .ledgerTxIndex(poolRetirement.getLedgerTxIndex())
                     .status(PoolStatusType.RETIRING)
                     .amount(BigInteger.ZERO)
                     .epoch(metadata.getEpochNumber())
@@ -245,6 +248,7 @@ public class PoolStatusProcessor {
                     .certIndex(retirement.getCertIndex())
                     //Sort before every certificate in this block, e.g. a re-registration in tx 0
                     .txIndex(-1)
+                    .ledgerTxIndex(-1)
                     .status(PoolStatusType.RETIRED)
                     .amount(poolDeposit)
                     .epoch(newEpoch)

@@ -166,10 +166,10 @@ class DelegationVoteDataServiceTest {
 
         jdbcTemplate.update("""
                 INSERT INTO delegation_vote
-                    (tx_hash, cert_index, tx_index, address, drep_hash, drep_id, drep_type, credential, cred_type, epoch, slot)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ADDR_KEYHASH', ?, ?)
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, address, drep_hash, drep_id, drep_type, credential, cred_type, epoch, slot)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ADDR_KEYHASH', ?, ?)
                 """,
-                txHash("del", slot, txIndex, certIndex), certIndex, txIndex, address,
+                txHash("del", slot, txIndex, certIndex), certIndex, txIndex, txIndex, address,
                 virtualDRep ? null : DREP, virtualDRep ? null : DREP, drepType.name(),
                 address, epoch, slot);
     }
@@ -181,10 +181,10 @@ class DelegationVoteDataServiceTest {
     private void registration(String address, String type, int epoch, long slot, int txIndex, int certIndex) {
         jdbcTemplate.update("""
                 INSERT INTO stake_registration
-                    (tx_hash, cert_index, tx_index, credential, cred_type, type, address, epoch, slot)
-                VALUES (?, ?, ?, ?, 'ADDR_KEYHASH', ?, ?, ?, ?)
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, credential, cred_type, type, address, epoch, slot)
+                VALUES (?, ?, ?, ?, ?, 'ADDR_KEYHASH', ?, ?, ?, ?)
                 """,
-                txHash("reg", slot, txIndex, certIndex), certIndex, txIndex, address, type, address, epoch, slot);
+                txHash("reg", slot, txIndex, certIndex), certIndex, txIndex, txIndex, address, type, address, epoch, slot);
     }
 
     private String txHash(String prefix, long slot, int txIndex, int certIndex) {
@@ -197,6 +197,7 @@ class DelegationVoteDataServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     address varchar(255),
                     drep_hash varchar(56),
                     drep_id varchar(255),
@@ -216,6 +217,7 @@ class DelegationVoteDataServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int,
+                    ledger_tx_index int,
                     credential varchar(56) not null,
                     cred_type varchar(50),
                     type varchar(50),

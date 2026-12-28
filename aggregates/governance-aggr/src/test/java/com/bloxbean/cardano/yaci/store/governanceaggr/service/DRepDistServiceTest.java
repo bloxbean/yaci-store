@@ -169,6 +169,7 @@ class DRepDistServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     address varchar(255),
                     drep_hash varchar(56),
                     drep_id varchar(255),
@@ -188,6 +189,7 @@ class DRepDistServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     type varchar(50),
                     deposit bigint,
                     drep_hash varchar(56),
@@ -242,6 +244,7 @@ class DRepDistServiceTest {
                     tx_hash varchar(64),
                     cert_index int,
                     tx_index int,
+                    ledger_tx_index int,
                     type varchar(50),
                     address varchar(255),
                     epoch int,
@@ -284,16 +287,16 @@ class DRepDistServiceTest {
     private void insertDRepRegistration(String txHash, String type, String drepHash, String credType, long slot, int certIndex) {
         jdbcTemplate.update("""
                 INSERT INTO drep_registration
-                    (tx_hash, cert_index, tx_index, type, deposit, drep_hash, drep_id, cred_type, epoch, slot)
-                VALUES (?, ?, 0, ?, 0, ?, ?, ?, 3, ?)
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, type, deposit, drep_hash, drep_id, cred_type, epoch, slot)
+                VALUES (?, ?, 0, 0, ?, 0, ?, ?, ?, 3, ?)
                 """, txHash, certIndex, type, drepHash, drepHash, credType, slot);
     }
 
     private void insertDelegation(String txHash, String address, String drepHash, long slot, int certIndex) {
         jdbcTemplate.update("""
                 INSERT INTO delegation_vote
-                    (tx_hash, cert_index, tx_index, address, drep_hash, drep_id, drep_type, epoch, credential, cred_type, slot)
-                VALUES (?, ?, 0, ?, ?, ?, 'ADDR_KEYHASH', 3, ?, 'ADDR_KEYHASH', ?)
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, address, drep_hash, drep_id, drep_type, epoch, credential, cred_type, slot)
+                VALUES (?, ?, 0, 0, ?, ?, ?, 'ADDR_KEYHASH', 3, ?, 'ADDR_KEYHASH', ?)
                 """, txHash, certIndex, address, drepHash, drepHash, address, slot);
     }
 

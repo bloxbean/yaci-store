@@ -46,13 +46,13 @@ class BuiltInSqlTransformsTest {
                     + " address varchar, amount decimal(38,0), epoch int32, slot int64, block_hash varchar,"
                     + " block_time timestamptz"),
             "pool_registration", columns("tx_hash varchar, cert_index int32, tx_index int32,"
-                    + " pool_id varchar, vrf_key_hash varchar, pledge decimal(20,0), cost decimal(20,0),"
+                    + " ledger_tx_index int32, pool_id varchar, vrf_key_hash varchar, pledge decimal(20,0), cost decimal(20,0),"
                     + " margin float64, margin_numerator decimal(20,0), margin_denominator decimal(20,0),"
                     + " reward_account varchar, pool_owners varchar, relays varchar, metadata_url varchar,"
                     + " metadata_hash varchar, epoch int32, slot int64, block_hash varchar,"
                     + " block_time timestamptz, date date"),
             "pool_retirement", columns("tx_hash varchar, cert_index int32, tx_index int32,"
-                    + " pool_id varchar, retirement_epoch int32, epoch int32, slot int64, block_hash varchar,"
+                    + " ledger_tx_index int32, pool_id varchar, retirement_epoch int32, epoch int32, slot int64, block_hash varchar,"
                     + " block_time timestamptz, date date"),
             "address_utxo", columns("tx_hash varchar, output_index int16, asset_unit varchar,"
                     + " policy_id varchar, asset_name varchar, quantity decimal(38,0), owner_addr varchar,"
@@ -69,16 +69,16 @@ class BuiltInSqlTransformsTest {
                     + " slot bigint, block_hash varchar(64), block bigint, block_time bigint,"
                     + " update_datetime timestamp", "id", "tx_hash", "cert_index"),
             "pool_registration", target("pool_registration", "tx_hash varchar(64), cert_index integer,"
-                    + " tx_index integer, pool_id varchar(56), vrf_key varchar(64), pledge numeric(20,0),"
+                    + " tx_index integer, ledger_tx_index integer, pool_id varchar(56), vrf_key varchar(64), pledge numeric(20,0),"
                     + " cost numeric(20,0), margin double precision, margin_numerator numeric(20,0),"
                     + " margin_denominator numeric(20,0), reward_account varchar(255), pool_owners jsonb,"
                     + " relays jsonb, metadata_url text, metadata_hash varchar(64), epoch integer,"
                     + " slot bigint, block_hash varchar(64), block bigint, block_time bigint,"
-                    + " update_datetime timestamp", "tx_hash", "cert_index", "tx_index"),
+                    + " update_datetime timestamp", "tx_hash", "cert_index", "tx_index", "ledger_tx_index"),
             "pool_retirement", target("pool_retirement", "tx_hash varchar(64), cert_index integer,"
-                    + " tx_index integer, pool_id varchar(56), retirement_epoch integer, epoch integer,"
+                    + " tx_index integer, ledger_tx_index integer, pool_id varchar(56), retirement_epoch integer, epoch integer,"
                     + " slot bigint, block_hash varchar(64), block bigint, block_time bigint,"
-                    + " update_datetime timestamp", "tx_hash", "cert_index", "tx_index"),
+                    + " update_datetime timestamp", "tx_hash", "cert_index", "tx_index", "ledger_tx_index"),
             "address_utxo", target("address_utxo", "tx_hash varchar(64), output_index smallint,"
                     + " slot bigint, block_hash varchar(64), epoch integer, lovelace_amount bigint,"
                     + " amounts jsonb, data_hash varchar(64), inline_datum text, owner_addr varchar(500),"
@@ -141,6 +141,50 @@ class BuiltInSqlTransformsTest {
                 assertThat(ImportPlanCheck.describe(duck, overEmpty)).as(spec.id()).isEqualTo(overFiles);
             }
         }
+    }
+
+    /** A day exported before the column existed has no sub-transactions, so tx_index gives the same order. */
+    @Test
+    void poolCertificatesFromAnOlderExportGetTheirTxIndexAsLedgerTxIndex() throws Exception {
+        SnapshotSpecRegistry registry = SnapshotSpecRegistry.builtIn();
+        try (Connection duck = DuckDb.open("512MB", dir.resolve("work"), 1)) {
+            var blocks = List.of(write(duck, registry.byId("block").orElseThrow()));
+            for (String id : List.of("pool-registration", "pool-retirement")) {
+                SnapshotTableSpec spec = registry.byId(id).orElseThrow();
+                TableLoader loader = new TableLoader(new ConverterRegistry(), dir,
+                        Map.of(id, SOURCES.get(spec.relation())));
+                String folder = "main/" + spec.relation() + "/date=2020-08-09/";
+                String row = SOURCES.get(spec.relation()).entrySet().stream()
+                        .filter(e -> !e.getKey().endsWith("tx_index"))
+                        .map(e -> value(e.getKey(), e.getValue()) + " AS " + e.getKey())
+                        .collect(Collectors.joining(", "));
+                Files.createDirectories(dir.resolve(folder));
+                DuckDb.exec(duck, "COPY (SELECT " + row + ", 5 AS tx_index) TO '"
+                        + dir.resolve(folder + "old.parquet") + "' (FORMAT parquet)");
+                DuckDb.exec(duck, "COPY (SELECT " + row + ", 6 AS tx_index, 8 AS ledger_tx_index) TO '"
+                        + dir.resolve(folder + "new.parquet") + "' (FORMAT parquet)");
+
+                var onlyOld = List.of(entry(folder + "old.parquet"));
+                var mixed = List.of(entry(folder + "old.parquet"), entry(folder + "new.parquet"));
+                assertThat(ledgerTxIndexes(duck, loader, spec, onlyOld, blocks)).as(id).containsExactly(5);
+                assertThat(ledgerTxIndexes(duck, loader, spec, mixed, blocks)).as(id).containsExactly(5, 8);
+            }
+        }
+    }
+
+    private static List<Integer> ledgerTxIndexes(Connection duck, TableLoader loader, SnapshotTableSpec spec,
+                                                 List<SnapshotManifest.FileEntry> files,
+                                                 List<SnapshotManifest.FileEntry> blocks) throws Exception {
+        String select = loader.sourceSelect(duck, spec, ImportBatch.of("s", spec, files, files.get(0).partition()),
+                CUT_SLOT, COMPLETED_EPOCH, Map.of("block", blocks));
+        List<Integer> out = new ArrayList<>();
+        try (ResultSet rs = duck.createStatement().executeQuery(
+                "SELECT ledger_tx_index FROM " + select + " ORDER BY tx_index")) {
+            while (rs.next()) {
+                out.add(rs.getInt(1));
+            }
+        }
+        return out;
     }
 
     /** One row of plausible values in the directory DuckLake would use, with a disagreeing partition column. */

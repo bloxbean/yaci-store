@@ -162,11 +162,11 @@ public class DRepDistService {
                             drep_type,
                             epoch,
                             slot,
-                            tx_index,
+                            ledger_tx_index,
                             cert_index,
                             ROW_NUMBER() OVER (
                                 PARTITION BY address
-                                ORDER BY slot DESC, tx_index DESC, cert_index DESC
+                                ORDER BY slot DESC, ledger_tx_index DESC, cert_index DESC
                             ) AS rn
                         FROM
                             delegation_vote
@@ -180,7 +180,7 @@ public class DRepDistService {
                         drep_type,
                         epoch,
                         slot,
-                        tx_index,
+                        ledger_tx_index,
                         cert_index
                     FROM ranked
                     WHERE rn = 1
@@ -195,7 +195,7 @@ public class DRepDistService {
                         dr.cred_type,
                         dr.epoch AS registration_epoch,
                         dr.slot  AS registration_slot,
-                        dr.tx_index  AS registration_tx_index,
+                        dr.ledger_tx_index  AS registration_ledger_tx_index,
                         dr.cert_index AS registration_cert_index
                     FROM (
                         SELECT
@@ -204,11 +204,11 @@ public class DRepDistService {
                             cred_type,
                             epoch,
                             slot,
-                            tx_index,
+                            ledger_tx_index,
                             cert_index,
                             ROW_NUMBER() OVER (
                                 PARTITION BY drep_hash, cred_type
-                                ORDER BY slot DESC, tx_index DESC, cert_index DESC
+                                ORDER BY slot DESC, ledger_tx_index DESC, cert_index DESC
                             ) AS rn
                         FROM drep_registration
                         WHERE epoch <= :epoch
@@ -223,7 +223,7 @@ public class DRepDistService {
                         du.cred_type,
                         du.epoch AS unregistration_epoch,
                         du.slot  AS unregistration_slot,
-                        du.tx_index  AS unregistration_tx_index,
+                        du.ledger_tx_index  AS unregistration_ledger_tx_index,
                         du.cert_index AS unregistration_cert_index
                     FROM (
                         SELECT
@@ -232,11 +232,11 @@ public class DRepDistService {
                             cred_type,
                             epoch,
                             slot,
-                            tx_index,
+                            ledger_tx_index,
                             cert_index,
                             ROW_NUMBER() OVER (
                                 PARTITION BY drep_hash, cred_type
-                                ORDER BY slot DESC, tx_index DESC, cert_index DESC
+                                ORDER BY slot DESC, ledger_tx_index DESC, cert_index DESC
                             ) AS rn
                         FROM drep_registration
                         WHERE epoch <= :epoch
@@ -247,24 +247,24 @@ public class DRepDistService {
                 SELECT
                     d.drep_id,
                     d.drep_hash,
-                    d.tx_index,
+                    d.ledger_tx_index,
                     d.cert_index,
                     d.type,
                     d.slot,
                     COALESCE(lr.cred_type, d.cred_type) AS cred_type,
                     lr.registration_epoch,
                     lr.registration_slot,
-                    lr.registration_tx_index,
+                    lr.registration_ledger_tx_index,
                     lr.registration_cert_index,
                     
                     lu.unregistration_epoch,
                     lu.unregistration_slot,
-                    lu.unregistration_tx_index,
+                    lu.unregistration_ledger_tx_index,
                     lu.unregistration_cert_index,
                 
                     ROW_NUMBER() OVER (
                         PARTITION BY d.drep_hash, d.cred_type
-                        ORDER BY d.slot DESC, d.tx_index DESC, d.cert_index DESC
+                        ORDER BY d.slot DESC, d.ledger_tx_index DESC, d.cert_index DESC
                     ) AS rn
                 FROM drep_registration d
                 LEFT JOIN last_reg lr
@@ -650,16 +650,16 @@ public class DRepDistService {
                         (rd.epoch <= :max_bootstrap_phase_epoch
                             and ds.registration_epoch <= :max_bootstrap_phase_epoch)
                         or rd.slot > ds.registration_slot
-                        or (rd.slot = ds.registration_slot and rd.tx_index > ds.registration_tx_index)
-                        or (rd.slot = ds.registration_slot and rd.tx_index = ds.registration_tx_index
+                        or (rd.slot = ds.registration_slot and rd.ledger_tx_index > ds.registration_ledger_tx_index)
+                        or (rd.slot = ds.registration_slot and rd.ledger_tx_index = ds.registration_ledger_tx_index
                             and rd.cert_index > ds.registration_cert_index)
                     )
                     and (
                         ds.unregistration_slot is null
                         or
                         (rd.slot > ds.unregistration_slot
-                            or (rd.slot = ds.unregistration_slot and rd.tx_index > ds.unregistration_tx_index)
-                            or (rd.slot = ds.unregistration_slot and rd.tx_index = ds.unregistration_tx_index and rd.cert_index > ds.unregistration_cert_index)
+                            or (rd.slot = ds.unregistration_slot and rd.ledger_tx_index > ds.unregistration_ledger_tx_index)
+                            or (rd.slot = ds.unregistration_slot and rd.ledger_tx_index = ds.unregistration_ledger_tx_index and rd.cert_index > ds.unregistration_cert_index)
                         )
                         -- Bootstrap-era clears are already modeled by ss_pv9_cleared_addresses.
                         or ds.unregistration_epoch <= :max_bootstrap_phase_epoch
@@ -714,8 +714,8 @@ public class DRepDistService {
                                               AND sd.epoch <= :epoch
                                               AND (
                                                  sd.slot > rd.slot OR
-                                                 (sd.slot = rd.slot AND sd.tx_index > rd.tx_index) OR
-                                                 (sd.slot = rd.slot AND sd.tx_index = rd.tx_index AND sd.cert_index > rd.cert_index)
+                                                 (sd.slot = rd.slot AND sd.ledger_tx_index > rd.ledger_tx_index) OR
+                                                 (sd.slot = rd.slot AND sd.ledger_tx_index = rd.ledger_tx_index AND sd.cert_index > rd.cert_index)
                                                  )
                   where
                     sd.address IS NULL
@@ -766,8 +766,8 @@ public class DRepDistService {
                                               AND sd.epoch <= :epoch
                                               AND (
                                                  sd.slot > rd.slot OR
-                                                 (sd.slot = rd.slot AND sd.tx_index > rd.tx_index) OR
-                                                 (sd.slot = rd.slot AND sd.tx_index = rd.tx_index AND sd.cert_index > rd.cert_index)
+                                                 (sd.slot = rd.slot AND sd.ledger_tx_index > rd.ledger_tx_index) OR
+                                                 (sd.slot = rd.slot AND sd.ledger_tx_index = rd.ledger_tx_index AND sd.cert_index > rd.cert_index)
                                                  )
                   where
                     (rd.drep_type = 'ABSTAIN' OR rd.drep_type = 'NO_CONFIDENCE') 

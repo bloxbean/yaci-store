@@ -109,7 +109,7 @@ class CommitteeMemberStorageImplTest {
         committeeRegistrationStorage.saveAll(List.of(CommitteeRegistration.builder()
                 .txHash("tx-" + coldKey + "-" + certIndex)
                 .certIndex(certIndex)
-                .txIndex(0)
+                .txIndex(0).ledgerTxIndex(0)
                 .slot(slot)
                 .coldKey(coldKey)
                 .hotKey(hotKey)

@@ -36,9 +36,9 @@ public class PoolStorageImpl implements PoolStorage {
     }
 
     @Override
-    public Optional<Pool> findRecentPoolRegistrationBefore(String poolId, Integer maxEpoch, long slot, int txIndex, int certIndex) {
+    public Optional<Pool> findRecentPoolRegistrationBefore(String poolId, Integer maxEpoch, long slot, int ledgerTxIndex, int certIndex) {
         return poolStatusRepository.findRecentByPoolIdAndStatusBefore(poolId, PoolStatusType.REGISTRATION, maxEpoch,
-                        slot, txIndex, certIndex)
+                        slot, ledgerTxIndex, certIndex)
                 .map(poolMapper::toDeposit);
     }
 

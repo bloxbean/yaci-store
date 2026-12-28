@@ -78,11 +78,11 @@ public class DepositSnapshotService {
                                        WHERE lifecycle.address = registration.address
                                          AND (lifecycle.slot < registration.slot
                                            OR (lifecycle.slot = registration.slot
-                                               AND lifecycle.tx_index < registration.tx_index)
+                                               AND lifecycle.ledger_tx_index < registration.ledger_tx_index)
                                            OR (lifecycle.slot = registration.slot
-                                               AND lifecycle.tx_index = registration.tx_index
+                                               AND lifecycle.ledger_tx_index = registration.ledger_tx_index
                                                AND lifecycle.cert_index < registration.cert_index))
-                                       ORDER BY lifecycle.slot DESC, lifecycle.tx_index DESC, lifecycle.cert_index DESC
+                                       ORDER BY lifecycle.slot DESC, lifecycle.ledger_tx_index DESC, lifecycle.cert_index DESC
                                        LIMIT 1
                                    )
                                    ELSE NULL

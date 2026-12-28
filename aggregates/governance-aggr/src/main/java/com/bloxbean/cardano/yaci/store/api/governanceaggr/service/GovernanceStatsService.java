@@ -63,7 +63,7 @@ public class GovernanceStatsService {
                         DREP.STATUS,
                         DSL.rowNumber().over()
                                 .partitionBy(DREP.DREP_ID)
-                                .orderBy(DREP.SLOT.desc(), DREP.TX_INDEX.desc(), DREP.CERT_INDEX.desc())
+                                .orderBy(DREP.SLOT.desc(), DREP.LEDGER_TX_INDEX.desc(), DREP.CERT_INDEX.desc())
                                 .as("rn")
                 )
                 .from(DREP)
@@ -129,7 +129,7 @@ public class GovernanceStatsService {
                         DREP.STATUS,
                         DSL.rowNumber().over()
                                 .partitionBy(DREP.DREP_ID)
-                                .orderBy(DREP.SLOT.desc(), DREP.TX_INDEX.desc(), DREP.CERT_INDEX.desc())
+                                .orderBy(DREP.SLOT.desc(), DREP.LEDGER_TX_INDEX.desc(), DREP.CERT_INDEX.desc())
                                 .as("rn")
                 )
                 .from(DREP)
