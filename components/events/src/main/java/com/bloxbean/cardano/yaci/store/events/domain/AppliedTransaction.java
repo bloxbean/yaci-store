@@ -12,12 +12,14 @@ import java.util.List;
 /**
  * A top-level transaction or a Dijkstra sub-transaction, as applied by the ledger.
  *
- * @param transaction  the transaction; for a sub-transaction, built from its body
- * @param txIndex      position of the top-level transaction in the block; a sub-transaction has its parent's
- * @param parentTxHash hash of the parent; null for a top-level transaction
- * @param subTxIndex   0-based position in the parent's sub-transactions; null for a top-level transaction
+ * @param transaction   the transaction; for a sub-transaction, built from its body
+ * @param txIndex       position of the top-level transaction in the block; a sub-transaction has its parent's
+ * @param parentTxHash  hash of the parent; null for a top-level transaction
+ * @param subTxIndex    0-based position in the parent's sub-transactions; null for a top-level transaction
+ * @param ledgerTxIndex 0-based position in the order the ledger applies the block, counting invalid transactions
  */
-public record AppliedTransaction(Transaction transaction, int txIndex, String parentTxHash, Integer subTxIndex) {
+public record AppliedTransaction(Transaction transaction, int txIndex, String parentTxHash, Integer subTxIndex,
+                                 int ledgerTxIndex) {
 
     public boolean isSubTransaction() {
         return parentTxHash != null;
@@ -36,10 +38,10 @@ public record AppliedTransaction(Transaction transaction, int txIndex, String pa
             if (!transaction.isInvalid() && subTransactions != null) {
                 for (int i = 0; i < subTransactions.size(); i++) {
                     applied.add(new AppliedTransaction(toTransaction(transaction, subTransactions.get(i)),
-                            txIndex, transaction.getTxHash(), i));
+                            txIndex, transaction.getTxHash(), i, applied.size()));
                 }
             }
-            applied.add(new AppliedTransaction(transaction, txIndex, null, null));
+            applied.add(new AppliedTransaction(transaction, txIndex, null, null, applied.size()));
         }
         return applied;
     }

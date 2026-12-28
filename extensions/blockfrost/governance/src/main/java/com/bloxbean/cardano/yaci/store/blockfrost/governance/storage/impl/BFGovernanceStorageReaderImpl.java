@@ -1158,9 +1158,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
 
     @Override
     public List<DRepRegistration> findDRepUpdates(BFDRepIdentity identity, int page, int count, Order order) {
-        SortField<?> sortField = order == Order.desc
-                ? DREP_REGISTRATION.SLOT.desc()
-                : DREP_REGISTRATION.SLOT.asc();
+        SortOrder sortOrder = order == Order.desc ? SortOrder.DESC : SortOrder.ASC;
         return dsl.select(
                         DREP_REGISTRATION.TX_HASH,
                         DREP_REGISTRATION.CERT_INDEX,
@@ -1175,7 +1173,8 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 )
                 .from(DREP_REGISTRATION)
                 .where(drepRegistrationMatches(identity))
-                .orderBy(sortField)
+                .orderBy(DREP_REGISTRATION.SLOT.sort(sortOrder), DREP_REGISTRATION.LEDGER_TX_INDEX.sort(sortOrder),
+                        DREP_REGISTRATION.CERT_INDEX.sort(sortOrder))
                 .limit(count)
                 .offset(offset(page, count))
                 .fetch()
@@ -1184,9 +1183,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
 
     @Override
     public List<VotingProcedure> findDRepVotes(BFDRepIdentity identity, int page, int count, Order order) {
-        SortField<?> sortField = order == Order.desc
-                ? VOTING_PROCEDURE.SLOT.desc()
-                : VOTING_PROCEDURE.SLOT.asc();
+        SortOrder sortOrder = order == Order.desc ? SortOrder.DESC : SortOrder.ASC;
         var query = dsl.select(
                         VOTING_PROCEDURE.TX_HASH,
                         VOTING_PROCEDURE.IDX,
@@ -1208,7 +1205,8 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
             query = query.and(VOTING_PROCEDURE.VOTER_TYPE.in("DREP_KEY_HASH", "DREP_SCRIPT_HASH"));
         }
         return query
-                .orderBy(sortField)
+                .orderBy(VOTING_PROCEDURE.SLOT.sort(sortOrder), VOTING_PROCEDURE.LEDGER_TX_INDEX.sort(sortOrder),
+                        VOTING_PROCEDURE.IDX.sort(sortOrder))
                 .limit(count)
                 .offset(offset(page, count))
                 .fetch()
@@ -1232,7 +1230,8 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 .from(DREP_REGISTRATION)
                 .where(drepRegistrationMatches(identity))
                 .and(DREP_REGISTRATION.ANCHOR_URL.isNotNull())
-                .orderBy(DREP_REGISTRATION.SLOT.desc())
+                .orderBy(DREP_REGISTRATION.SLOT.desc(), DREP_REGISTRATION.LEDGER_TX_INDEX.desc(),
+                        DREP_REGISTRATION.CERT_INDEX.desc())
                 .limit(1)
                 .fetchOptional()
                 .map(this::toDRepRegistrationDomain);
@@ -1361,14 +1360,13 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
 
     @Override
     public List<VotingProcedure> findProposalVotes(String txHash, int index, int page, int count, Order order) {
-        SortField<?> sortField = order == Order.desc
-                ? VOTING_PROCEDURE.SLOT.desc()
-                : VOTING_PROCEDURE.SLOT.asc();
+        SortOrder sortOrder = order == Order.desc ? SortOrder.DESC : SortOrder.ASC;
         return dsl.select()
                 .from(VOTING_PROCEDURE)
                 .where(VOTING_PROCEDURE.GOV_ACTION_TX_HASH.eq(txHash))
                 .and(VOTING_PROCEDURE.GOV_ACTION_INDEX.eq(index))
-                .orderBy(sortField, VOTING_PROCEDURE.IDX.asc())
+                .orderBy(VOTING_PROCEDURE.SLOT.sort(sortOrder), VOTING_PROCEDURE.LEDGER_TX_INDEX.sort(sortOrder),
+                        VOTING_PROCEDURE.IDX.asc())
                 .limit(count)
                 .offset(offset(page, count))
                 .fetch()

@@ -59,6 +59,17 @@ class TransactionEventTest {
     }
 
     @Test
+    void appliedTransactions_numbersTheTransactionsInLedgerOrder() {
+        var event = event(transaction("A", false), transaction("B", false, "C1", "C2"),
+                transaction("X", true, "C3"), transaction("D", false));
+
+        assertThat(event.appliedTransactions())
+                .extracting(tx -> tx.transaction().getTxHash(), AppliedTransaction::ledgerTxIndex)
+                .containsExactly(tuple("A", 0), tuple("C1", 1), tuple("C2", 2), tuple("B", 3),
+                        tuple("X", 4), tuple("D", 5));
+    }
+
+    @Test
     void appliedTransactions_isNotSerialized() {
         var json = new ObjectMapper().valueToTree(event(transaction("B", false, "C1")));
 

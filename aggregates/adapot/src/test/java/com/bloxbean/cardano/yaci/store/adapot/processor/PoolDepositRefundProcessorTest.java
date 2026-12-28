@@ -84,6 +84,26 @@ class PoolDepositRefundProcessorTest {
                 .satisfies(r -> assertThat(r.getAddress()).isEqualTo(OLD_REWARD_ACCOUNT));
     }
 
+    /** The sub-transaction and its parent have the same tx_index, and the sub-transaction's cert_index is higher. */
+    @Test
+    void refundGoesToRewardAccountOfTheParent_whenItsSubTransactionRegisteredThePool() {
+        var registration = poolCert(PoolStatusType.REGISTRATION, "child-tx", 265, 30_000_000L);
+        registration.setCertIndex(1);
+        var update = poolCert(PoolStatusType.UPDATE, "parent-tx", 265, 30_000_000L);
+        update.setLedgerTxIndex(1);
+        when(poolStorage.findRecentPoolUpdate(POOL_ID, 274)).thenReturn(Optional.of(update));
+        when(poolStorage.findRecentPoolRegistration(POOL_ID, 274)).thenReturn(Optional.of(registration));
+        when(poolCertificateStorageReader.findPoolRegistration("parent-tx", 0))
+                .thenReturn(Optional.of(PoolRegistration.builder().rewardAccount(NEW_REWARD_ACCOUNT).build()));
+        when(stakingCertificateStorageReader.getRegistrationByStakeAddress(eq(NEW_REWARD_ACCOUNT), anyLong()))
+                .thenReturn(Optional.of(StakeRegistrationDetail.builder().type(CertificateType.STAKE_REGISTRATION).build()));
+
+        processor.handlePoolRetiredEvent(retiredEvent(275));
+
+        assertThat(publishedRewards()).singleElement()
+                .satisfies(r -> assertThat(r.getAddress()).isEqualTo(NEW_REWARD_ACCOUNT));
+    }
+
     private Pool poolCert(PoolStatusType status, String txHash, int epoch, long slot) {
         return Pool.builder()
                 .poolId(POOL_ID)
