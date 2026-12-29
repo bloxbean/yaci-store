@@ -24,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -208,23 +207,12 @@ public class ShelleyBlockEventPublisher implements BlockEventPublisher<Block> {
             return true;
         }, sessionGuard.propagating(eventExecutor));
 
+        //Certificates and governance: with the sub-transactions, in ledger order
+        List<AppliedTransaction> appliedTransactions = AppliedTransaction.from(transactions);
+
         //Certificate event
         var txCertificateEvent = CompletableFuture.supplyAsync(() -> {
-            List<TxCertificates> txCertificatesList =
-                    IntStream.range(0, transactions.size())
-                            .mapToObj(i -> {
-                                        var transaction = transactions.get(i);
-                                        if (transaction.isInvalid())
-                                            return null;
-                                        return TxCertificates.builder()
-                                                .txHash(transaction.getTxHash())
-                                                .txIndex(i)
-                                                .certificates(transaction.getBody().getCertificates())
-                                                .build();
-                                    }
-                            )
-                            .filter(Objects::nonNull)
-                            .collect(Collectors.toList());
+            List<TxCertificates> txCertificatesList = getTxCertificates(appliedTransactions);
             publisher.publishEvent(new CertificateEvent(eventMetadata, txCertificatesList));
             return true;
         }, sessionGuard.propagating(eventExecutor));
@@ -261,23 +249,7 @@ public class ShelleyBlockEventPublisher implements BlockEventPublisher<Block> {
 
         //Governance
         var governanceEvent = CompletableFuture.supplyAsync(() -> {
-            List<TxGovernance> txGovernanceList = IntStream.range(0, transactions.size())
-                    .mapToObj(i -> {
-                        var transaction = transactions.get(i);
-                        if (transaction.isInvalid())
-                            return null;
-                        if (transaction.getBody().getProposalProcedures() != null || transaction.getBody().getVotingProcedures() != null) {
-                            return TxGovernance.builder()
-                                    .txHash(transaction.getTxHash())
-                                    .txIndex(i)
-                                    .proposalProcedures(transaction.getBody().getProposalProcedures())
-                                    .votingProcedures(transaction.getBody().getVotingProcedures())
-                                    .build();
-                        }
-                        return null;
-                    })
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toList());
+            List<TxGovernance> txGovernanceList = getTxGovernance(appliedTransactions);
 
             if (txGovernanceList.size() > 0)
                 publisher.publishEvent(new GovernanceEvent(eventMetadata, txGovernanceList));
@@ -320,21 +292,11 @@ public class ShelleyBlockEventPublisher implements BlockEventPublisher<Block> {
                 ).collect(Collectors.toList());
         publisher.publishEvent(new AuxDataEvent(eventMetadata, txAuxDataList));
 
+        //Certificates and governance: with the sub-transactions, in ledger order
+        List<AppliedTransaction> appliedTransactions = AppliedTransaction.from(transactions);
+
         //Certificate event
-        List<TxCertificates> txCertificatesList = IntStream.range(0, transactions.size())
-                .mapToObj(i -> {
-                            var transaction = transactions.get(i);
-                            if (transaction.isInvalid())
-                                return null;
-                            return TxCertificates.builder()
-                                    .txHash(transaction.getTxHash())
-                                    .txIndex(i)
-                                    .certificates(transaction.getBody().getCertificates())
-                                    .build();
-                        }
-                )
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+        List<TxCertificates> txCertificatesList = getTxCertificates(appliedTransactions);
         publisher.publishEvent(new CertificateEvent(eventMetadata, txCertificatesList));
 
         //Mints
@@ -362,23 +324,7 @@ public class ShelleyBlockEventPublisher implements BlockEventPublisher<Block> {
             publisher.publishEvent(new UpdateEvent(eventMetadata, txUpdates));
 
         //Governance
-        List<TxGovernance> txGovernanceList = IntStream.range(0, transactions.size())
-                .mapToObj(i -> {
-                    var transaction = transactions.get(i);
-                    if (transaction.isInvalid())
-                        return null;
-                    if (transaction.getBody().getProposalProcedures() != null || transaction.getBody().getVotingProcedures() != null) {
-                        return TxGovernance.builder()
-                                .txHash(transaction.getTxHash())
-                                .txIndex(i)
-                                .proposalProcedures(transaction.getBody().getProposalProcedures())
-                                .votingProcedures(transaction.getBody().getVotingProcedures())
-                                .build();
-                    }
-                    return null;
-                })
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+        List<TxGovernance> txGovernanceList = getTxGovernance(appliedTransactions);
 
         if (txGovernanceList.size() > 0)
             publisher.publishEvent(new GovernanceEvent(eventMetadata, txGovernanceList));
@@ -403,6 +349,33 @@ public class ShelleyBlockEventPublisher implements BlockEventPublisher<Block> {
                         .assetNameBytes(amount.getAssetNameBytes())
                         .quantity(amount.getQuantity())
                         .build()).collect(Collectors.toList());
+    }
+
+    private List<TxCertificates> getTxCertificates(List<AppliedTransaction> appliedTransactions) {
+        return appliedTransactions.stream()
+                .filter(applied -> !applied.transaction().isInvalid())
+                .map(applied -> TxCertificates.builder()
+                        .txHash(applied.transaction().getTxHash())
+                        .txIndex(applied.txIndex())
+                        .ledgerTxIndex(applied.ledgerTxIndex())
+                        .certificates(applied.transaction().getBody().getCertificates())
+                        .build())
+                .toList();
+    }
+
+    private List<TxGovernance> getTxGovernance(List<AppliedTransaction> appliedTransactions) {
+        return appliedTransactions.stream()
+                .filter(applied -> !applied.transaction().isInvalid())
+                .filter(applied -> applied.transaction().getBody().getProposalProcedures() != null
+                        || applied.transaction().getBody().getVotingProcedures() != null)
+                .map(applied -> TxGovernance.builder()
+                        .txHash(applied.transaction().getTxHash())
+                        .txIndex(applied.txIndex())
+                        .ledgerTxIndex(applied.ledgerTxIndex())
+                        .proposalProcedures(applied.transaction().getBody().getProposalProcedures())
+                        .votingProcedures(applied.transaction().getBody().getVotingProcedures())
+                        .build())
+                .toList();
     }
 
     private List<TxScripts> getTxScripts(List<Transaction> transactions) {

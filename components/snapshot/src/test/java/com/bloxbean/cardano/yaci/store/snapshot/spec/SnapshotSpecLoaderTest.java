@@ -109,6 +109,18 @@ class SnapshotSpecLoaderTest {
         }
     }
 
+    /** An older export has NULL there; without the converter the restored rows would have no ledger position. */
+    @Test
+    void mappedCertificateAndGovernanceTablesFillLedgerTxIndexForOlderExports() {
+        SnapshotSpecRegistry registry = SnapshotSpecRegistry.builtIn();
+        for (String id : java.util.List.of("stake-registration", "delegation", "pool", "gov-action-proposal",
+                "voting-procedure", "committee-registration", "committee-deregistration", "delegation-vote",
+                "drep-registration", "drep")) {
+            assertThat(registry.byId(id).orElseThrow().importSpec().columns().get("ledger_tx_index").converter())
+                    .as(id).isEqualTo("ledger-tx-index");
+        }
+    }
+
     @Test
     void rejectsUnknownKeys() {
         assertThatThrownBy(() -> load(MINIMAL.replace("  kind: CHAIN_DATA", "  kind: CHAIN_DATA\n  colour: red")))

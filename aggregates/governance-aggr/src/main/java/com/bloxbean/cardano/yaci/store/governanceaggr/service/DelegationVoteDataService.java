@@ -37,7 +37,7 @@ public class DelegationVoteDataService {
      * gone, so a delegation followed by a deregistration must not be reported here. Only a new
      * delegation certificate can restore one.
      *
-     * <p>Certificates are ordered by {@code (slot, tx_index, cert_index)} because deregistration
+     * <p>Certificates are ordered by {@code (slot, ledger_tx_index, cert_index)} because deregistration
      * and re-delegation can occur in the same epoch, the same transaction, and even in adjacent
      * certificates of that transaction.
      *
@@ -49,12 +49,13 @@ public class DelegationVoteDataService {
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public List<DelegationVote> getDelegationVotesByDRepTypeAndAddressList(List<String> addressList, DrepType drepType, Integer epoch) {
         Field<Integer> rn = rowNumber()
-                .over(partitionBy(DELEGATION_VOTE.ADDRESS).orderBy(DELEGATION_VOTE.SLOT.desc(), DELEGATION_VOTE.TX_INDEX.desc(), DELEGATION_VOTE.CERT_INDEX.desc()))
+                .over(partitionBy(DELEGATION_VOTE.ADDRESS).orderBy(DELEGATION_VOTE.SLOT.desc(), DELEGATION_VOTE.LEDGER_TX_INDEX.desc(), DELEGATION_VOTE.CERT_INDEX.desc()))
                 .as("rn");
 
         Table<?> subquery = dsl.select(DELEGATION_VOTE.TX_HASH,
                         DELEGATION_VOTE.CERT_INDEX,
                         DELEGATION_VOTE.TX_INDEX,
+                        DELEGATION_VOTE.LEDGER_TX_INDEX,
                         DELEGATION_VOTE.SLOT,
                         DELEGATION_VOTE.ADDRESS,
                         DELEGATION_VOTE.DREP_HASH,
@@ -89,13 +90,13 @@ public class DelegationVoteDataService {
 
         Field<String> address = rankedDelegations.field(DELEGATION_VOTE.ADDRESS);
         Field<Long> slot = rankedDelegations.field(DELEGATION_VOTE.SLOT);
-        Field<Integer> txIndex = rankedDelegations.field(DELEGATION_VOTE.TX_INDEX);
+        Field<Integer> ledgerTxIndex = rankedDelegations.field(DELEGATION_VOTE.LEDGER_TX_INDEX);
         Field<Integer> certIndex = rankedDelegations.field(DELEGATION_VOTE.CERT_INDEX);
 
         Condition afterDelegation = deregistration.SLOT.gt(slot)
-                .or(deregistration.SLOT.eq(slot).and(deregistration.TX_INDEX.gt(txIndex)))
+                .or(deregistration.SLOT.eq(slot).and(deregistration.LEDGER_TX_INDEX.gt(ledgerTxIndex)))
                 .or(deregistration.SLOT.eq(slot)
-                        .and(deregistration.TX_INDEX.eq(txIndex))
+                        .and(deregistration.LEDGER_TX_INDEX.eq(ledgerTxIndex))
                         .and(deregistration.CERT_INDEX.gt(certIndex)));
 
         return notExists(selectOne()

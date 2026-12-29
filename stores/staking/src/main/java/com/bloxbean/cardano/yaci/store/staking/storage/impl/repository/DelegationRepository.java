@@ -17,7 +17,7 @@ public interface DelegationRepository
     @Query("select d from DelegationEntity d")
     Slice<DelegationEntity> findDelegations(Pageable pageable);
 
-    @Query("select d from DelegationEntity d where d.address = :stakeAddress order by d.slot desc, d.txIndex desc, d.certIndex desc limit 1")
+    @Query("select d from DelegationEntity d where d.address = :stakeAddress order by d.slot desc, d.ledgerTxIndex desc, d.certIndex desc limit 1")
     Optional<DelegationEntity> findLatestDelegationByAddress(String stakeAddress);
 
     int deleteBySlotGreaterThan(Long slot);

@@ -8,15 +8,10 @@ import com.bloxbean.cardano.yaci.store.governance.domain.CommitteeRegistration;
 import com.bloxbean.cardano.yaci.store.governance.storage.CommitteeMemberStorage;
 import com.bloxbean.cardano.yaci.store.governance.storage.CommitteeRegistrationStorage;
 import org.jooq.DSLContext;
-import org.jooq.conf.RenderQuotedNames;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.jooq.autoconfigure.DefaultConfigurationCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 
 import java.util.List;
 
@@ -26,7 +21,6 @@ import static com.bloxbean.cardano.yaci.store.governance.jooq.Tables.COMMITTEE_R
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-@Import(CommitteeMemberStorageImplTest.JooqTestConfig.class)
 class CommitteeMemberStorageImplTest {
 
     @Autowired
@@ -109,21 +103,12 @@ class CommitteeMemberStorageImplTest {
         committeeRegistrationStorage.saveAll(List.of(CommitteeRegistration.builder()
                 .txHash("tx-" + coldKey + "-" + certIndex)
                 .certIndex(certIndex)
-                .txIndex(0)
+                .txIndex(0).ledgerTxIndex(0)
                 .slot(slot)
                 .coldKey(coldKey)
                 .hotKey(hotKey)
                 .credType(StakeCredType.ADDR_KEYHASH)
                 .epoch(epoch)
                 .build()));
-    }
-
-    @TestConfiguration
-    static class JooqTestConfig {
-        @Bean
-        DefaultConfigurationCustomizer jooqSettings() {
-            return configuration -> configuration.settings()
-                    .withRenderQuotedNames(RenderQuotedNames.NEVER);
-        }
     }
 }

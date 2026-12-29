@@ -1,6 +1,7 @@
 package com.bloxbean.cardano.yaci.store.staking.domain;
 
 import com.bloxbean.cardano.yaci.store.common.domain.BlockAwareDomain;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
@@ -22,6 +23,10 @@ public class Pool extends BlockAwareDomain {
     private String txHash;
     private Integer certIndex;
     private Integer txIndex;
+
+    /** Position in the order the ledger applies the block. A sub-transaction comes before its parent. */
+    @JsonIgnore
+    private Integer ledgerTxIndex;
     private PoolStatusType status;
     private BigInteger amount;
     private Integer epoch;

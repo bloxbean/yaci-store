@@ -1089,6 +1089,7 @@ is renamed or added, producing a database that looks populated but is wrong.
 | `varchar-to-jsonb` | JSON text to a `jsonb` column |
 | `to-smallint`, `to-integer`, `to-bigint`, `to-decimal38`, `to-varchar` | Checked numeric conversion; overflow fails the batch |
 | `uuid-v5:<key columns>` | Deterministic RFC 4122 v5 id for a row whose export omits it |
+| `ledger-tx-index` | `ledger_tx_index`, or `tx_index` for a row exported before that column existed |
 | `null-literal` | Explicit null |
 
 `uuid-v5` derives an id from a fixed namespace and the row's natural key, so re-importing the same
@@ -1186,6 +1187,14 @@ the first group.
   A catalog exported earlier has no such columns until its next daily `transaction` export adds them,
   and `snapshot export` refuses until then. Days exported before that restore them as NULL, which is
   correct for every day before Dijkstra.
+- **`ledger_tx_index`** of the certificate and governance tables is exported from this release on: the
+  position of the transaction in the order the ledger applies the block, where sub-transactions come
+  before their parent. The tables are `stake_registration`, `delegation`, `pool_registration`,
+  `pool_retirement`, `pool`, `gov_action_proposal`, `voting_procedure`, `committee_registration`,
+  `committee_deregistration`, `delegation_vote`, `drep_registration` and `drep`. A catalog exported
+  earlier has no such column until the next daily export of each table adds it, and `snapshot export`
+  refuses until then. Days exported before that restore it from `tx_index`, which is the same
+  position for every block without sub-transactions, so the inspection does not list them.
 - **`invalid_token`** is exported from this release on, for the rows found on chain (CIP-68,
   CIP-113). A catalog created earlier has no `invalid_token` relation, and `snapshot export` refuses
   until the analytics store has exported it for every past day, which it does on its own; wait for

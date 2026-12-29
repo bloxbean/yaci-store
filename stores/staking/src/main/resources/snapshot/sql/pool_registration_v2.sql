@@ -5,6 +5,9 @@
 -- rational rather than the float, so a snapshot without them makes every pool split rewards at
 -- margin zero. Requires an export produced after the exporter was widened.
 --
+-- ledger_tx_index is NULL in an export from before that column, which has no sub-transactions, so
+-- tx_index gives the same order.
+--
 -- Parameters: ${files}, ${dep.block}, ${cutSlot}
 WITH src AS (
     SELECT * FROM ${files} WHERE slot <= ${cutSlot}
@@ -16,6 +19,7 @@ SELECT
     s.tx_hash                           AS tx_hash,
     s.cert_index                        AS cert_index,
     s.tx_index                          AS tx_index,
+    COALESCE(s.ledger_tx_index, s.tx_index) AS ledger_tx_index,
     s.pool_id                           AS pool_id,
     s.vrf_key_hash                      AS vrf_key,
     s.pledge                            AS pledge,

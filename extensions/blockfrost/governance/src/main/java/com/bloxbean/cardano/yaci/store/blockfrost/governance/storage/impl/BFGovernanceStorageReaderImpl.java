@@ -306,10 +306,10 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                         DREP.EPOCH.as("latest_epoch"),
                         DREP.REGISTRATION_SLOT.as("registration_slot"),
                         DREP.SLOT.as("latest_slot"),
-                        DREP.TX_INDEX.as("latest_tx_index"),
+                        DREP.LEDGER_TX_INDEX.as("latest_ledger_tx_index"),
                         DREP.CERT_INDEX.as("latest_cert_index"),
                         DSL.rowNumber().over(DSL.partitionBy(DREP.DREP_ID)
-                                .orderBy(DREP.SLOT.desc(), DREP.TX_INDEX.desc(), DREP.CERT_INDEX.desc()))
+                                .orderBy(DREP.SLOT.desc(), DREP.LEDGER_TX_INDEX.desc(), DREP.CERT_INDEX.desc()))
                                 .as("rn")
                 )
                 .from(DREP)
@@ -327,11 +327,11 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                         DREP_REGISTRATION.DREP_ID.as("first_id"),
                         DREP_REGISTRATION.DREP_HASH.as("first_hash"),
                         DREP_REGISTRATION.SLOT.as("first_slot"),
-                        DREP_REGISTRATION.TX_INDEX.as("first_tx_index"),
+                        DREP_REGISTRATION.LEDGER_TX_INDEX.as("first_ledger_tx_index"),
                         DREP_REGISTRATION.CERT_INDEX.as("first_cert_index"),
                         DSL.rowNumber().over(DSL.partitionBy(DREP_REGISTRATION.DREP_ID)
                                 .orderBy(DREP_REGISTRATION.SLOT.asc(),
-                                        DREP_REGISTRATION.TX_INDEX.asc(),
+                                        DREP_REGISTRATION.LEDGER_TX_INDEX.asc(),
                                         DREP_REGISTRATION.CERT_INDEX.asc()))
                                 .as("rn")
                 )
@@ -353,9 +353,9 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 latest.field("registration_slot", Long.class),
                 latestSlot
         );
-        var orderTxIndex = DSL.coalesce(
-                firstRegistration.field("first_tx_index", Integer.class),
-                latest.field("latest_tx_index", Integer.class)
+        var orderLedgerTxIndex = DSL.coalesce(
+                firstRegistration.field("first_ledger_tx_index", Integer.class),
+                latest.field("latest_ledger_tx_index", Integer.class)
         );
         var orderCertIndex = DSL.coalesce(
                 firstRegistration.field("first_cert_index", Integer.class),
@@ -368,7 +368,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                         latest.field("latest_epoch", Integer.class).as("last_active_epoch"),
                         DSL.val((String) null, String.class).as("drep_type"),
                         orderSlot.as("order_slot"),
-                        orderTxIndex.as("order_tx_index"),
+                        orderLedgerTxIndex.as("order_ledger_tx_index"),
                         orderCertIndex.as("order_cert_index")
                 )
                 .from(latest)
@@ -381,11 +381,11 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
         var specialRanked = dsl.select(
                         DELEGATION_VOTE.DREP_TYPE.as("special_type"),
                         DELEGATION_VOTE.SLOT.as("special_slot"),
-                        DELEGATION_VOTE.TX_INDEX.as("special_tx_index"),
+                        DELEGATION_VOTE.LEDGER_TX_INDEX.as("special_ledger_tx_index"),
                         DELEGATION_VOTE.CERT_INDEX.as("special_cert_index"),
                         DSL.rowNumber().over(DSL.partitionBy(DELEGATION_VOTE.DREP_TYPE)
                                 .orderBy(DELEGATION_VOTE.SLOT.asc(),
-                                        DELEGATION_VOTE.TX_INDEX.asc(),
+                                        DELEGATION_VOTE.LEDGER_TX_INDEX.asc(),
                                         DELEGATION_VOTE.CERT_INDEX.asc()))
                                 .as("rn")
                 )
@@ -406,7 +406,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                         DSL.val((Integer) null, Integer.class).as("last_active_epoch"),
                         DSL.val((String) null, String.class).as("drep_type"),
                         specialRanked.field("special_slot", Long.class).as("order_slot"),
-                        specialRanked.field("special_tx_index", Integer.class).as("order_tx_index"),
+                        specialRanked.field("special_ledger_tx_index", Integer.class).as("order_ledger_tx_index"),
                         specialRanked.field("special_cert_index", Integer.class).as("order_cert_index")
                 )
                 .from(specialRanked)
@@ -419,11 +419,11 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                         DELEGATION_VOTE.DREP_ID.as("unregistered_id"),
                         DELEGATION_VOTE.DREP_TYPE.as("unregistered_type"),
                         DELEGATION_VOTE.SLOT.as("unregistered_slot"),
-                        DELEGATION_VOTE.TX_INDEX.as("unregistered_tx_index"),
+                        DELEGATION_VOTE.LEDGER_TX_INDEX.as("unregistered_ledger_tx_index"),
                         DELEGATION_VOTE.CERT_INDEX.as("unregistered_cert_index"),
                         DSL.rowNumber().over(DSL.partitionBy(DELEGATION_VOTE.DREP_ID)
                                 .orderBy(DELEGATION_VOTE.SLOT.asc(),
-                                        DELEGATION_VOTE.TX_INDEX.asc(),
+                                        DELEGATION_VOTE.LEDGER_TX_INDEX.asc(),
                                         DELEGATION_VOTE.CERT_INDEX.asc()))
                                 .as("rn")
                 )
@@ -443,7 +443,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                         DSL.val((Integer) null, Integer.class).as("last_active_epoch"),
                         unregisteredRanked.field("unregistered_type", String.class).as("drep_type"),
                         unregisteredRanked.field("unregistered_slot", Long.class).as("order_slot"),
-                        unregisteredRanked.field("unregistered_tx_index", Integer.class).as("order_tx_index"),
+                        unregisteredRanked.field("unregistered_ledger_tx_index", Integer.class).as("order_ledger_tx_index"),
                         unregisteredRanked.field("unregistered_cert_index", Integer.class).as("order_cert_index")
                 )
                 .from(unregisteredRanked)
@@ -467,7 +467,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 .from(allDreps)
                 .orderBy(
                         allDreps.field("order_slot", Long.class).sort(sortOrder),
-                        allDreps.field("order_tx_index", Integer.class).sort(sortOrder),
+                        allDreps.field("order_ledger_tx_index", Integer.class).sort(sortOrder),
                         allDreps.field("order_cert_index", Integer.class).sort(sortOrder),
                         allDrepId.sort(sortOrder)
                 )
@@ -586,7 +586,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                         DREP_REGISTRATION.CRED_TYPE,
                         DSL.rowNumber().over(DSL.partitionBy(DREP_REGISTRATION.DREP_ID)
                                         .orderBy(DREP_REGISTRATION.SLOT.desc(),
-                                                DREP_REGISTRATION.TX_INDEX.desc(),
+                                                DREP_REGISTRATION.LEDGER_TX_INDEX.desc(),
                                                 DREP_REGISTRATION.CERT_INDEX.desc()))
                                 .as("rn")
                 )
@@ -615,7 +615,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                         DREP_REGISTRATION.CRED_TYPE,
                         DSL.rowNumber().over(DSL.partitionBy(DREP_REGISTRATION.DREP_ID)
                                 .orderBy(DREP_REGISTRATION.SLOT.desc(),
-                                        DREP_REGISTRATION.TX_INDEX.desc(),
+                                        DREP_REGISTRATION.LEDGER_TX_INDEX.desc(),
                                         DREP_REGISTRATION.CERT_INDEX.desc()))
                                 .as("rn")
                 )
@@ -642,7 +642,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                         DREP_REGISTRATION.ANCHOR_HASH,
                         DSL.rowNumber().over(DSL.partitionBy(DREP_REGISTRATION.DREP_ID)
                                 .orderBy(DREP_REGISTRATION.SLOT.desc(),
-                                        DREP_REGISTRATION.TX_INDEX.desc(),
+                                        DREP_REGISTRATION.LEDGER_TX_INDEX.desc(),
                                         DREP_REGISTRATION.CERT_INDEX.desc()))
                                 .as("rn")
                 )
@@ -713,7 +713,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 .from(DREP)
                 .where(drepRowMatches(identity));
         var record = query
-                .orderBy(DREP.SLOT.desc(), DREP.TX_INDEX.desc(), DREP.CERT_INDEX.desc())
+                .orderBy(DREP.SLOT.desc(), DREP.LEDGER_TX_INDEX.desc(), DREP.CERT_INDEX.desc())
                 .limit(1)
                 .fetchOne();
         if (record == null) return findDelegationOnlyDRep(identity);
@@ -726,7 +726,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 .from(DREP_REGISTRATION)
                 .where(drepRegistrationMatches(identity))
                 .orderBy(DREP_REGISTRATION.SLOT.desc(),
-                        DREP_REGISTRATION.TX_INDEX.desc(),
+                        DREP_REGISTRATION.LEDGER_TX_INDEX.desc(),
                         DREP_REGISTRATION.CERT_INDEX.desc())
                 .limit(1)
                 .fetchOptional()
@@ -738,7 +738,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 .where(drepRegistrationMatches(identity))
                 .and(DREP_REGISTRATION.TYPE.eq(CertificateType.REG_DREP_CERT.name()))
                 .orderBy(DREP_REGISTRATION.SLOT.asc(),
-                        DREP_REGISTRATION.TX_INDEX.asc(),
+                        DREP_REGISTRATION.LEDGER_TX_INDEX.asc(),
                         DREP_REGISTRATION.CERT_INDEX.asc())
                 .limit(1)
                 .fetchOptional(DREP_REGISTRATION.EPOCH)
@@ -959,33 +959,33 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
         // lookups stay bounded to the requested page.
         var newerInChainOrder = newerDelegation.SLOT.gt(DELEGATION_VOTE.SLOT)
                 .or(newerDelegation.SLOT.eq(DELEGATION_VOTE.SLOT)
-                        .and(newerDelegation.TX_INDEX.gt(DELEGATION_VOTE.TX_INDEX)))
+                        .and(newerDelegation.LEDGER_TX_INDEX.gt(DELEGATION_VOTE.LEDGER_TX_INDEX)))
                 .or(newerDelegation.SLOT.eq(DELEGATION_VOTE.SLOT)
-                        .and(newerDelegation.TX_INDEX.eq(DELEGATION_VOTE.TX_INDEX))
+                        .and(newerDelegation.LEDGER_TX_INDEX.eq(DELEGATION_VOTE.LEDGER_TX_INDEX))
                         .and(newerDelegation.CERT_INDEX.gt(DELEGATION_VOTE.CERT_INDEX)));
         var newerStakeRegistrationInChainOrder = newerStakeRegistration.SLOT.gt(STAKE_REGISTRATION.SLOT)
                 .or(newerStakeRegistration.SLOT.eq(STAKE_REGISTRATION.SLOT)
-                        .and(newerStakeRegistration.TX_INDEX.gt(STAKE_REGISTRATION.TX_INDEX)))
+                        .and(newerStakeRegistration.LEDGER_TX_INDEX.gt(STAKE_REGISTRATION.LEDGER_TX_INDEX)))
                 .or(newerStakeRegistration.SLOT.eq(STAKE_REGISTRATION.SLOT)
-                        .and(newerStakeRegistration.TX_INDEX.eq(STAKE_REGISTRATION.TX_INDEX))
+                        .and(newerStakeRegistration.LEDGER_TX_INDEX.eq(STAKE_REGISTRATION.LEDGER_TX_INDEX))
                         .and(newerStakeRegistration.CERT_INDEX.gt(STAKE_REGISTRATION.CERT_INDEX)));
         var delegationAtOrAfterCurrentRegistration = DELEGATION_VOTE.SLOT.gt(STAKE_REGISTRATION.SLOT)
                 .or(DELEGATION_VOTE.SLOT.eq(STAKE_REGISTRATION.SLOT)
-                        .and(DELEGATION_VOTE.TX_INDEX.gt(STAKE_REGISTRATION.TX_INDEX)))
+                        .and(DELEGATION_VOTE.LEDGER_TX_INDEX.gt(STAKE_REGISTRATION.LEDGER_TX_INDEX)))
                 .or(DELEGATION_VOTE.SLOT.eq(STAKE_REGISTRATION.SLOT)
-                        .and(DELEGATION_VOTE.TX_INDEX.eq(STAKE_REGISTRATION.TX_INDEX))
+                        .and(DELEGATION_VOTE.LEDGER_TX_INDEX.eq(STAKE_REGISTRATION.LEDGER_TX_INDEX))
                         .and(DELEGATION_VOTE.CERT_INDEX.ge(STAKE_REGISTRATION.CERT_INDEX)));
         var newerDRepLifecycleEventInChainOrder = newerDRepLifecycleEvent.SLOT.gt(DREP_REGISTRATION.SLOT)
                 .or(newerDRepLifecycleEvent.SLOT.eq(DREP_REGISTRATION.SLOT)
-                        .and(newerDRepLifecycleEvent.TX_INDEX.gt(DREP_REGISTRATION.TX_INDEX)))
+                        .and(newerDRepLifecycleEvent.LEDGER_TX_INDEX.gt(DREP_REGISTRATION.LEDGER_TX_INDEX)))
                 .or(newerDRepLifecycleEvent.SLOT.eq(DREP_REGISTRATION.SLOT)
-                        .and(newerDRepLifecycleEvent.TX_INDEX.eq(DREP_REGISTRATION.TX_INDEX))
+                        .and(newerDRepLifecycleEvent.LEDGER_TX_INDEX.eq(DREP_REGISTRATION.LEDGER_TX_INDEX))
                         .and(newerDRepLifecycleEvent.CERT_INDEX.gt(DREP_REGISTRATION.CERT_INDEX)));
         var delegationAtOrAfterCurrentDRepRegistration = DELEGATION_VOTE.SLOT.gt(DREP_REGISTRATION.SLOT)
                 .or(DELEGATION_VOTE.SLOT.eq(DREP_REGISTRATION.SLOT)
-                        .and(DELEGATION_VOTE.TX_INDEX.gt(DREP_REGISTRATION.TX_INDEX)))
+                        .and(DELEGATION_VOTE.LEDGER_TX_INDEX.gt(DREP_REGISTRATION.LEDGER_TX_INDEX)))
                 .or(DELEGATION_VOTE.SLOT.eq(DREP_REGISTRATION.SLOT)
-                        .and(DELEGATION_VOTE.TX_INDEX.eq(DREP_REGISTRATION.TX_INDEX))
+                        .and(DELEGATION_VOTE.LEDGER_TX_INDEX.eq(DREP_REGISTRATION.LEDGER_TX_INDEX))
                         .and(DELEGATION_VOTE.CERT_INDEX.ge(DREP_REGISTRATION.CERT_INDEX)));
 
         // Deregistration clears vote delegation. Require the latest stake-registration event to
@@ -1028,7 +1028,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
         var pagedDelegators = dsl.select(
                         DELEGATION_VOTE.ADDRESS.as("address"),
                         DELEGATION_VOTE.SLOT.as("max_slot"),
-                        DELEGATION_VOTE.TX_INDEX.as("max_tx_index"),
+                        DELEGATION_VOTE.LEDGER_TX_INDEX.as("max_ledger_tx_index"),
                         DELEGATION_VOTE.CERT_INDEX.as("max_cert_index")
                 )
                 .from(DELEGATION_VOTE)
@@ -1043,7 +1043,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 ))
                 .orderBy(
                         DELEGATION_VOTE.SLOT.sort(sortOrder),
-                        DELEGATION_VOTE.TX_INDEX.sort(sortOrder),
+                        DELEGATION_VOTE.LEDGER_TX_INDEX.sort(sortOrder),
                         DELEGATION_VOTE.CERT_INDEX.sort(sortOrder)
                 )
                 .limit(count)
@@ -1052,7 +1052,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
 
         var address = pagedDelegators.field("address", String.class);
         var maxSlot = pagedDelegators.field("max_slot", Long.class);
-        var maxTxIndex = pagedDelegators.field("max_tx_index", Integer.class);
+        var maxLedgerTxIndex = pagedDelegators.field("max_ledger_tx_index", Integer.class);
         var maxCertIndex = pagedDelegators.field("max_cert_index", Integer.class);
 
         // Balance snapshots are keyed by address and slot, so this lookup can fetch the latest
@@ -1089,7 +1089,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 .from(pagedDelegators)
                 .orderBy(
                         maxSlot.sort(sortOrder),
-                        maxTxIndex.sort(sortOrder),
+                        maxLedgerTxIndex.sort(sortOrder),
                         maxCertIndex.sort(sortOrder)
                 );
     }
@@ -1158,9 +1158,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
 
     @Override
     public List<DRepRegistration> findDRepUpdates(BFDRepIdentity identity, int page, int count, Order order) {
-        SortField<?> sortField = order == Order.desc
-                ? DREP_REGISTRATION.SLOT.desc()
-                : DREP_REGISTRATION.SLOT.asc();
+        SortOrder sortOrder = order == Order.desc ? SortOrder.DESC : SortOrder.ASC;
         return dsl.select(
                         DREP_REGISTRATION.TX_HASH,
                         DREP_REGISTRATION.CERT_INDEX,
@@ -1175,7 +1173,8 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 )
                 .from(DREP_REGISTRATION)
                 .where(drepRegistrationMatches(identity))
-                .orderBy(sortField)
+                .orderBy(DREP_REGISTRATION.SLOT.sort(sortOrder), DREP_REGISTRATION.LEDGER_TX_INDEX.sort(sortOrder),
+                        DREP_REGISTRATION.CERT_INDEX.sort(sortOrder))
                 .limit(count)
                 .offset(offset(page, count))
                 .fetch()
@@ -1184,9 +1183,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
 
     @Override
     public List<VotingProcedure> findDRepVotes(BFDRepIdentity identity, int page, int count, Order order) {
-        SortField<?> sortField = order == Order.desc
-                ? VOTING_PROCEDURE.SLOT.desc()
-                : VOTING_PROCEDURE.SLOT.asc();
+        SortOrder sortOrder = order == Order.desc ? SortOrder.DESC : SortOrder.ASC;
         var query = dsl.select(
                         VOTING_PROCEDURE.TX_HASH,
                         VOTING_PROCEDURE.IDX,
@@ -1208,7 +1205,8 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
             query = query.and(VOTING_PROCEDURE.VOTER_TYPE.in("DREP_KEY_HASH", "DREP_SCRIPT_HASH"));
         }
         return query
-                .orderBy(sortField)
+                .orderBy(VOTING_PROCEDURE.SLOT.sort(sortOrder), VOTING_PROCEDURE.LEDGER_TX_INDEX.sort(sortOrder),
+                        VOTING_PROCEDURE.IDX.sort(sortOrder))
                 .limit(count)
                 .offset(offset(page, count))
                 .fetch()
@@ -1232,7 +1230,8 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 .from(DREP_REGISTRATION)
                 .where(drepRegistrationMatches(identity))
                 .and(DREP_REGISTRATION.ANCHOR_URL.isNotNull())
-                .orderBy(DREP_REGISTRATION.SLOT.desc())
+                .orderBy(DREP_REGISTRATION.SLOT.desc(), DREP_REGISTRATION.LEDGER_TX_INDEX.desc(),
+                        DREP_REGISTRATION.CERT_INDEX.desc())
                 .limit(1)
                 .fetchOptional()
                 .map(this::toDRepRegistrationDomain);
@@ -1279,7 +1278,7 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
                 .from(GOV_ACTION_PROPOSAL)
                 .orderBy(
                         GOV_ACTION_PROPOSAL.SLOT.sort(sortOrder),
-                        GOV_ACTION_PROPOSAL.TX_INDEX.sort(sortOrder),
+                        GOV_ACTION_PROPOSAL.LEDGER_TX_INDEX.sort(sortOrder),
                         GOV_ACTION_PROPOSAL.IDX.sort(sortOrder)
                 )
                 .limit(count)
@@ -1361,14 +1360,13 @@ public class BFGovernanceStorageReaderImpl implements BFGovernanceStorageReader 
 
     @Override
     public List<VotingProcedure> findProposalVotes(String txHash, int index, int page, int count, Order order) {
-        SortField<?> sortField = order == Order.desc
-                ? VOTING_PROCEDURE.SLOT.desc()
-                : VOTING_PROCEDURE.SLOT.asc();
+        SortOrder sortOrder = order == Order.desc ? SortOrder.DESC : SortOrder.ASC;
         return dsl.select()
                 .from(VOTING_PROCEDURE)
                 .where(VOTING_PROCEDURE.GOV_ACTION_TX_HASH.eq(txHash))
                 .and(VOTING_PROCEDURE.GOV_ACTION_INDEX.eq(index))
-                .orderBy(sortField, VOTING_PROCEDURE.IDX.asc())
+                .orderBy(VOTING_PROCEDURE.SLOT.sort(sortOrder), VOTING_PROCEDURE.LEDGER_TX_INDEX.sort(sortOrder),
+                        VOTING_PROCEDURE.IDX.asc())
                 .limit(count)
                 .offset(offset(page, count))
                 .fetch()

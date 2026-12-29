@@ -18,7 +18,7 @@ public interface PoolStorage {
 
     /**
      * Find the latest registration of a pool that comes before the given certificate in chain order
-     * (slot, then tx index, then cert index). Rows of the certificate itself and of later certificates are ignored,
+     * (slot, then ledger tx index, then cert index). Rows of the certificate itself and of later certificates are ignored,
      * so the answer is the same when a block is processed again after a restart.
      * <p>
      * It is used for every pool registration certificate. Do not answer with {@link #findRecentPoolRegistration}:
@@ -27,11 +27,11 @@ public interface PoolStorage {
      * @param poolId pool id
      * @param maxEpoch max epoch
      * @param slot slot of the certificate
-     * @param txIndex tx index of the certificate
+     * @param ledgerTxIndex ledger tx index of the certificate
      * @param certIndex cert index of the certificate
      * @return the latest earlier registration, if any
      */
-    Optional<Pool> findRecentPoolRegistrationBefore(String poolId, Integer maxEpoch, long slot, int txIndex, int certIndex);
+    Optional<Pool> findRecentPoolRegistrationBefore(String poolId, Integer maxEpoch, long slot, int ledgerTxIndex, int certIndex);
 
     /**
      * Find recent pool update

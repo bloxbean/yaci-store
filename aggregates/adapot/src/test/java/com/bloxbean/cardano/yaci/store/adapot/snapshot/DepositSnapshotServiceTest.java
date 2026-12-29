@@ -48,6 +48,7 @@ class DepositSnapshotServiceTest {
                     address VARCHAR(255),
                     slot BIGINT,
                     tx_index INTEGER,
+                    ledger_tx_index INTEGER,
                     cert_index INTEGER,
                     epoch INTEGER
                 )
@@ -88,10 +89,10 @@ class DepositSnapshotServiceTest {
     void getNetStakeDepositInEpoch_resolvesLegacyDeregistrationFromActiveRegistration() {
         jdbcTemplate.update("""
                 INSERT INTO stake_registration(
-                    tx_hash, type, deposit, address, slot, tx_index, cert_index, epoch)
+                    tx_hash, type, deposit, address, slot, tx_index, ledger_tx_index, cert_index, epoch)
                 VALUES
-                    ('registration', 'STAKE_REGISTRATION', 5000000, 'stake1', 100, 0, 0, 0),
-                    ('legacy-deregistration', 'STAKE_DEREGISTRATION', NULL, 'stake1', 200, 0, 0, 1)
+                    ('registration', 'STAKE_REGISTRATION', 5000000, 'stake1', 100, 0, 0, 0, 0),
+                    ('legacy-deregistration', 'STAKE_DEREGISTRATION', NULL, 'stake1', 200, 0, 0, 0, 1)
                 """);
 
         BigInteger netDeposit = depositSnapshotService.getNetStakeDepositInEpoch(1);
@@ -103,10 +104,10 @@ class DepositSnapshotServiceTest {
     void getNetStakeDepositInEpoch_resolvesLifecycleOrderWithinTransaction() {
         jdbcTemplate.update("""
                 INSERT INTO stake_registration(
-                    tx_hash, type, deposit, address, slot, tx_index, cert_index, epoch)
+                    tx_hash, type, deposit, address, slot, tx_index, ledger_tx_index, cert_index, epoch)
                 VALUES
-                    ('same-tx', 'STAKE_REGISTRATION', 5000000, 'stake1', 200, 3, 0, 1),
-                    ('same-tx', 'STAKE_DEREGISTRATION', NULL, 'stake1', 200, 3, 1, 1)
+                    ('same-tx', 'STAKE_REGISTRATION', 5000000, 'stake1', 200, 3, 3, 0, 1),
+                    ('same-tx', 'STAKE_DEREGISTRATION', NULL, 'stake1', 200, 3, 3, 1, 1)
                 """);
 
         BigInteger netDeposit = depositSnapshotService.getNetStakeDepositInEpoch(1);
@@ -118,10 +119,10 @@ class DepositSnapshotServiceTest {
     void getNetStakeDepositInEpoch_prefersExplicitDeregistrationDeposit() {
         jdbcTemplate.update("""
                 INSERT INTO stake_registration(
-                    tx_hash, type, deposit, address, slot, tx_index, cert_index, epoch)
+                    tx_hash, type, deposit, address, slot, tx_index, ledger_tx_index, cert_index, epoch)
                 VALUES
-                    ('registration', 'STAKE_REGISTRATION', 5000000, 'stake1', 100, 0, 0, 0),
-                    ('explicit-deregistration', 'STAKE_DEREGISTRATION', 7000000, 'stake1', 200, 0, 0, 1)
+                    ('registration', 'STAKE_REGISTRATION', 5000000, 'stake1', 100, 0, 0, 0, 0),
+                    ('explicit-deregistration', 'STAKE_DEREGISTRATION', 7000000, 'stake1', 200, 0, 0, 0, 1)
                 """);
 
         BigInteger netDeposit = depositSnapshotService.getNetStakeDepositInEpoch(1);
@@ -133,10 +134,10 @@ class DepositSnapshotServiceTest {
     void getNetStakeDepositInEpoch_usesProtocolParameterFallbackAndReportsMissingLifecycle() {
         jdbcTemplate.update("""
                 INSERT INTO stake_registration(
-                    tx_hash, type, deposit, address, slot, tx_index, cert_index, epoch)
+                    tx_hash, type, deposit, address, slot, tx_index, ledger_tx_index, cert_index, epoch)
                 VALUES
-                    ('legacy-deregistration-1', 'STAKE_DEREGISTRATION', NULL, 'stake1', 200, 0, 0, 1),
-                    ('legacy-deregistration-2', 'STAKE_DEREGISTRATION', NULL, 'stake2', 201, 0, 0, 1)
+                    ('legacy-deregistration-1', 'STAKE_DEREGISTRATION', NULL, 'stake1', 200, 0, 0, 0, 1),
+                    ('legacy-deregistration-2', 'STAKE_DEREGISTRATION', NULL, 'stake2', 201, 0, 0, 0, 1)
                 """);
         when(depositParamService.getKeyDeposit(1)).thenReturn(BigInteger.valueOf(2_000_000));
 
@@ -156,11 +157,11 @@ class DepositSnapshotServiceTest {
     void getNetStakeDepositInEpoch_doesNotCrossPreviousDeregistrationLifecycle() {
         jdbcTemplate.update("""
                 INSERT INTO stake_registration(
-                    tx_hash, type, deposit, address, slot, tx_index, cert_index, epoch)
+                    tx_hash, type, deposit, address, slot, tx_index, ledger_tx_index, cert_index, epoch)
                 VALUES
-                    ('registration', 'STAKE_REGISTRATION', 5000000, 'stake1', 100, 0, 0, 0),
-                    ('first-deregistration', 'STAKE_DEREGISTRATION', 5000000, 'stake1', 150, 0, 0, 0),
-                    ('second-deregistration', 'STAKE_DEREGISTRATION', NULL, 'stake1', 200, 0, 0, 1)
+                    ('registration', 'STAKE_REGISTRATION', 5000000, 'stake1', 100, 0, 0, 0, 0),
+                    ('first-deregistration', 'STAKE_DEREGISTRATION', 5000000, 'stake1', 150, 0, 0, 0, 0),
+                    ('second-deregistration', 'STAKE_DEREGISTRATION', NULL, 'stake1', 200, 0, 0, 0, 1)
                 """);
         when(depositParamService.getKeyDeposit(1)).thenReturn(BigInteger.valueOf(2_000_000));
 

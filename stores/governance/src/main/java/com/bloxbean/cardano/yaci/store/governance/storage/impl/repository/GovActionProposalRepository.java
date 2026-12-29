@@ -22,7 +22,7 @@ public interface GovActionProposalRepository extends JpaRepository<GovActionProp
 
     Slice<GovActionProposalEntity> findByReturnAddress(String address, Pageable pageable);
 
-    @Query("select ga from GovActionProposalEntity ga where ga.type = :type order by ga.slot desc limit 1")
+    @Query("select ga from GovActionProposalEntity ga where ga.type = :type order by ga.slot desc, ga.ledgerTxIndex desc, ga.index desc limit 1")
     Optional<GovActionProposalEntity> findMostRecentGovActionByType(GovActionType type);
 
     List<GovActionProposalEntity> findByEpoch(Integer epoch);

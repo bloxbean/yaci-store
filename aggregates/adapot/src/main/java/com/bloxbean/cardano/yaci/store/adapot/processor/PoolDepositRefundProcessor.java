@@ -57,7 +57,7 @@ public class PoolDepositRefundProcessor {
             var recentPool = Stream.of(recentPoolUpdate, recentPoolRegistration)
                     .flatMap(Optional::stream)
                     .max(Comparator.comparing(Pool::getSlot)
-                            .thenComparing(Pool::getTxIndex)
+                            .thenComparing(Pool::getLedgerTxIndex)
                             .thenComparing(Pool::getCertIndex))
                     .orElseThrow(() -> new IllegalStateException("No recent pool registration or update found for pool : " + pool.getPoolId()));
 

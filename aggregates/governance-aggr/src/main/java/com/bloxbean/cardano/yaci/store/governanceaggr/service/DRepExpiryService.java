@@ -201,13 +201,13 @@ public class DRepExpiryService {
                         DREP_REGISTRATION.CRED_TYPE,
                         DREP_REGISTRATION.SLOT,
                         DREP_REGISTRATION.EPOCH,
-                        DREP_REGISTRATION.TX_INDEX,
+                        DREP_REGISTRATION.LEDGER_TX_INDEX,
                         DREP_REGISTRATION.CERT_INDEX,
                         DSL.rowNumber()
                                 .over()
                                 .partitionBy(DREP_REGISTRATION.DREP_HASH, DREP_REGISTRATION.CRED_TYPE)
                                 .orderBy(DREP_REGISTRATION.SLOT.desc(),
-                                        DREP_REGISTRATION.TX_INDEX.desc(),
+                                        DREP_REGISTRATION.LEDGER_TX_INDEX.desc(),
                                         DREP_REGISTRATION.CERT_INDEX.desc())
                                 .as("rn")
                 )
@@ -224,7 +224,7 @@ public class DRepExpiryService {
                     ranked.field(DREP_REGISTRATION.CRED_TYPE),
                     ranked.field(DREP_REGISTRATION.SLOT),
                     ranked.field(DREP_REGISTRATION.EPOCH),
-                    ranked.field(DREP_REGISTRATION.TX_INDEX),
+                    ranked.field(DREP_REGISTRATION.LEDGER_TX_INDEX),
                     ranked.field(DREP_REGISTRATION.CERT_INDEX),
                     drepActivityField.cast(Integer.class).as("drep_activity"),
                     protocolMajorVerField.cast(Integer.class).as("protocol_major_ver")
@@ -239,7 +239,7 @@ public class DRepExpiryService {
                     ranked.field(DREP_REGISTRATION.CRED_TYPE),
                     ranked.field(DREP_REGISTRATION.SLOT),
                     ranked.field(DREP_REGISTRATION.EPOCH),
-                    ranked.field(DREP_REGISTRATION.TX_INDEX),
+                    ranked.field(DREP_REGISTRATION.LEDGER_TX_INDEX),
                     ranked.field(DREP_REGISTRATION.CERT_INDEX),
                     EPOCH_PARAM.PARAMS
             )
@@ -255,7 +255,7 @@ public class DRepExpiryService {
             DrepType type = DrepType.valueOf(record.get(DREP_REGISTRATION.CRED_TYPE));
             long registrationSlot = record.get(DREP_REGISTRATION.SLOT);
             int registrationEpoch = record.get(DREP_REGISTRATION.EPOCH);
-            int txIndex = record.get(DREP_REGISTRATION.TX_INDEX);
+            int ledgerTxIndex = record.get(DREP_REGISTRATION.LEDGER_TX_INDEX);
             int certIndex = record.get(DREP_REGISTRATION.CERT_INDEX);
             int drepActivity = 0;
             int protocolMajorVer = 0;
@@ -275,7 +275,7 @@ public class DRepExpiryService {
                 protocolMajorVer = record.get("protocol_major_ver", Integer.class);
             }
 
-            map.put(new Tuple<>(hash, type), new DRepExpiryUtil.DRepRegistrationInfo(registrationSlot, registrationEpoch, drepActivity, protocolMajorVer, txIndex, certIndex));
+            map.put(new Tuple<>(hash, type), new DRepExpiryUtil.DRepRegistrationInfo(registrationSlot, registrationEpoch, drepActivity, protocolMajorVer, ledgerTxIndex, certIndex));
         }
 
         return map;
@@ -302,7 +302,7 @@ public class DRepExpiryService {
 
         var updates = dsl.select(DREP_REGISTRATION.DREP_HASH.as("drep_hash"), DREP_REGISTRATION.CRED_TYPE.as("drep_type"),
                         DREP_REGISTRATION.EPOCH.as("epoch"), DREP_REGISTRATION.SLOT.as("slot"),
-                        DREP_REGISTRATION.TX_INDEX.as("tx_index"), DREP_REGISTRATION.CERT_INDEX.as("event_index"))
+                        DREP_REGISTRATION.LEDGER_TX_INDEX.as("ledger_tx_index"), DREP_REGISTRATION.CERT_INDEX.as("event_index"))
                 .from(DREP_REGISTRATION)
                 .where(DREP_REGISTRATION.TYPE.eq(CertificateType.UPDATE_DREP_CERT.name())
                         .and(DREP_REGISTRATION.EPOCH.le(epoch))
@@ -324,7 +324,7 @@ public class DRepExpiryService {
                                 .when(VoterType.DREP_SCRIPT_HASH.name(), DrepType.SCRIPTHASH.name())
                                 .as("drep_type"),
                         VOTING_PROCEDURE.EPOCH.as("epoch"), VOTING_PROCEDURE.SLOT.as("slot"),
-                        VOTING_PROCEDURE.TX_INDEX.as("tx_index"), VOTING_PROCEDURE.IDX.as("event_index"))
+                        VOTING_PROCEDURE.LEDGER_TX_INDEX.as("ledger_tx_index"), VOTING_PROCEDURE.IDX.as("event_index"))
                 .from(VOTING_PROCEDURE)
                 .where(VOTING_PROCEDURE.EPOCH.le(epoch)).and(DSL.or(voteConditions));
 
@@ -337,7 +337,7 @@ public class DRepExpiryService {
                     interactionSubquery.field("drep_type", String.class),
                     interactionSubquery.field("epoch", Integer.class),
                     interactionSubquery.field("slot", Long.class),
-                    interactionSubquery.field("tx_index", Integer.class),
+                    interactionSubquery.field("ledger_tx_index", Integer.class),
                     interactionSubquery.field("event_index", Integer.class),
                     drepActivityField.cast(Integer.class).as("drep_activity")
             )
@@ -350,7 +350,7 @@ public class DRepExpiryService {
                     interactionSubquery.field("drep_type", String.class),
                     interactionSubquery.field("epoch", Integer.class),
                     interactionSubquery.field("slot", Long.class),
-                    interactionSubquery.field("tx_index", Integer.class),
+                    interactionSubquery.field("ledger_tx_index", Integer.class),
                     interactionSubquery.field("event_index", Integer.class),
                     EPOCH_PARAM.PARAMS
             )
@@ -365,7 +365,7 @@ public class DRepExpiryService {
             DrepType type = DrepType.valueOf(record.get("drep_type", String.class));
             int interactionEpoch = record.get("epoch", Integer.class);
             long slot = record.get("slot", Long.class);
-            int txIndex = record.get("tx_index", Integer.class);
+            int ledgerTxIndex = record.get("ledger_tx_index", Integer.class);
             int eventIndex = record.get("event_index", Integer.class);
             int drepActivity = 0;
 
@@ -384,7 +384,7 @@ public class DRepExpiryService {
 
             var key = new Tuple<>(hash, type);
             map.computeIfAbsent(key, unused -> new ArrayList<>())
-                    .add(new DRepExpiryUtil.DRepInteractionInfo(interactionEpoch, drepActivity, slot, txIndex, eventIndex));
+                    .add(new DRepExpiryUtil.DRepInteractionInfo(interactionEpoch, drepActivity, slot, ledgerTxIndex, eventIndex));
         }
 
         return map;
@@ -581,7 +581,7 @@ public class DRepExpiryService {
             result = dsl.select(
                     GOV_ACTION_PROPOSAL.SLOT,
                     GOV_ACTION_PROPOSAL.EPOCH,
-                    GOV_ACTION_PROPOSAL.TX_INDEX,
+                    GOV_ACTION_PROPOSAL.LEDGER_TX_INDEX,
                     GOV_ACTION_PROPOSAL.IDX,
                     govActionLifetimeField.cast(Integer.class).as("gov_action_lifetime")
             )
@@ -593,7 +593,7 @@ public class DRepExpiryService {
             result = dsl.select(
                     GOV_ACTION_PROPOSAL.SLOT,
                     GOV_ACTION_PROPOSAL.EPOCH,
-                    GOV_ACTION_PROPOSAL.TX_INDEX,
+                    GOV_ACTION_PROPOSAL.LEDGER_TX_INDEX,
                     GOV_ACTION_PROPOSAL.IDX,
                     EPOCH_PARAM.PARAMS
             )
@@ -607,7 +607,7 @@ public class DRepExpiryService {
         for (Record record : result) {
             long slot = record.get(GOV_ACTION_PROPOSAL.SLOT);
             int proposalEpoch = record.get(GOV_ACTION_PROPOSAL.EPOCH);
-            int txIndex = record.get(GOV_ACTION_PROPOSAL.TX_INDEX);
+            int ledgerTxIndex = record.get(GOV_ACTION_PROPOSAL.LEDGER_TX_INDEX);
             int index = record.get(GOV_ACTION_PROPOSAL.IDX);
             int govActionLifetime = 0;
 
@@ -624,7 +624,7 @@ public class DRepExpiryService {
                 govActionLifetime = record.get("gov_action_lifetime", Integer.class);
             }
 
-            proposalInfos.add(new DRepExpiryUtil.ProposalSubmissionInfo(slot, proposalEpoch, govActionLifetime, txIndex, index));
+            proposalInfos.add(new DRepExpiryUtil.ProposalSubmissionInfo(slot, proposalEpoch, govActionLifetime, ledgerTxIndex, index));
         }
 
         return proposalInfos;

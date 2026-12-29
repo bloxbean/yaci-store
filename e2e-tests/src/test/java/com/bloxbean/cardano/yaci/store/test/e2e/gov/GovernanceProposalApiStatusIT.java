@@ -135,6 +135,7 @@ class GovernanceProposalApiStatusIT extends BaseE2ETest {
                 .txHash(syntheticTxHash(syntheticId))
                 .index(0)
                 .txIndex(0)
+                .ledgerTxIndex(0)
                 .slot(1_000_000L + syntheticId)
                 .deposit(BigInteger.valueOf(100_000_000L))
                 .returnAddress(account0.stakeAddress())

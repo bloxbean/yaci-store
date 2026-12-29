@@ -49,6 +49,7 @@ public class GovActionProposalExporter extends AbstractTableExporter {
                     gap.tx_hash,
                     gap.idx,
                     gap.tx_index,
+                    gap.ledger_tx_index,
                     gap.slot,
                     gap.deposit,
                     gap.return_address,

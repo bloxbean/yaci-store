@@ -282,7 +282,7 @@ public class DRepExpiryUtil {
                 EventType.REGISTRATION,
                 registrationInfo.epoch(),
                 registrationInfo.slot(),
-                registrationInfo.txIndex(),
+                registrationInfo.ledgerTxIndex(),
                 registrationInfo.certIndex(),
                 registrationInfo.dRepActivity(),
                 registrationInfo.protocolMajorVersion()));
@@ -291,18 +291,18 @@ public class DRepExpiryUtil {
                 .filter(interaction -> isAfterOrSamePosition(
                         interaction.epoch(),
                         interaction.slot(),
-                        interaction.txIndex(),
+                        interaction.ledgerTxIndex(),
                         interaction.eventIndex(),
                         registrationInfo.epoch(),
                         registrationInfo.slot(),
-                        registrationInfo.txIndex(),
+                        registrationInfo.ledgerTxIndex(),
                         registrationInfo.certIndex()))
                 .filter(interaction -> interaction.epoch() <= evaluatedEpoch)
                 .forEach(interaction -> events.add(new ExpiryEvent(
                         EventType.INTERACTION,
                         interaction.epoch(),
                         interaction.slot(),
-                        interaction.txIndex(),
+                        interaction.ledgerTxIndex(),
                         interaction.eventIndex(),
                         interaction.dRepActivity(),
                         0)));
@@ -313,7 +313,7 @@ public class DRepExpiryUtil {
                         EventType.PROPOSAL,
                         proposal.epoch(),
                         proposal.slot(),
-                        proposal.txIndex(),
+                        proposal.ledgerTxIndex(),
                         proposal.index(),
                         0,
                         0)));
@@ -321,7 +321,7 @@ public class DRepExpiryUtil {
         events.sort(Comparator
                 .comparingInt(ExpiryEvent::epoch)
                 .thenComparingLong(ExpiryEvent::slot)
-                .thenComparingInt(ExpiryEvent::txIndex)
+                .thenComparingInt(ExpiryEvent::ledgerTxIndex)
                 .thenComparingInt(ExpiryEvent::priority)
                 .thenComparingInt(ExpiryEvent::eventIndex));
 
@@ -362,16 +362,16 @@ public class DRepExpiryUtil {
         return activeUntil;
     }
 
-    private static boolean isAfterOrSamePosition(int epoch, long slot, int txIndex, int eventIndex,
-                                                 int otherEpoch, long otherSlot, int otherTxIndex, int otherEventIndex) {
+    private static boolean isAfterOrSamePosition(int epoch, long slot, int ledgerTxIndex, int eventIndex,
+                                                 int otherEpoch, long otherSlot, int otherLedgerTxIndex, int otherEventIndex) {
         if (epoch != otherEpoch) {
             return epoch > otherEpoch;
         }
         if (slot != otherSlot) {
             return slot > otherSlot;
         }
-        if (txIndex != otherTxIndex) {
-            return txIndex > otherTxIndex;
+        if (ledgerTxIndex != otherLedgerTxIndex) {
+            return ledgerTxIndex > otherLedgerTxIndex;
         }
         return eventIndex >= otherEventIndex;
     }
@@ -386,7 +386,7 @@ public class DRepExpiryUtil {
             EventType type,
             int epoch,
             long slot,
-            int txIndex,
+            int ledgerTxIndex,
             int eventIndex,
             int dRepActivity,
             int protocolMajorVersion
@@ -451,7 +451,7 @@ public class DRepExpiryUtil {
      * @param protocolMajorVersion The major protocol version at the time of registration.
      */
     public record DRepRegistrationInfo(long slot, int epoch, int dRepActivity, int protocolMajorVersion,
-                                       int txIndex, int certIndex) {
+                                       int ledgerTxIndex, int certIndex) {
         public DRepRegistrationInfo(long slot, int epoch, int dRepActivity, int protocolMajorVersion) {
             this(slot, epoch, dRepActivity, protocolMajorVersion, 0, 0);
         }
@@ -464,7 +464,7 @@ public class DRepExpiryUtil {
      * @param epoch        The epoch in which the interaction occurred.
      * @param dRepActivity The {@code dRepActivity} value from protocol parameters at the time of registration.
      */
-    public record DRepInteractionInfo(int epoch, int dRepActivity, long slot, int txIndex, int eventIndex) {
+    public record DRepInteractionInfo(int epoch, int dRepActivity, long slot, int ledgerTxIndex, int eventIndex) {
         public DRepInteractionInfo(int epoch, int dRepActivity) {
             this(epoch, dRepActivity, 0, 0, 0);
         }
@@ -477,7 +477,7 @@ public class DRepExpiryUtil {
      * @param epoch             The epoch in which the proposal was submitted.
      * @param govActionLifeTime The {@code govActionLifeTime} value from protocol parameters, the number of epochs the proposal is considered active.
      */
-    public record ProposalSubmissionInfo(long slot, int epoch, int govActionLifeTime, int txIndex, int index) {
+    public record ProposalSubmissionInfo(long slot, int epoch, int govActionLifeTime, int ledgerTxIndex, int index) {
         public ProposalSubmissionInfo(long slot, int epoch, int govActionLifeTime) {
             this(slot, epoch, govActionLifeTime, 0, 0);
         }

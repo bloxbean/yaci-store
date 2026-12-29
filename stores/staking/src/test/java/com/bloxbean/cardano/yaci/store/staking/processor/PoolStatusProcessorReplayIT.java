@@ -141,7 +141,7 @@ class PoolStatusProcessorReplayIT {
         processor.handlePoolRegistration(registration(10_000L, 10, "tx1", 0, 0));
         // Written at the first block of the retire epoch
         poolStorage.save(List.of(Pool.builder()
-                .poolId(POOL).txHash("tx-retire").txIndex(0).certIndex(0)
+                .poolId(POOL).txHash("tx-retire").txIndex(0).ledgerTxIndex(0).certIndex(0)
                 .status(PoolStatusType.RETIRED).amount(DEPOSIT)
                 .epoch(12).retireEpoch(12).registrationSlot(10_000L)
                 .slot(12_000L).blockNumber(120L).blockHash("block-12000").blockTime(12_000L)
@@ -261,7 +261,7 @@ class PoolStatusProcessorReplayIT {
         return PoolRegistration.builder()
                 .poolId(poolId)
                 .txHash(txHash)
-                .txIndex(txIndex)
+                .txIndex(txIndex).ledgerTxIndex(txIndex)
                 .certIndex(certIndex)
                 .slot(slot)
                 .build();

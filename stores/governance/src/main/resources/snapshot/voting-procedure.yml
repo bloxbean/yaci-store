@@ -21,6 +21,10 @@ snapshot-table:
     target-table: voting_procedure
     mode: MAPPED
     columns:
+      # An export from before this column has only NULLs, and no sub-transactions.
+      ledger_tx_index:
+        source: ledger_tx_index
+        converter: "ledger-tx-index"
       id:
         converter: "uuid-v5:tx_hash,voter_type,voter_hash,gov_action_tx_hash,gov_action_index"
       block_time:

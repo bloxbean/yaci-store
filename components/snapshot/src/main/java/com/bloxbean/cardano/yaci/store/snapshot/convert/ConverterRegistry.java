@@ -48,6 +48,10 @@ public class ConverterRegistry {
                 (s, t) -> t.equals("jsonb") || t.equals("json") ? null
                         : "varchar-to-jsonb targets a jsonb column but found " + t));
 
+        // A partition exported before ledger_tx_index existed reads it as NULL. It has no sub-transactions,
+        // so tx_index, which the same tables export, gives the same order.
+        register(new SimpleConverter("ledger-tx-index", src -> "COALESCE(" + src + ", \"tx_index\")", null));
+
         register(new SimpleConverter("null-literal", src -> "NULL", null));
     }
 

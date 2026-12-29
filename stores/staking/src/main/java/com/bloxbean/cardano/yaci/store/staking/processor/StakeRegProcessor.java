@@ -46,6 +46,7 @@ public class StakeRegProcessor {
         for (TxCertificates txCertificates : certificateEvent.getTxCertificatesList()) {
             String txHash = txCertificates.getTxHash();
             int txIndex = txCertificates.getTxIndex();
+            int ledgerTxIndex = txCertificates.getLedgerTxIndex();
             List<Certificate> certificates = txCertificates.getCertificates();
 
             int index = 0;
@@ -70,7 +71,7 @@ public class StakeRegProcessor {
                                     .build();
                         }
                         stakeRegistrationDetail = buildStakeRegistrationDetail(
-                                stakeRegistration, txHash, index, txIndex,
+                                stakeRegistration, txHash, index, txIndex, ledgerTxIndex,
                                 resolveRegistrationDeposit(certificate, eventMetadata.getEpochNumber()), eventMetadata);
 
                         stakeRegDeRegs.add(stakeRegistrationDetail);
@@ -85,7 +86,7 @@ public class StakeRegProcessor {
                                     .build();
                         }
                         stakeRegistrationDetail = buildStakeRegistrationDetail(
-                                stakeDeregistration, txHash, index, txIndex,
+                                stakeDeregistration, txHash, index, txIndex, ledgerTxIndex,
                                 extractDeregistrationDeposit(certificate), eventMetadata);
 
                         stakeRegDeRegs.add(stakeRegistrationDetail);
@@ -102,7 +103,7 @@ public class StakeRegProcessor {
                             stakeDelegation = (StakeDelegation) certificate;
                         }
 
-                        delegation = buildDelegation(stakeDelegation, txHash, index, txIndex, eventMetadata);
+                        delegation = buildDelegation(stakeDelegation, txHash, index, txIndex, ledgerTxIndex, eventMetadata);
                         delegations.add(delegation);
 
                         break;
@@ -128,9 +129,9 @@ public class StakeRegProcessor {
                                     .build();
                         }
 
-                        delegation = buildDelegation(stakeDelegation, txHash, index, txIndex, eventMetadata);
+                        delegation = buildDelegation(stakeDelegation, txHash, index, txIndex, ledgerTxIndex, eventMetadata);
                         stakeRegistrationDetail = buildStakeRegistrationDetail(
-                                stakeRegistration, txHash, index, txIndex,
+                                stakeRegistration, txHash, index, txIndex, ledgerTxIndex,
                                 resolveRegistrationDeposit(certificate, eventMetadata.getEpochNumber()), eventMetadata);
 
                         stakeRegDeRegs.add(stakeRegistrationDetail);
@@ -186,6 +187,7 @@ public class StakeRegProcessor {
                                                                  String txHash,
                                                                  int certIndex,
                                                                  int txIndex,
+                                                                 int ledgerTxIndex,
                                                                  BigInteger deposit,
                                                                  EventMetadata eventMetadata) {
         Address address =
@@ -199,6 +201,7 @@ public class StakeRegProcessor {
                 .txHash(txHash)
                 .certIndex(certIndex)
                 .txIndex(txIndex)
+                .ledgerTxIndex(ledgerTxIndex)
                 .type(CertificateType.STAKE_REGISTRATION)
                 .deposit(deposit)
                 .epoch(eventMetadata.getEpochNumber())
@@ -213,6 +216,7 @@ public class StakeRegProcessor {
                                                                  String txHash,
                                                                  int certIndex,
                                                                  int txIndex,
+                                                                 int ledgerTxIndex,
                                                                  BigInteger deposit,
                                                                  EventMetadata eventMetadata) {
         Address address =
@@ -226,6 +230,7 @@ public class StakeRegProcessor {
                 .txHash(txHash)
                 .certIndex(certIndex)
                 .txIndex(txIndex)
+                .ledgerTxIndex(ledgerTxIndex)
                 .type(CertificateType.STAKE_DEREGISTRATION)
                 .deposit(deposit)
                 .epoch(eventMetadata.getEpochNumber())
@@ -240,6 +245,7 @@ public class StakeRegProcessor {
                                        String txHash,
                                        int certIndex,
                                        int txIndex,
+                                       int ledgerTxIndex,
                                        EventMetadata eventMetadata) {
         Address address =
                 AddressUtil.getRewardAddress(stakeDelegation.getStakeCredential(), eventMetadata.isMainnet());
@@ -252,6 +258,7 @@ public class StakeRegProcessor {
                 .txHash(txHash)
                 .certIndex(certIndex)
                 .txIndex(txIndex)
+                .ledgerTxIndex(ledgerTxIndex)
                 .poolId(stakeDelegation.getStakePoolId().getPoolKeyHash())
                 .epoch(eventMetadata.getEpochNumber())
                 .slot(eventMetadata.getSlot())

@@ -14,6 +14,7 @@ public class ProposalContext {
     GovActionId govActionId;
     Integer maxAllowedVotingEpoch;
     Long proposalSlot;
+    /** Position in the order the ledger applies the block. A sub-transaction comes before its parent. */
     int txIndex;
 
     public GovActionId getPreviousGovActionId() {

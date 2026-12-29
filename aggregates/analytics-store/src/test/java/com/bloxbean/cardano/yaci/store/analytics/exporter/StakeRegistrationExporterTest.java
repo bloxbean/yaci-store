@@ -17,11 +17,11 @@ class StakeRegistrationExporterTest {
         try (var conn = DriverManager.getConnection("jdbc:duckdb:"); var st = conn.createStatement()) {
             st.execute("CREATE SCHEMA source");
             st.execute("CREATE TABLE source.stake_registration(tx_hash VARCHAR, cert_index INTEGER, "
-                    + "tx_index INTEGER, credential VARCHAR, cred_type VARCHAR, type VARCHAR, address VARCHAR, "
+                    + "tx_index INTEGER, ledger_tx_index INTEGER, credential VARCHAR, cred_type VARCHAR, type VARCHAR, address VARCHAR, "
                     + "deposit BIGINT, epoch INTEGER, slot BIGINT, block_hash VARCHAR, block BIGINT, block_time BIGINT)");
             st.execute("INSERT INTO source.stake_registration VALUES "
-                    + "('a',0,0,'c','KEY','STAKE_REGISTRATION','s',3000000,1,10,'h',1,1700000000),"
-                    + "('b',0,0,'c','KEY','STAKE_DEREGISTRATION','s',NULL,1,20,'i',2,1700000001)");
+                    + "('a',0,0,0,'c','KEY','STAKE_REGISTRATION','s',3000000,1,10,'h',1,1700000000),"
+                    + "('b',0,0,0,'c','KEY','STAKE_DEREGISTRATION','s',NULL,1,20,'i',2,1700000001)");
             st.execute("CREATE MACRO postgres_query(db, sql) AS TABLE SELECT * FROM query(sql)");
             String sql = exporter.buildQuery(PartitionValue.ofDate(LocalDate.of(2023, 11, 14)),
                     new SlotRange(10, 30));

@@ -58,6 +58,7 @@ public class GovActionProposalProcessor {
         for (TxGovernance txGovernance : governanceEvent.getTxGovernanceList()) {
             String txHash = txGovernance.getTxHash();
             int txIndex = txGovernance.getTxIndex();
+            int ledgerTxIndex = txGovernance.getLedgerTxIndex();
 
             List<ProposalProcedure> proposalProcedures = txGovernance.getProposalProcedures();
 
@@ -72,6 +73,7 @@ public class GovActionProposalProcessor {
                 govActionProposal.setTxHash(txHash);
                 govActionProposal.setIndex(index++);
                 govActionProposal.setTxIndex(txIndex);
+                govActionProposal.setLedgerTxIndex(ledgerTxIndex);
                 govActionProposal.setType(proposalProcedure.getGovAction().getType());
 
                 if (proposalProcedure.getGovAction() instanceof ParameterChangeAction action) {

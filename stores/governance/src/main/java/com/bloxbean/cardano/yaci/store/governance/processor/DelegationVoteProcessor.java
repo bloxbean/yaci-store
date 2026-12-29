@@ -44,24 +44,25 @@ public class DelegationVoteProcessor {
             String txHash = txCertificates.getTxHash();
             int certIndex = 0;
             int txIndex = txCertificates.getTxIndex();
+            int ledgerTxIndex = txCertificates.getLedgerTxIndex();
 
             for (var certificate : txCertificates.getCertificates()) {
                 DelegationVote delegationVote = switch (certificate.getType()) {
                     case VOTE_DELEG_CERT -> {
                         VoteDelegCert voteDelegCert = (VoteDelegCert) certificate;
-                        yield buildDelegationVote(voteDelegCert.getDrep(), voteDelegCert.getStakeCredential(), txHash, txIndex, certIndex , eventMetadata);
+                        yield buildDelegationVote(voteDelegCert.getDrep(), voteDelegCert.getStakeCredential(), txHash, txIndex, ledgerTxIndex, certIndex , eventMetadata);
                     }
                     case VOTE_REG_DELEG_CERT -> {
                         VoteRegDelegCert voteRegDelegCert = (VoteRegDelegCert) certificate;
-                        yield buildDelegationVote(voteRegDelegCert.getDrep(), voteRegDelegCert.getStakeCredential(), txHash, txIndex, certIndex, eventMetadata);
+                        yield buildDelegationVote(voteRegDelegCert.getDrep(), voteRegDelegCert.getStakeCredential(), txHash, txIndex, ledgerTxIndex, certIndex, eventMetadata);
                     }
                     case STAKE_VOTE_DELEG_CERT -> {
                         StakeVoteDelegCert stakeVoteDelegCert = (StakeVoteDelegCert) certificate;
-                        yield buildDelegationVote(stakeVoteDelegCert.getDrep(), stakeVoteDelegCert.getStakeCredential(), txHash, txIndex, certIndex,eventMetadata);
+                        yield buildDelegationVote(stakeVoteDelegCert.getDrep(), stakeVoteDelegCert.getStakeCredential(), txHash, txIndex, ledgerTxIndex, certIndex,eventMetadata);
                     }
                     case STAKE_VOTE_REG_DELEG_CERT -> {
                         StakeVoteRegDelegCert stakeVoteRegDelegCert = (StakeVoteRegDelegCert) certificate;
-                        yield buildDelegationVote(stakeVoteRegDelegCert.getDrep(), stakeVoteRegDelegCert.getStakeCredential(), txHash,  txIndex, certIndex, eventMetadata);
+                        yield buildDelegationVote(stakeVoteRegDelegCert.getDrep(), stakeVoteRegDelegCert.getStakeCredential(), txHash,  txIndex, ledgerTxIndex, certIndex, eventMetadata);
                     }
                     default -> null;
                 };
@@ -79,12 +80,13 @@ public class DelegationVoteProcessor {
     }
 
     private DelegationVote buildDelegationVote(Drep drep, StakeCredential stakeCredential, String txHash,
-                                               int txIndex, int certIndex, EventMetadata eventMetadata) {
+                                               int txIndex, int ledgerTxIndex, int certIndex, EventMetadata eventMetadata) {
         DelegationVote delegationVote = DelegationVote.builder()
                 .drepHash(drep.getHash())
                 .txHash(txHash)
                 .certIndex(certIndex)
                 .txIndex(txIndex)
+                .ledgerTxIndex(ledgerTxIndex)
                 .slot(eventMetadata.getSlot())
                 .blockNumber(eventMetadata.getBlock())
                 .blockTime(eventMetadata.getBlockTime())

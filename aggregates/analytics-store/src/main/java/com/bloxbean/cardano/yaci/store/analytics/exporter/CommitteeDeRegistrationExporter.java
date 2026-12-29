@@ -49,6 +49,7 @@ public class CommitteeDeRegistrationExporter extends AbstractTableExporter {
                     cd.tx_hash,
                     cd.cert_index,
                     cd.tx_index,
+                    cd.ledger_tx_index,
                     cd.slot,
                     cd.anchor_url,
                     cd.anchor_hash,

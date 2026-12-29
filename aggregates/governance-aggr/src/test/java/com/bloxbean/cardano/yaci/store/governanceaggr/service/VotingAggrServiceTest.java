@@ -5,6 +5,7 @@ import com.bloxbean.cardano.yaci.core.model.certs.StakeCredType;
 import com.bloxbean.cardano.yaci.core.model.governance.GovActionId;
 import com.bloxbean.cardano.yaci.core.model.governance.Vote;
 import com.bloxbean.cardano.yaci.core.model.governance.VoterType;
+import com.bloxbean.cardano.yaci.store.governance.domain.VotingProcedure;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.conf.RenderQuotedNames;
@@ -16,6 +17,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.bloxbean.cardano.yaci.store.adapot.jooq.Tables.EPOCH_STAKE;
@@ -166,17 +168,48 @@ class VotingAggrServiceTest {
                 .build();
     }
 
+    /** The sub-transaction and its parent have the same tx_index, and the sub-transaction's index is higher. */
+    @Test
+    void getVotes_returnTheVoteOfTheParentAfterItsSubTransactions() {
+        for (var voter : List.of(Map.entry(VoterType.STAKING_POOL_KEY_HASH, SPO_HASH), Map.entry(VoterType.DREP_KEY_HASH, DREP_HASH),
+                Map.entry(VoterType.CONSTITUTIONAL_COMMITTEE_HOT_KEY_HASH, COMMITTEE_HASH))) {
+            insertVote("child", Vote.NO, voter.getKey(), voter.getValue(), SNAPSHOT_EPOCH, 100, 0, 0, 1);
+            insertVote("parent", Vote.YES, voter.getKey(), voter.getValue(), SNAPSHOT_EPOCH, 100, 0, 1, 0);
+        }
+
+        assertThat(votingAggrService.getVotesBySPO(SNAPSHOT_EPOCH, List.of(govActionId())))
+                .extracting(VotingProcedure::getTxHash).containsExactly("parent");
+        assertThat(votingAggrService.getVotesByDRep(SNAPSHOT_EPOCH, List.of(govActionId())))
+                .extracting(VotingProcedure::getTxHash).containsExactly("parent");
+        assertThat(votingAggrService.getVotesByCommittee(SNAPSHOT_EPOCH, List.of(govActionId()), List.of(COMMITTEE_HASH)))
+                .extracting(VotingProcedure::getTxHash).containsExactly("parent");
+    }
+
+    @Test
+    void getVotesByDRep_dropsTheVoteOfASubTransactionWhenItsParentUnregistersTheDRep() {
+        insertVote("child", Vote.YES, VoterType.DREP_KEY_HASH, DREP_HASH, SNAPSHOT_EPOCH, 100, 0, 0, 1);
+        insertRegistration("parent", CertificateType.UNREG_DREP_CERT, SNAPSHOT_EPOCH, 100, 0, 1, 0);
+
+        assertThat(votingAggrService.getVotesByDRep(SNAPSHOT_EPOCH, List.of(govActionId()))).isEmpty();
+    }
+
     private void insertVote(String txHash, Vote vote, int epoch, long slot, int txIndex, int index) {
         insertVote(txHash, vote, VoterType.DREP_KEY_HASH, DREP_HASH, epoch, slot, txIndex, index);
     }
 
     private void insertVote(String txHash, Vote vote, VoterType voterType, String voterHash,
                             int epoch, long slot, int txIndex, int index) {
+        insertVote(txHash, vote, voterType, voterHash, epoch, slot, txIndex, txIndex, index);
+    }
+
+    private void insertVote(String txHash, Vote vote, VoterType voterType, String voterHash,
+                            int epoch, long slot, int txIndex, int ledgerTxIndex, int index) {
         dsl.insertInto(VOTING_PROCEDURE)
                 .set(VOTING_PROCEDURE.ID, UUID.randomUUID())
                 .set(VOTING_PROCEDURE.TX_HASH, txHash)
                 .set(VOTING_PROCEDURE.IDX, index)
                 .set(VOTING_PROCEDURE.TX_INDEX, txIndex)
+                .set(VOTING_PROCEDURE.LEDGER_TX_INDEX, ledgerTxIndex)
                 .set(VOTING_PROCEDURE.VOTER_TYPE, voterType.name())
                 .set(VOTING_PROCEDURE.VOTER_HASH, voterHash)
                 .set(VOTING_PROCEDURE.GOV_ACTION_TX_HASH, GOV_ACTION_TX_HASH)
@@ -197,10 +230,15 @@ class VotingAggrServiceTest {
     }
 
     private void insertRegistration(String txHash, CertificateType type, int epoch, long slot, int txIndex, int certIndex) {
+        insertRegistration(txHash, type, epoch, slot, txIndex, txIndex, certIndex);
+    }
+
+    private void insertRegistration(String txHash, CertificateType type, int epoch, long slot, int txIndex, int ledgerTxIndex, int certIndex) {
         dsl.insertInto(DREP_REGISTRATION)
                 .set(DREP_REGISTRATION.TX_HASH, txHash)
                 .set(DREP_REGISTRATION.CERT_INDEX, certIndex)
                 .set(DREP_REGISTRATION.TX_INDEX, txIndex)
+                .set(DREP_REGISTRATION.LEDGER_TX_INDEX, ledgerTxIndex)
                 .set(DREP_REGISTRATION.TYPE, type.name())
                 .set(DREP_REGISTRATION.DREP_HASH, DREP_HASH)
                 .set(DREP_REGISTRATION.CRED_TYPE, StakeCredType.ADDR_KEYHASH.name())
@@ -225,6 +263,7 @@ class VotingAggrServiceTest {
                     tx_hash varchar(64) not null,
                     idx int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     voter_type varchar(50),
                     voter_hash varchar(56),
                     gov_action_tx_hash varchar(64),
@@ -245,6 +284,7 @@ class VotingAggrServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     type varchar(50),
                     deposit bigint,
                     drep_hash varchar(56),

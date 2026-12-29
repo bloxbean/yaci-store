@@ -22,15 +22,18 @@ public interface StakeRegistrationRepository
 
     @Query("select sr.address FROM StakeRegistrationEntity sr WHERE sr.type = 'STAKE_REGISTRATION' " +
             "AND sr.epoch <= :epoch AND NOT EXISTS (SELECT 1 FROM StakeRegistrationEntity sd " +
-            "WHERE sd.address = sr.address AND sd.type = 'STAKE_DEREGISTRATION' AND sd.epoch <= sr.epoch AND sd.slot > sr.slot)")
+            "WHERE sd.address = sr.address AND sd.type = 'STAKE_DEREGISTRATION' AND sd.epoch <= sr.epoch " +
+            "AND (sd.slot > sr.slot OR (sd.slot = sr.slot AND (sd.ledgerTxIndex > sr.ledgerTxIndex " +
+            "OR (sd.ledgerTxIndex = sr.ledgerTxIndex AND sd.certIndex > sr.certIndex)))))")
     Slice<String> findRegisteredStakeAddresses(Integer epoch, Pageable pageable);
 
     @Query("select r from StakeRegistrationEntity r " +
-            "where r.address = :stakeAddress and r.slot <= :slot order by r.slot desc, r.txIndex desc, r.certIndex desc limit 1")
+            "where r.address = :stakeAddress and r.slot <= :slot order by r.slot desc, r.ledgerTxIndex desc, r.certIndex desc limit 1")
     Optional<StakeRegistrationEntity> findRegistrationsByStakeAddress(String stakeAddress, Long slot);
 
     @Query("select r from StakeRegistrationEntity r " +
-            "where r.slot = :slot and r.txIndex = :txIndex and r.certIndex = :certIndex and r.type = 'STAKE_REGISTRATION'")
+            "where r.slot = :slot and r.txIndex = :txIndex and r.certIndex = :certIndex and r.type = 'STAKE_REGISTRATION' " +
+            "order by r.ledgerTxIndex desc limit 1")
     Optional<StakeRegistrationEntity> findRegistrationByPointer(Long slot, int txIndex, int certIndex);
 
     int deleteBySlotGreaterThan(Long slot);

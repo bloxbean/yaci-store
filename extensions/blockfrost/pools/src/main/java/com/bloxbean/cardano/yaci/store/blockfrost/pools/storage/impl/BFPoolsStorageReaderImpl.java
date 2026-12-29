@@ -66,7 +66,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
         int offset = page * count;
         Integer currentEpoch = dsl.select(max(BLOCK.EPOCH)).from(BLOCK).fetchOneInto(Integer.class);
         Field<Integer> rn = rowNumber()
-                .over(partitionBy(POOL.POOL_ID).orderBy(POOL.SLOT.desc(), POOL.TX_INDEX.desc(), POOL.CERT_INDEX.desc()))
+                .over(partitionBy(POOL.POOL_ID).orderBy(POOL.SLOT.desc(), POOL.LEDGER_TX_INDEX.desc(), POOL.CERT_INDEX.desc()))
                 .as("rn");
         Table<?> rankedRetired = dsl.select(
                         POOL.POOL_ID,
@@ -74,7 +74,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                         POOL.RETIRE_EPOCH,
                         POOL.SLOT,
                         POOL.TX_HASH,
-                        POOL.TX_INDEX,
+                        POOL.LEDGER_TX_INDEX,
                         POOL.CERT_INDEX,
                         rn
                 )
@@ -86,7 +86,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                         field(name("ranked_retired", "retire_epoch")).as("retire_epoch"),
                         field(name("ranked_retired", "slot")).as("slot"),
                         field(name("ranked_retired", "tx_hash")).as("tx_hash"),
-                        field(name("ranked_retired", "tx_index")).as("tx_index"),
+                        field(name("ranked_retired", "ledger_tx_index")).as("ledger_tx_index"),
                         field(name("ranked_retired", "cert_index")).as("cert_index")
                 )
                 .from(rankedRetired)
@@ -162,7 +162,8 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                 )
                 .from(POOL_REGISTRATION)
                 .where(POOL_REGISTRATION.POOL_ID.eq(poolIdHex))
-                .orderBy(POOL_REGISTRATION.SLOT.desc())
+                .orderBy(POOL_REGISTRATION.SLOT.desc(), POOL_REGISTRATION.LEDGER_TX_INDEX.desc(),
+                        POOL_REGISTRATION.CERT_INDEX.desc())
                 .limit(1)
                 .fetchOne();
 
@@ -178,14 +179,14 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                 .from(POOL_REGISTRATION)
                 .where(POOL_REGISTRATION.POOL_ID.eq(poolIdHex))
                 .groupBy(POOL_REGISTRATION.TX_HASH)
-                .orderBy(min(POOL_REGISTRATION.SLOT).asc())
+                .orderBy(min(POOL_REGISTRATION.SLOT).asc(), min(POOL_REGISTRATION.LEDGER_TX_INDEX).asc())
                 .fetch(POOL_REGISTRATION.TX_HASH);
 
         List<String> retirementTxHashes = dsl.select(POOL_RETIREMENT.TX_HASH)
                 .from(POOL_RETIREMENT)
                 .where(POOL_RETIREMENT.POOL_ID.eq(poolIdHex))
                 .groupBy(POOL_RETIREMENT.TX_HASH)
-                .orderBy(min(POOL_RETIREMENT.SLOT).asc())
+                .orderBy(min(POOL_RETIREMENT.SLOT).asc(), min(POOL_RETIREMENT.LEDGER_TX_INDEX).asc())
                 .fetch(POOL_RETIREMENT.TX_HASH);
 
         // Fix: block.slot_leader stores the 56-char pool_id hex, not the 64-char vrf_key
@@ -224,12 +225,14 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
     public List<BFPoolUpdate> getPoolUpdates(String poolIdHex, int page, int count, String order) {
         int offset = page * count;
         SortField<?> slotOrder = "desc".equals(order) ? field("slot", Long.class).desc() : field("slot", Long.class).asc();
+        SortField<?> ledgerTxOrder = "desc".equals(order) ? field("ledger_tx_index", Integer.class).desc() : field("ledger_tx_index", Integer.class).asc();
         SortField<?> certOrder = "desc".equals(order) ? field("cert_index", Integer.class).desc() : field("cert_index", Integer.class).asc();
 
         var registrations = dsl.select(
                         POOL_REGISTRATION.TX_HASH.as("tx_hash"),
                         POOL_REGISTRATION.CERT_INDEX.as("cert_index"),
                         POOL_REGISTRATION.SLOT.as("slot"),
+                        POOL_REGISTRATION.LEDGER_TX_INDEX.as("ledger_tx_index"),
                         val("registered").as("action")
                 )
                 .from(POOL_REGISTRATION)
@@ -239,6 +242,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                         POOL_RETIREMENT.TX_HASH.as("tx_hash"),
                         POOL_RETIREMENT.CERT_INDEX.as("cert_index"),
                         POOL_RETIREMENT.SLOT.as("slot"),
+                        POOL_RETIREMENT.LEDGER_TX_INDEX.as("ledger_tx_index"),
                         val("deregistered").as("action")
                 )
                 .from(POOL_RETIREMENT)
@@ -246,7 +250,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
 
         return dsl.select()
                 .from(registrations.unionAll(retirements))
-                .orderBy(slotOrder, certOrder)
+                .orderBy(slotOrder, ledgerTxOrder, certOrder)
                 .limit(count)
                 .offset(offset)
                 .fetch(record -> new BFPoolUpdate(
@@ -265,7 +269,8 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                 )
                 .from(POOL_REGISTRATION)
                 .where(POOL_REGISTRATION.POOL_ID.eq(poolIdHex))
-                .orderBy(POOL_REGISTRATION.SLOT.desc())
+                .orderBy(POOL_REGISTRATION.SLOT.desc(), POOL_REGISTRATION.LEDGER_TX_INDEX.desc(),
+                        POOL_REGISTRATION.CERT_INDEX.desc())
                 .limit(1)
                 .fetchOne();
 
@@ -289,7 +294,8 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
         Record record = dsl.select(POOL_REGISTRATION.RELAYS)
                 .from(POOL_REGISTRATION)
                 .where(POOL_REGISTRATION.POOL_ID.eq(poolIdHex))
-                .orderBy(POOL_REGISTRATION.SLOT.desc())
+                .orderBy(POOL_REGISTRATION.SLOT.desc(), POOL_REGISTRATION.LEDGER_TX_INDEX.desc(),
+                        POOL_REGISTRATION.CERT_INDEX.desc())
                 .limit(1)
                 .fetchOne();
 
@@ -341,7 +347,8 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
         return dsl.select(POOL_REGISTRATION.VRF_KEY)
                 .from(POOL_REGISTRATION)
                 .where(POOL_REGISTRATION.POOL_ID.eq(poolIdHex))
-                .orderBy(POOL_REGISTRATION.SLOT.desc())
+                .orderBy(POOL_REGISTRATION.SLOT.desc(), POOL_REGISTRATION.LEDGER_TX_INDEX.desc(),
+                        POOL_REGISTRATION.CERT_INDEX.desc())
                 .limit(1)
                 .fetchOptional(POOL_REGISTRATION.VRF_KEY);
     }
@@ -351,7 +358,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
         return dsl.select(POOL.STATUS)
                 .from(POOL)
                 .where(POOL.POOL_ID.eq(poolIdHex))
-                .orderBy(POOL.SLOT.desc(), POOL.TX_INDEX.desc(), POOL.CERT_INDEX.desc())
+                .orderBy(POOL.SLOT.desc(), POOL.LEDGER_TX_INDEX.desc(), POOL.CERT_INDEX.desc())
                 .limit(1)
                 .fetchOptional(POOL.STATUS);
     }
@@ -375,6 +382,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
     public List<BFPoolVote> getPoolVotes(String poolIdHex, int page, int count, String order) {
         int offset = page * count;
         SortField<?> slotOrder = "desc".equals(order) ? VOTING_PROCEDURE.SLOT.desc() : VOTING_PROCEDURE.SLOT.asc();
+        SortField<?> ledgerTxOrder = "desc".equals(order) ? VOTING_PROCEDURE.LEDGER_TX_INDEX.desc() : VOTING_PROCEDURE.LEDGER_TX_INDEX.asc();
         SortField<?> idxOrder = "desc".equals(order) ? VOTING_PROCEDURE.IDX.desc() : VOTING_PROCEDURE.IDX.asc();
 
         return dsl.select(
@@ -385,7 +393,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                 .from(VOTING_PROCEDURE)
                 .where(VOTING_PROCEDURE.VOTER_TYPE.eq("STAKING_POOL_KEY_HASH"))
                 .and(VOTING_PROCEDURE.VOTER_HASH.eq(poolIdHex))
-                .orderBy(slotOrder, idxOrder)
+                .orderBy(slotOrder, ledgerTxOrder, idxOrder)
                 .limit(count)
                 .offset(offset)
                 .fetch(record -> new BFPoolVote(
@@ -499,13 +507,13 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                             POOL.RETIRE_EPOCH,
                             POOL.SLOT,
                             POOL.TX_HASH,
-                            POOL.TX_INDEX,
+                            POOL.LEDGER_TX_INDEX,
                             POOL.CERT_INDEX,
                             POOL.REGISTRATION_SLOT
                     )
                     .from(POOL)
                     .where(currentEpoch != null ? POOL.EPOCH.le(currentEpoch) : noCondition())
-                    .orderBy(POOL.POOL_ID.asc(), POOL.SLOT.desc(), POOL.TX_INDEX.desc(), POOL.CERT_INDEX.desc())
+                    .orderBy(POOL.POOL_ID.asc(), POOL.SLOT.desc(), POOL.LEDGER_TX_INDEX.desc(), POOL.CERT_INDEX.desc())
                     .asTable("latest_pools");
 
             Field<String> statusField = field(name("latest_pools", "status"), String.class);
@@ -515,7 +523,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                             field(name("latest_pools", "retire_epoch")).as("retire_epoch"),
                             field(name("latest_pools", "slot")).as("slot"),
                             field(name("latest_pools", "tx_hash")).as("tx_hash"),
-                            field(name("latest_pools", "tx_index")).as("tx_index"),
+                            field(name("latest_pools", "ledger_tx_index")).as("ledger_tx_index"),
                             field(name("latest_pools", "cert_index")).as("cert_index"),
                             field(name("latest_pools", "registration_slot")).as("registration_slot")
                     )
@@ -525,7 +533,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
         }
 
         Field<Integer> rn = rowNumber()
-                .over(partitionBy(POOL.POOL_ID).orderBy(POOL.SLOT.desc(), POOL.TX_INDEX.desc(), POOL.CERT_INDEX.desc()))
+                .over(partitionBy(POOL.POOL_ID).orderBy(POOL.SLOT.desc(), POOL.LEDGER_TX_INDEX.desc(), POOL.CERT_INDEX.desc()))
                 .as("rn");
 
         Table<?> ranked = dsl.select(
@@ -534,7 +542,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                         POOL.RETIRE_EPOCH,
                         POOL.SLOT,
                         POOL.TX_HASH,
-                        POOL.TX_INDEX,
+                        POOL.LEDGER_TX_INDEX,
                         POOL.CERT_INDEX,
                         POOL.REGISTRATION_SLOT,
                         rn
@@ -550,7 +558,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                         field(name("ranked_pools", "retire_epoch")).as("retire_epoch"),
                         field(name("ranked_pools", "slot")).as("slot"),
                         field(name("ranked_pools", "tx_hash")).as("tx_hash"),
-                        field(name("ranked_pools", "tx_index")).as("tx_index"),
+                        field(name("ranked_pools", "ledger_tx_index")).as("ledger_tx_index"),
                         field(name("ranked_pools", "cert_index")).as("cert_index"),
                         field(name("ranked_pools", "registration_slot")).as("registration_slot")
                 )
@@ -576,7 +584,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                     .orderBy(
                             POOL_REGISTRATION.POOL_ID.asc(),
                             POOL_REGISTRATION.SLOT.desc(),
-                            POOL_REGISTRATION.TX_INDEX.desc(),
+                            POOL_REGISTRATION.LEDGER_TX_INDEX.desc(),
                             POOL_REGISTRATION.CERT_INDEX.desc()
                     )
                     .asTable("latest_reg");
@@ -584,7 +592,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
 
         Field<Integer> rn = rowNumber()
                 .over(partitionBy(POOL_REGISTRATION.POOL_ID)
-                        .orderBy(POOL_REGISTRATION.SLOT.desc(), POOL_REGISTRATION.TX_INDEX.desc(), POOL_REGISTRATION.CERT_INDEX.desc()))
+                        .orderBy(POOL_REGISTRATION.SLOT.desc(), POOL_REGISTRATION.LEDGER_TX_INDEX.desc(), POOL_REGISTRATION.CERT_INDEX.desc()))
                 .as("rn");
 
         Table<?> ranked = dsl.select(
@@ -622,24 +630,24 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                             field("DISTINCT ON (pool_id) pool_id", String.class).as("pool_id"),
                             POOL.SLOT.as("slot"),
                             POOL.TX_HASH.as("tx_hash"),
-                            POOL.TX_INDEX.as("tx_index"),
+                            POOL.LEDGER_TX_INDEX.as("ledger_tx_index"),
                             POOL.CERT_INDEX.as("cert_index")
                     )
                     .from(POOL)
                     .where(POOL.STATUS.eq(status))
-                    .orderBy(POOL.POOL_ID.asc(), POOL.SLOT.desc(), POOL.TX_INDEX.desc(), POOL.CERT_INDEX.desc())
+                    .orderBy(POOL.POOL_ID.asc(), POOL.SLOT.desc(), POOL.LEDGER_TX_INDEX.desc(), POOL.CERT_INDEX.desc())
                     .asTable(alias);
         }
 
         Field<Integer> rn = rowNumber()
-                .over(partitionBy(POOL.POOL_ID).orderBy(POOL.SLOT.desc(), POOL.TX_INDEX.desc(), POOL.CERT_INDEX.desc()))
+                .over(partitionBy(POOL.POOL_ID).orderBy(POOL.SLOT.desc(), POOL.LEDGER_TX_INDEX.desc(), POOL.CERT_INDEX.desc()))
                 .as("rn");
 
         Table<?> ranked = dsl.select(
                         POOL.POOL_ID,
                         POOL.SLOT,
                         POOL.TX_HASH,
-                        POOL.TX_INDEX,
+                        POOL.LEDGER_TX_INDEX,
                         POOL.CERT_INDEX,
                         rn
                 )
@@ -651,7 +659,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                         field(name("ranked_" + alias, "pool_id")).as("pool_id"),
                         field(name("ranked_" + alias, "slot")).as("slot"),
                         field(name("ranked_" + alias, "tx_hash")).as("tx_hash"),
-                        field(name("ranked_" + alias, "tx_index")).as("tx_index"),
+                        field(name("ranked_" + alias, "ledger_tx_index")).as("ledger_tx_index"),
                         field(name("ranked_" + alias, "cert_index")).as("cert_index")
                 )
                 .from(ranked)
@@ -821,7 +829,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                     .and(POOL_REGISTRATION.CERT_INDEX.eq(POOL.CERT_INDEX))
                 .where(POOL.POOL_ID.eq(poolIdHex))
                 .and(POOL.STATUS.in("REGISTRATION", "UPDATE"))
-                .orderBy(POOL.ACTIVE_EPOCH.asc(), POOL.SLOT.asc(), POOL.TX_INDEX.asc(), POOL.CERT_INDEX.asc())
+                .orderBy(POOL.ACTIVE_EPOCH.asc(), POOL.SLOT.asc(), POOL.LEDGER_TX_INDEX.asc(), POOL.CERT_INDEX.asc())
                 .fetch(record -> new PoolFeeParam(
                         record.get(POOL.ACTIVE_EPOCH),
                         record.get(POOL_REGISTRATION.COST),
@@ -907,7 +915,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                             DELEGATION.POOL_ID
                     )
                     .from(DELEGATION)
-                    .orderBy(DELEGATION.ADDRESS, DELEGATION.SLOT.desc(), DELEGATION.CERT_INDEX.desc())
+                    .orderBy(DELEGATION.ADDRESS, DELEGATION.SLOT.desc(), DELEGATION.LEDGER_TX_INDEX.desc(), DELEGATION.CERT_INDEX.desc())
                     .asTable("latest_del");
 
             addresses = dsl.select(field(name("latest_del", "address"), String.class))
@@ -925,7 +933,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                             DELEGATION.POOL_ID,
                             rowNumber().over(
                                     partitionBy(DELEGATION.ADDRESS)
-                                            .orderBy(DELEGATION.SLOT.desc(), DELEGATION.CERT_INDEX.desc())
+                                            .orderBy(DELEGATION.SLOT.desc(), DELEGATION.LEDGER_TX_INDEX.desc(), DELEGATION.CERT_INDEX.desc())
                             ).as("rn")
                     )
                     .from(DELEGATION)
@@ -966,27 +974,31 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
         Table<?> currentDelegators = currentDelegatorStateTable();
         Field<String> currentAddressField = field(name("current_delegators", "address"), String.class);
         Field<Long> currentSlotField = field(name("current_delegators", "slot"), Long.class);
+        Field<Integer> currentLedgerTxIndexField = field(name("current_delegators", "ledger_tx_index"), Integer.class);
         Field<Integer> currentCertIndexField = field(name("current_delegators", "cert_index"), Integer.class);
         Field<String> currentPoolIdField = field(name("current_delegators", "pool_id"), String.class);
 
         SortField<?> currentSlotOrder = asc ? currentSlotField.asc() : currentSlotField.desc();
+        SortField<?> currentLedgerTxIndexOrder = asc ? currentLedgerTxIndexField.asc() : currentLedgerTxIndexField.desc();
         SortField<?> currentCertIndexOrder = asc ? currentCertIndexField.asc() : currentCertIndexField.desc();
         SortField<?> currentAddressOrder = asc ? currentAddressField.asc() : currentAddressField.desc();
 
         Table<?> pageDelegators = dsl.select(
                         currentAddressField.as("address"),
                         currentSlotField.as("slot"),
+                        currentLedgerTxIndexField.as("ledger_tx_index"),
                         currentCertIndexField.as("cert_index")
                 )
                 .from(currentDelegators)
                 .where(currentPoolIdField.eq(poolIdHex))
-                .orderBy(currentSlotOrder, currentCertIndexOrder, currentAddressOrder)
+                .orderBy(currentSlotOrder, currentLedgerTxIndexOrder, currentCertIndexOrder, currentAddressOrder)
                 .limit(count)
                 .offset(offset)
                 .asTable("page_delegators");
 
         Field<String> addressField = field(name("page_delegators", "address"), String.class);
         Field<Long> slotField = field(name("page_delegators", "slot"), Long.class);
+        Field<Integer> ledgerTxIndexField = field(name("page_delegators", "ledger_tx_index"), Integer.class);
         Field<Integer> certIndexField = field(name("page_delegators", "cert_index"), Integer.class);
 
         Table<?> rewardTotals = aggregatedAddressAmountTableForAddresses(REWARD, pageDelegators, addressField, "reward_total", "reward_totals");
@@ -1012,6 +1024,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
         Field<BigInteger> liveStakeField = coalesce(currentStakeBalance, EPOCH_STAKE.AMOUNT).as("live_stake");
 
         SortField<?> slotOrder = asc ? slotField.asc() : slotField.desc();
+        SortField<?> ledgerTxIndexOrder = asc ? ledgerTxIndexField.asc() : ledgerTxIndexField.desc();
         SortField<?> certIndexOrder = asc ? certIndexField.asc() : certIndexField.desc();
         SortField<?> addressOrder = asc ? addressField.asc() : addressField.desc();
 
@@ -1039,7 +1052,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                 .on(field(name("instant_reward_totals", "address"), String.class).eq(addressField))
                 .leftJoin(withdrawalTotals)
                 .on(field(name("withdrawal_totals", "address"), String.class).eq(addressField))
-                .orderBy(slotOrder, certIndexOrder, addressOrder)
+                .orderBy(slotOrder, ledgerTxIndexOrder, certIndexOrder, addressOrder)
                 .fetch()
                 .stream()
                 .map(r -> BFPoolDelegatorDto.builder()
@@ -1171,16 +1184,18 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                             field("DISTINCT ON (address) address", String.class).as("address"),
                             DELEGATION.POOL_ID.as("pool_id"),
                             DELEGATION.SLOT.as("slot"),
+                            DELEGATION.LEDGER_TX_INDEX.as("ledger_tx_index"),
                             DELEGATION.CERT_INDEX.as("cert_index")
                     )
                     .from(DELEGATION)
-                    .orderBy(DELEGATION.ADDRESS, DELEGATION.SLOT.desc(), DELEGATION.CERT_INDEX.desc())
+                    .orderBy(DELEGATION.ADDRESS, DELEGATION.SLOT.desc(), DELEGATION.LEDGER_TX_INDEX.desc(), DELEGATION.CERT_INDEX.desc())
                     .asTable("latest_del");
 
             return dsl.select(
                             field(name("latest_del", "address")).as("address"),
                             field(name("latest_del", "pool_id")).as("pool_id"),
                             field(name("latest_del", "slot")).as("slot"),
+                            field(name("latest_del", "ledger_tx_index")).as("ledger_tx_index"),
                             field(name("latest_del", "cert_index")).as("cert_index")
                     )
                     .from(latestDel)
@@ -1191,10 +1206,11 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                         DELEGATION.ADDRESS.as("address"),
                         DELEGATION.POOL_ID.as("pool_id"),
                         DELEGATION.SLOT.as("slot"),
+                        DELEGATION.LEDGER_TX_INDEX.as("ledger_tx_index"),
                         DELEGATION.CERT_INDEX.as("cert_index"),
                         rowNumber().over(
                                 partitionBy(DELEGATION.ADDRESS)
-                                        .orderBy(DELEGATION.SLOT.desc(), DELEGATION.CERT_INDEX.desc())
+                                        .orderBy(DELEGATION.SLOT.desc(), DELEGATION.LEDGER_TX_INDEX.desc(), DELEGATION.CERT_INDEX.desc())
                         ).as("rn")
                 )
                 .from(DELEGATION)
@@ -1204,6 +1220,7 @@ public class BFPoolsStorageReaderImpl implements BFPoolsStorageReader {
                         field(name("ranked_delegation", "address")).as("address"),
                         field(name("ranked_delegation", "pool_id")).as("pool_id"),
                         field(name("ranked_delegation", "slot")).as("slot"),
+                        field(name("ranked_delegation", "ledger_tx_index")).as("ledger_tx_index"),
                         field(name("ranked_delegation", "cert_index")).as("cert_index")
                 )
                 .from(ranked)

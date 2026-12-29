@@ -64,7 +64,7 @@ class PoolStatusProcessorIT {
                 .epoch(RETIRE_EPOCH)
                 .build());
         processor.processPoolRegistrationEvent(new PoolRegistrationEvent(firstBlock, new ArrayList<>(List.of(
-                PoolRegistration.builder().poolId(POOL_ID).txHash("tx3").txIndex(0).certIndex(0).build()))));
+                PoolRegistration.builder().poolId(POOL_ID).txHash("tx3").txIndex(0).ledgerTxIndex(0).certIndex(0).build()))));
         processor.handleCommitEventToProcessPoolStatus(new PreCommitEvent(firstBlock));
 
         assertThat(repository.findAll())
@@ -82,7 +82,7 @@ class PoolStatusProcessorIT {
         return Pool.builder()
                 .poolId(POOL_ID)
                 .txHash(txHash)
-                .txIndex(txIndex)
+                .txIndex(txIndex).ledgerTxIndex(txIndex)
                 .certIndex(0)
                 .status(status)
                 .amount(BigInteger.ZERO)

@@ -16,6 +16,9 @@ import com.bloxbean.cardano.yaci.store.governance.storage.GovActionProposalStora
 import com.bloxbean.cardano.yaci.store.governanceaggr.GovernanceAggrProperties;
 import com.bloxbean.cardano.yaci.store.governanceaggr.storage.GovActionProposalStatusStorage;
 import com.bloxbean.cardano.yaci.store.governanceaggr.storage.impl.mapper.ProposalMapper;
+import com.bloxbean.cardano.yaci.core.model.governance.GovActionType;
+import com.bloxbean.cardano.yaci.store.common.domain.GovActionStatus;
+import com.bloxbean.cardano.yaci.store.governanceaggr.domain.GovActionProposalStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -137,6 +140,97 @@ class DRepDistServiceTest {
         assertThat(newDRepAmount).isEqualTo(1_000L);
     }
 
+    /** The sub-transaction and its parent have the same tx_index, and the sub-transaction's cert_index is higher. */
+    @Test
+    void takeStakeSnapshot_usesTheDelegationOfTheParentAfterItsSubTransactions() {
+        insertDRepRegistration("old-reg", "REG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 1, 1);
+        insertDRepRegistration("new-reg", "REG_DREP_CERT", NEW_DREP, "ADDR_KEYHASH", 1, 1);
+        insertDelegation("child", "stake", OLD_DREP, 20, 0, 1);
+        insertDelegation("parent", "stake", NEW_DREP, 20, 1, 0);
+        insertBalance("stake", 1_000L);
+
+        takeStakeSnapshotAfterBootstrap();
+
+        assertThat(dRepsWithStake()).containsExactly(NEW_DREP);
+    }
+
+    @Test
+    void takeStakeSnapshot_leavesOutADRepTheParentUnregisters() {
+        insertDRepRegistration("child", "REG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 20, 0, 1);
+        insertDRepRegistration("parent", "UNREG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 20, 1, 0);
+        insertDelegation("later", "stake", OLD_DREP, 30, 0);
+        insertBalance("stake", 1_000L);
+
+        takeStakeSnapshotAfterBootstrap();
+
+        assertThat(dRepsWithStake()).isEmpty();
+    }
+
+    @Test
+    void takeStakeSnapshot_countsADelegationOfTheParentToTheDRepItsSubTransactionRegistered() {
+        insertDRepRegistration("child", "REG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 20, 0, 1);
+        insertDelegation("parent", "stake", OLD_DREP, 20, 1, 0);
+        insertBalance("stake", 1_000L);
+
+        takeStakeSnapshotAfterBootstrap();
+
+        assertThat(dRepsWithStake()).containsExactly(OLD_DREP);
+    }
+
+    @Test
+    void takeStakeSnapshot_leavesOutAnAddressTheParentDeregisters() {
+        insertDRepRegistration("old-reg", "REG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 1, 1);
+        insertDelegation("child", "stake", OLD_DREP, 20, 0, 1);
+        jdbcTemplate.update("INSERT INTO stake_registration (tx_hash, cert_index, tx_index, ledger_tx_index, type, address, epoch, slot) "
+                + "VALUES ('parent', 0, 0, 1, 'STAKE_DEREGISTRATION', 'stake', 3, 20)");
+        insertBalance("stake", 1_000L);
+
+        takeStakeSnapshotAfterBootstrap();
+
+        assertThat(dRepsWithStake()).isEmpty();
+    }
+
+    @Test
+    void takeStakeSnapshot_countsADelegationOfTheParentThatRegistersTheDRepAgain() {
+        insertDRepRegistration("old-reg", "REG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 1, 1);
+        insertDRepRegistration("child", "UNREG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 20, 0, 2);
+        insertDRepRegistration("parent", "REG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 20, 1, 0);
+        insertDelegation("parent", "stake", OLD_DREP, 20, 1, 1);
+        insertBalance("stake", 1_000L);
+
+        takeStakeSnapshotAfterBootstrap();
+
+        assertThat(dRepsWithStake()).containsExactly(OLD_DREP);
+    }
+
+    @Test
+    void takeStakeSnapshot_leavesOutADelegationOfTheSubTransactionWhenTheParentRegistersTheDRepAgain() {
+        insertDRepRegistration("child", "REG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 20, 0, 2);
+        insertDelegation("child", "stake", OLD_DREP, 20, 0, 3);
+        insertDRepRegistration("parent", "UNREG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 20, 1, 0);
+        insertDRepRegistration("parent", "REG_DREP_CERT", OLD_DREP, "ADDR_KEYHASH", 20, 1, 1);
+        insertBalance("stake", 1_000L);
+
+        takeStakeSnapshotAfterBootstrap();
+
+        assertThat(dRepsWithStake()).isEmpty();
+    }
+
+    /** Sub-transactions are only in eras after protocol version 9, so the snapshot is taken after the bootstrap phase. */
+    private void takeStakeSnapshotAfterBootstrap() {
+        when(epochParamStorage.getProtocolParams(3)).thenReturn(Optional.of(EpochParam.builder()
+                .epoch(3).params(ProtocolParams.builder().protocolMajorVer(10).build()).build()));
+        when(govActionProposalStatusStorage.findByTypeAndStatusAndEpochLessThan(
+                GovActionType.HARD_FORK_INITIATION_ACTION, GovActionStatus.RATIFIED, 3))
+                .thenReturn(List.of(GovActionProposalStatus.builder().epoch(2).build()));
+
+        dRepDistService.takeStakeSnapshot(4);
+    }
+
+    private List<String> dRepsWithStake() {
+        return jdbcTemplate.queryForList("SELECT drep_hash FROM drep_dist WHERE epoch = 4 AND amount > 0", String.class);
+    }
+
     private void mockCommonDependencies() {
         when(eraService.getEraForEpoch(3)).thenReturn(Era.Conway);
         when(epochParamStorage.getProtocolParams(3)).thenReturn(Optional.of(EpochParam.builder()
@@ -169,6 +263,7 @@ class DRepDistServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     address varchar(255),
                     drep_hash varchar(56),
                     drep_id varchar(255),
@@ -188,6 +283,7 @@ class DRepDistServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     type varchar(50),
                     deposit bigint,
                     drep_hash varchar(56),
@@ -242,6 +338,7 @@ class DRepDistServiceTest {
                     tx_hash varchar(64),
                     cert_index int,
                     tx_index int,
+                    ledger_tx_index int,
                     type varchar(50),
                     address varchar(255),
                     epoch int,
@@ -282,19 +379,27 @@ class DRepDistServiceTest {
     }
 
     private void insertDRepRegistration(String txHash, String type, String drepHash, String credType, long slot, int certIndex) {
+        insertDRepRegistration(txHash, type, drepHash, credType, slot, 0, certIndex);
+    }
+
+    private void insertDRepRegistration(String txHash, String type, String drepHash, String credType, long slot, int ledgerTxIndex, int certIndex) {
         jdbcTemplate.update("""
                 INSERT INTO drep_registration
-                    (tx_hash, cert_index, tx_index, type, deposit, drep_hash, drep_id, cred_type, epoch, slot)
-                VALUES (?, ?, 0, ?, 0, ?, ?, ?, 3, ?)
-                """, txHash, certIndex, type, drepHash, drepHash, credType, slot);
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, type, deposit, drep_hash, drep_id, cred_type, epoch, slot)
+                VALUES (?, ?, 0, ?, ?, 0, ?, ?, ?, 3, ?)
+                """, txHash, certIndex, ledgerTxIndex, type, drepHash, drepHash, credType, slot);
     }
 
     private void insertDelegation(String txHash, String address, String drepHash, long slot, int certIndex) {
+        insertDelegation(txHash, address, drepHash, slot, 0, certIndex);
+    }
+
+    private void insertDelegation(String txHash, String address, String drepHash, long slot, int ledgerTxIndex, int certIndex) {
         jdbcTemplate.update("""
                 INSERT INTO delegation_vote
-                    (tx_hash, cert_index, tx_index, address, drep_hash, drep_id, drep_type, epoch, credential, cred_type, slot)
-                VALUES (?, ?, 0, ?, ?, ?, 'ADDR_KEYHASH', 3, ?, 'ADDR_KEYHASH', ?)
-                """, txHash, certIndex, address, drepHash, drepHash, address, slot);
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, address, drep_hash, drep_id, drep_type, epoch, credential, cred_type, slot)
+                VALUES (?, ?, 0, ?, ?, ?, ?, 'ADDR_KEYHASH', 3, ?, 'ADDR_KEYHASH', ?)
+                """, txHash, certIndex, ledgerTxIndex, address, drepHash, drepHash, address, slot);
     }
 
     private void insertBalance(String address, long amount) {

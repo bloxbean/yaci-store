@@ -1,12 +1,15 @@
 package com.bloxbean.cardano.yaci.store.core.service.publisher;
 
 import com.bloxbean.cardano.yaci.core.model.*;
+import com.bloxbean.cardano.yaci.core.model.certs.PoolRetirement;
 import com.bloxbean.cardano.yaci.core.model.governance.ProposalProcedure;
 import com.bloxbean.cardano.yaci.core.model.governance.VotingProcedures;
 import com.bloxbean.cardano.yaci.helper.model.Transaction;
 import com.bloxbean.cardano.yaci.store.common.config.StoreProperties;
 import com.bloxbean.cardano.yaci.store.common.service.CursorService;
 import com.bloxbean.cardano.yaci.store.events.*;
+import com.bloxbean.cardano.yaci.store.events.domain.TxCertificates;
+import com.bloxbean.cardano.yaci.store.events.domain.TxGovernance;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,6 +33,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -202,6 +206,47 @@ class ShelleyBlockEventPublisherTest {
         assertThat(govEvent).isNotNull();
         assertThat(govEvent.getTxGovernanceList()).hasSize(1);
         assertThat(govEvent.getTxGovernanceList().get(0).getTxHash()).isEqualTo("aaaaaaaaaa9cecf2602f1110e53331a3b305ec668ad57081df98416b30473f5d");
+    }
+
+    /** Block X(invalid){C0}, B{C1, C2}, D: C0 is not applied, X still counts, and the children of B come before B. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPublishCertificatesAndGovernanceOfSubTransactionsInLedgerOrder(boolean parallel) {
+        List<Transaction> transactions = List.of(
+                parentOf("X", true, certificateAndVoteBody("C0")),
+                parentOf("B", false, TransactionBody.builder().txHash("C1").outputs(List.of()).build(), certificateAndVoteBody("C2")),
+                parentOf("D", false));
+
+        if (parallel) {
+            runExecutorsInline();
+            shelleyBlockEventPublisher.publishBlockEventsInParallel(eventMetadata(), mockBlock(), transactions);
+            shelleyBlockEventPublisher.processBlocksInParallel();
+        } else {
+            shelleyBlockEventPublisher.publishBlockEvents(eventMetadata(), mockBlock(), transactions);
+        }
+
+        assertThat(capturePublishedEvent(CertificateEvent.class).getTxCertificatesList())
+                .extracting(TxCertificates::getTxHash, TxCertificates::getTxIndex, TxCertificates::getLedgerTxIndex,
+                        tx -> tx.getCertificates().size())
+                .containsExactly(tuple("C1", 1, 1, 0), tuple("C2", 1, 2, 1), tuple("B", 1, 3, 1), tuple("D", 2, 4, 1));
+        assertThat(capturePublishedEvent(GovernanceEvent.class).getTxGovernanceList())
+                .extracting(TxGovernance::getTxHash, TxGovernance::getTxIndex, TxGovernance::getLedgerTxIndex)
+                .containsExactly(tuple("C2", 1, 2), tuple("B", 1, 3), tuple("D", 2, 4));
+    }
+
+    private Transaction parentOf(String txHash, boolean invalid, TransactionBody... children) {
+        TransactionBody body = certificateAndVoteBody(txHash).toBuilder()
+                .subTransactions(List.of(children).stream()
+                        .map(child -> SubTransaction.builder().body(child).witnesses(emptyWitnesses()).build()).toList())
+                .build();
+        return Transaction.builder().txHash(txHash).body(body).witnesses(emptyWitnesses()).invalid(invalid).build();
+    }
+
+    private TransactionBody certificateAndVoteBody(String txHash) {
+        return TransactionBody.builder().txHash(txHash).outputs(List.of())
+                .certificates(List.of(new PoolRetirement("pool", 30)))
+                .votingProcedures(new VotingProcedures())
+                .build();
     }
 
     @Test

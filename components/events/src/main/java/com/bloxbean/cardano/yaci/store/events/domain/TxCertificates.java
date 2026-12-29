@@ -14,6 +14,15 @@ import java.util.List;
 @Builder
 public class TxCertificates {
     private String txHash;
+    /** Position of the top-level transaction in the block; a sub-transaction has its parent's. */
     private int txIndex;
     private List<Certificate> certificates;
+
+    /** Position in the order the ledger applies the block. A sub-transaction comes before its parent. */
+    private Integer ledgerTxIndex;
+
+    /** Equals txIndex if the event does not set it, as for an event from an older publisher. */
+    public int getLedgerTxIndex() {
+        return ledgerTxIndex != null ? ledgerTxIndex : txIndex;
+    }
 }

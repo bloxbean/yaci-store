@@ -9,6 +9,8 @@ import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -172,6 +174,7 @@ class DRepExpiryServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     type varchar(50),
                     drep_hash varchar(56),
                     cred_type varchar(40),
@@ -187,6 +190,7 @@ class DRepExpiryServiceTest {
                     epoch int,
                     slot bigint,
                     tx_index int,
+                    ledger_tx_index int,
                     idx int
                 )
                 """);
@@ -196,7 +200,8 @@ class DRepExpiryServiceTest {
                     idx int,
                     epoch int,
                     slot bigint,
-                    tx_index int
+                    tx_index int,
+                    ledger_tx_index int
                 )
                 """);
         jdbcTemplate.execute("""
@@ -225,6 +230,64 @@ class DRepExpiryServiceTest {
                 """.formatted(protocolMajorVersion, dRepActivity, govActionLifetime));
     }
 
+    /**
+     * A sub-transaction registers the DRep in its second certificate, and its parent, with the same tx_index, votes,
+     * updates the DRep or submits a proposal at index 0. Epoch 492 is dormant: a PV9 registration stores 492 + 20, a
+     * vote or an update after it takes the dormant epoch off, and a proposal after it adds the dormant epoch.
+     */
+    @ParameterizedTest
+    @CsvSource({"vote, 511", "update, 511", "proposal, 513"})
+    void activeUntilCountsAnActionOfTheParentAfterItsSubTransactionRegisteredTheDRep(String action, int expected) {
+        when(govEpochActivityRepository.findDormantEpochsInEpochRange(492, 492))
+                .thenReturn(Set.of(492));
+        insertEpochParam(492, 9, 20, 60);
+        insertDRepCertificate("child", 1, 0, "REG_DREP_CERT");
+        switch (action) {
+            case "vote" -> jdbcTemplate.update("""
+                    INSERT INTO voting_procedure (voter_hash, voter_type, epoch, slot, tx_index, ledger_tx_index, idx)
+                    VALUES (?, 'DREP_KEY_HASH', 492, 42509000, 0, 1, 0)
+                    """, DREP_HASH);
+            case "update" -> insertDRepCertificate("parent", 0, 1, "UPDATE_DREP_CERT");
+            default -> jdbcTemplate.update("""
+                    INSERT INTO gov_action_proposal (tx_hash, idx, epoch, slot, tx_index, ledger_tx_index)
+                    VALUES ('parent', 0, 492, 42509000, 0, 1)
+                    """);
+        }
+        insertDRepDist(493);
+
+        dRepExpiryService.calculateAndUpdateExpiryForEpoch(493);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT active_until FROM drep_dist WHERE epoch = 493 AND drep_hash = ?",
+                Integer.class, DREP_HASH)).isEqualTo(expected);
+    }
+
+    /** The second sub-transaction submits a proposal before the parent, with the same tx_index, registers the DRep. */
+    @Test
+    void activeUntilIgnoresAProposalOfASubTransactionWhoseParentRegistersTheDRep() {
+        when(govEpochActivityRepository.findDormantEpochsInEpochRange(492, 492))
+                .thenReturn(Set.of(492));
+        insertEpochParam(492, 9, 20, 60);
+        jdbcTemplate.update("""
+                INSERT INTO gov_action_proposal (tx_hash, idx, epoch, slot, tx_index, ledger_tx_index)
+                VALUES ('child2', 0, 492, 42509000, 0, 1)
+                """);
+        insertDRepCertificate("parent", 0, 2, "REG_DREP_CERT");
+        insertDRepDist(493);
+
+        dRepExpiryService.calculateAndUpdateExpiryForEpoch(493);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT active_until FROM drep_dist WHERE epoch = 493 AND drep_hash = ?",
+                Integer.class, DREP_HASH)).isEqualTo(512);
+    }
+
+    private void insertDRepCertificate(String txHash, int certIndex, int ledgerTxIndex, String type) {
+        jdbcTemplate.update("""
+                INSERT INTO drep_registration
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, type, drep_hash, cred_type, epoch, slot)
+                VALUES (?, ?, 0, ?, ?, ?, 'ADDR_KEYHASH', 492, 42509000)
+                """, txHash, certIndex, ledgerTxIndex, type, DREP_HASH);
+    }
+
     private void insertDRepRegistration() {
         // Default fixture: the DRep registers in epoch 493 after the Conway-start
         // proposal, matching the preprod mismatch scenario.
@@ -234,16 +297,16 @@ class DRepExpiryServiceTest {
     private void insertDRepRegistration(int epoch, long slot) {
         jdbcTemplate.update("""
                 INSERT INTO drep_registration
-                    (tx_hash, cert_index, tx_index, type, drep_hash, cred_type, epoch, slot)
-                VALUES ('drep-reg', 0, 0, 'REG_DREP_CERT', ?, 'ADDR_KEYHASH', ?, ?)
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, type, drep_hash, cred_type, epoch, slot)
+                VALUES ('drep-reg', 0, 0, 0, 'REG_DREP_CERT', ?, 'ADDR_KEYHASH', ?, ?)
                 """, DREP_HASH, epoch, slot);
     }
 
     private void insertProposal(String txHash, int epoch, long slot) {
         jdbcTemplate.update("""
                 INSERT INTO gov_action_proposal
-                    (tx_hash, idx, epoch, slot, tx_index)
-                VALUES (?, 0, ?, ?, 0)
+                    (tx_hash, idx, epoch, slot, tx_index, ledger_tx_index)
+                VALUES (?, 0, ?, ?, 0, 0)
                 """, txHash, epoch, slot);
     }
 

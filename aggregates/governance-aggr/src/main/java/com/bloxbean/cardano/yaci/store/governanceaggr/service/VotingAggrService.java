@@ -71,7 +71,7 @@ public class VotingAggrService {
                                 VOTING_PROCEDURE.GOV_ACTION_INDEX
                         ).orderBy(
                                 VOTING_PROCEDURE.SLOT.desc(),
-                                VOTING_PROCEDURE.TX_INDEX.desc(),
+                                VOTING_PROCEDURE.LEDGER_TX_INDEX.desc(),
                                 VOTING_PROCEDURE.IDX.desc()
                         ))
                         .as("vote_rank")
@@ -144,7 +144,7 @@ public class VotingAggrService {
                                 VOTING_PROCEDURE.GOV_ACTION_INDEX
                         ).orderBy(
                                 VOTING_PROCEDURE.SLOT.desc(),
-                                VOTING_PROCEDURE.TX_INDEX.desc(),
+                                VOTING_PROCEDURE.LEDGER_TX_INDEX.desc(),
                                 VOTING_PROCEDURE.IDX.desc()
                         ))
                         .as("vote_rank")
@@ -212,9 +212,9 @@ public class VotingAggrService {
         // https://github.com/IntersectMBO/cardano-ledger/blob/15eee8cb0adfe94f8e26a7057b734b85ff8ee94e/eras/conway/impl/src/Cardano/Ledger/Conway/Rules/Gov.hs#L610-L625
         var unregistrationAtOrAfterVote = dRepUnregistration.SLOT.gt(VOTING_PROCEDURE.SLOT)
                 .or(dRepUnregistration.SLOT.eq(VOTING_PROCEDURE.SLOT)
-                        .and(dRepUnregistration.TX_INDEX.gt(VOTING_PROCEDURE.TX_INDEX)))
+                        .and(dRepUnregistration.LEDGER_TX_INDEX.gt(VOTING_PROCEDURE.LEDGER_TX_INDEX)))
                 .or(dRepUnregistration.SLOT.eq(VOTING_PROCEDURE.SLOT)
-                        .and(dRepUnregistration.TX_INDEX.eq(VOTING_PROCEDURE.TX_INDEX))
+                        .and(dRepUnregistration.LEDGER_TX_INDEX.eq(VOTING_PROCEDURE.LEDGER_TX_INDEX))
                         .and(dRepUnregistration.TX_HASH.eq(VOTING_PROCEDURE.TX_HASH)));
 
         var rankedEffectiveVoteQuery = select(
@@ -231,7 +231,7 @@ public class VotingAggrService {
                                 VOTING_PROCEDURE.GOV_ACTION_INDEX
                         ).orderBy(
                                 VOTING_PROCEDURE.SLOT.desc(),
-                                VOTING_PROCEDURE.TX_INDEX.desc(),
+                                VOTING_PROCEDURE.LEDGER_TX_INDEX.desc(),
                                 VOTING_PROCEDURE.IDX.desc()
                         ))
                         .as("vote_rank")

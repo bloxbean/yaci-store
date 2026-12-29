@@ -33,6 +33,9 @@ public class PoolEntity extends BlockAwareEntity {
     @Column(name = "tx_index")
     private Integer txIndex;
 
+    @Column(name = "ledger_tx_index")
+    private Integer ledgerTxIndex;
+
     @Id
     @Column(name = "slot")
     private Long slot;

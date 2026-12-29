@@ -53,6 +53,7 @@ public class PoolExporter extends AbstractTableExporter {
                     p.tx_hash,
                     p.cert_index,
                     p.tx_index,
+                    p.ledger_tx_index,
                     p.status,
                     p.amount,
                     p.epoch,

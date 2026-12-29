@@ -113,11 +113,11 @@ public class StakeSnapshotService {
                     pool_id,
                     epoch,
                     slot,
-                    tx_index,
+                    ledger_tx_index,
                     cert_index,
                     ROW_NUMBER() OVER (
                         PARTITION BY address
-                        ORDER BY slot DESC, tx_index DESC, cert_index DESC
+                        ORDER BY slot DESC, ledger_tx_index DESC, cert_index DESC
                         ) AS rn,
                      :epoch as mark_epoch    
                 FROM
@@ -176,7 +176,7 @@ public class StakeSnapshotService {
                                      slot,
                                      ROW_NUMBER() OVER (
                                          PARTITION BY pool_id
-                                         ORDER BY slot DESC, tx_index DESC, cert_index DESC
+                                         ORDER BY slot DESC, ledger_tx_index DESC, cert_index DESC
                                          ) AS rn,
                                      :epoch as mark_epoch    
                                  FROM
@@ -257,8 +257,8 @@ public class StakeSnapshotService {
                                               AND sd.epoch <= :epoch
                                               AND (
                                                  sd.slot > d.slot OR
-                                                 (sd.slot = d.slot AND sd.tx_index > d.tx_index) OR
-                                                 (sd.slot = d.slot AND sd.tx_index = d.tx_index AND sd.cert_index > d.cert_index)
+                                                 (sd.slot = d.slot AND sd.ledger_tx_index > d.ledger_tx_index) OR
+                                                 (sd.slot = d.slot AND sd.ledger_tx_index = d.ledger_tx_index AND sd.cert_index > d.cert_index)
                                                  )
                     WHERE
                             d.rn = 1

@@ -49,6 +49,7 @@ public class CommitteeRegistrationExporter extends AbstractTableExporter {
                     cr.tx_hash,
                     cr.cert_index,
                     cr.tx_index,
+                    cr.ledger_tx_index,
                     cr.slot,
                     cr.cold_key,
                     cr.hot_key,

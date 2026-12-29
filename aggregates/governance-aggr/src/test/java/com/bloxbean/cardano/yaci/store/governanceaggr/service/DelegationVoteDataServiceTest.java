@@ -149,6 +149,24 @@ class DelegationVoteDataServiceTest {
         assertThat(addressesWithDefault(DrepType.ABSTAIN)).containsExactly(OTHER_REWARD_ACCOUNT);
     }
 
+    /** The sub-transaction and its parent have the same tx_index, and the sub-transaction's cert_index is higher. */
+    @Test
+    void shouldReturnTheDelegationOfTheParentAfterItsSubTransactions() {
+        delegation(REWARD_ACCOUNT, DrepType.NO_CONFIDENCE, 256, 2_000L, 0, 0, 1);
+        delegation(REWARD_ACCOUNT, DrepType.ABSTAIN, 256, 2_000L, 0, 1, 0);
+
+        assertThat(addressesWithDefault(DrepType.ABSTAIN)).containsExactly(REWARD_ACCOUNT);
+        assertThat(addressesWithDefault(DrepType.NO_CONFIDENCE)).isEmpty();
+    }
+
+    @Test
+    void shouldDropTheDelegationOfASubTransactionWhenItsParentDeregistersTheAccount() {
+        delegation(REWARD_ACCOUNT, DrepType.ABSTAIN, 256, 2_000L, 0, 0, 1);
+        registration(REWARD_ACCOUNT, STAKE_DEREGISTRATION, 256, 2_000L, 0, 1, 0);
+
+        assertThat(addressesWithDefault(DrepType.ABSTAIN)).isEmpty();
+    }
+
     private List<String> addressesWithDefault(DrepType drepType) {
         return delegationVoteDataService
                 .getDelegationVotesByDRepTypeAndAddressList(List.of(REWARD_ACCOUNT, OTHER_REWARD_ACCOUNT), drepType, SNAPSHOT_EPOCH)
@@ -162,14 +180,18 @@ class DelegationVoteDataServiceTest {
     }
 
     private void delegation(String address, DrepType drepType, int epoch, long slot, int txIndex, int certIndex) {
+        delegation(address, drepType, epoch, slot, txIndex, txIndex, certIndex);
+    }
+
+    private void delegation(String address, DrepType drepType, int epoch, long slot, int txIndex, int ledgerTxIndex, int certIndex) {
         boolean virtualDRep = drepType == DrepType.ABSTAIN || drepType == DrepType.NO_CONFIDENCE;
 
         jdbcTemplate.update("""
                 INSERT INTO delegation_vote
-                    (tx_hash, cert_index, tx_index, address, drep_hash, drep_id, drep_type, credential, cred_type, epoch, slot)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ADDR_KEYHASH', ?, ?)
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, address, drep_hash, drep_id, drep_type, credential, cred_type, epoch, slot)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ADDR_KEYHASH', ?, ?)
                 """,
-                txHash("del", slot, txIndex, certIndex), certIndex, txIndex, address,
+                txHash("del", slot, ledgerTxIndex, certIndex), certIndex, txIndex, ledgerTxIndex, address,
                 virtualDRep ? null : DREP, virtualDRep ? null : DREP, drepType.name(),
                 address, epoch, slot);
     }
@@ -179,12 +201,16 @@ class DelegationVoteDataServiceTest {
     }
 
     private void registration(String address, String type, int epoch, long slot, int txIndex, int certIndex) {
+        registration(address, type, epoch, slot, txIndex, txIndex, certIndex);
+    }
+
+    private void registration(String address, String type, int epoch, long slot, int txIndex, int ledgerTxIndex, int certIndex) {
         jdbcTemplate.update("""
                 INSERT INTO stake_registration
-                    (tx_hash, cert_index, tx_index, credential, cred_type, type, address, epoch, slot)
-                VALUES (?, ?, ?, ?, 'ADDR_KEYHASH', ?, ?, ?, ?)
+                    (tx_hash, cert_index, tx_index, ledger_tx_index, credential, cred_type, type, address, epoch, slot)
+                VALUES (?, ?, ?, ?, ?, 'ADDR_KEYHASH', ?, ?, ?, ?)
                 """,
-                txHash("reg", slot, txIndex, certIndex), certIndex, txIndex, address, type, address, epoch, slot);
+                txHash("reg", slot, ledgerTxIndex, certIndex), certIndex, txIndex, ledgerTxIndex, address, type, address, epoch, slot);
     }
 
     private String txHash(String prefix, long slot, int txIndex, int certIndex) {
@@ -197,6 +223,7 @@ class DelegationVoteDataServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int not null,
+                    ledger_tx_index int not null,
                     address varchar(255),
                     drep_hash varchar(56),
                     drep_id varchar(255),
@@ -216,6 +243,7 @@ class DelegationVoteDataServiceTest {
                     tx_hash varchar(64) not null,
                     cert_index int not null,
                     tx_index int,
+                    ledger_tx_index int,
                     credential varchar(56) not null,
                     cred_type varchar(50),
                     type varchar(50),

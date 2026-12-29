@@ -64,6 +64,7 @@ public class ProposalMapper {
                 .txHash(govActionProposal.getTxHash())
                 .index((int) govActionProposal.getIndex())
                 .txIndex(govActionProposal.getTxIndex())
+                .ledgerTxIndex(govActionProposal.getLedgerTxIndex())
                 .anchorUrl(govActionProposal.getAnchorUrl())
                 .anchorHash(govActionProposal.getAnchorHash())
                 .deposit(govActionProposal.getDeposit())

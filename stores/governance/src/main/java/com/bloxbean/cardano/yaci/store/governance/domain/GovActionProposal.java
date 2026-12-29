@@ -3,6 +3,7 @@ package com.bloxbean.cardano.yaci.store.governance.domain;
 import com.bloxbean.cardano.yaci.core.model.governance.GovActionType;
 import com.bloxbean.cardano.yaci.store.common.domain.BlockAwareDomain;
 import com.bloxbean.cardano.yaci.store.common.util.GovUtil;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
@@ -27,6 +28,10 @@ public class GovActionProposal extends BlockAwareDomain {
     private long index;
 
     private int txIndex;
+
+    /** Position in the order the ledger applies the block. A sub-transaction comes before its parent. */
+    @JsonIgnore
+    private Integer ledgerTxIndex;
 
     private Long slot;
 

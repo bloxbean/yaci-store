@@ -53,6 +53,7 @@ public class DRepExporter extends AbstractTableExporter {
                     d.tx_hash,
                     d.cert_index,
                     d.tx_index,
+                    d.ledger_tx_index,
                     d.cert_type,
                     d.status,
                     d.deposit,

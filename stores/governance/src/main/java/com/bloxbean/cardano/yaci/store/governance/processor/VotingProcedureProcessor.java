@@ -50,6 +50,7 @@ public class VotingProcedureProcessor {
                 continue;
             }
             int txIndex = txGovernance.getTxIndex();
+            int ledgerTxIndex = txGovernance.getLedgerTxIndex();
 
             Map<Voter, Map<GovActionId, com.bloxbean.cardano.yaci.core.model.governance.VotingProcedure>>
                     voting = txGovernance.getVotingProcedures().getVoting();
@@ -77,6 +78,7 @@ public class VotingProcedureProcessor {
                     votingProcedure.setVote(votingInfo.getVote());
                     votingProcedure.setTxHash(txGovernance.getTxHash());
                     votingProcedure.setTxIndex(txIndex);
+                    votingProcedure.setLedgerTxIndex(ledgerTxIndex);
                     votingProcedure.setGovActionTxHash(govActionId.getTransactionId());
                     votingProcedure.setGovActionIndex(govActionId.getGov_action_index());
 
