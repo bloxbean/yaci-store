@@ -188,6 +188,15 @@ class SubTransactionGovernanceIT {
         var parent = body("B").proposalProcedures(List.of(proposal())).build();
         publish(List.of(transaction("B", false, List.of(child), parent)), false);
 
+        // Store the sub-transaction's rows last, so that the insertion order cannot give the right answer.
+        var childRows = dsl.selectFrom(GOV_ACTION_PROPOSAL).where(GOV_ACTION_PROPOSAL.TX_HASH.eq("C")).fetch();
+        assertThat(childRows).hasSize(2);
+        dsl.deleteFrom(GOV_ACTION_PROPOSAL).where(GOV_ACTION_PROPOSAL.TX_HASH.eq("C")).execute();
+        childRows.forEach(row -> {
+            row.changed(true);
+            dsl.executeInsert(row);
+        });
+
         assertThat(proposals.findMostRecentGovActionByType(GovActionType.INFO_ACTION).orElseThrow().getTxHash())
                 .isEqualTo("B");
     }
