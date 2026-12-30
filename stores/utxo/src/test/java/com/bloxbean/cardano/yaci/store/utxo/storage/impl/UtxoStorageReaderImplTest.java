@@ -1,6 +1,7 @@
 package com.bloxbean.cardano.yaci.store.utxo.storage.impl;
 
 import com.bloxbean.cardano.yaci.store.common.model.Order;
+import com.bloxbean.cardano.yaci.store.utxo.domain.AddressTransaction;
 import com.bloxbean.cardano.yaci.store.utxo.domain.AssetTransaction;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
@@ -15,6 +16,45 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class UtxoStorageReaderImplTest {
+
+    @ParameterizedTest
+    @EnumSource(Order.class)
+    void addressHistoryOrdersTransactionsByHashWhenPagesSplitASlot(Order order) throws Exception {
+        try (var connection = DriverManager.getConnection("jdbc:h2:mem:address_history;DATABASE_TO_LOWER=TRUE")) {
+            var dsl = DSL.using(connection, SQLDialect.H2);
+            dsl.execute("""
+                    create table address_utxo (
+                        tx_hash varchar(64), output_index int, owner_addr varchar(64),
+                        slot bigint, block bigint, block_time bigint
+                    )
+                    """);
+            dsl.execute("""
+                    create table tx_input (
+                        tx_hash varchar(64), output_index int, spent_tx_hash varchar(64),
+                        spent_at_slot bigint, spent_at_block bigint, spent_block_time bigint
+                    )
+                    """);
+            // Slot 11 spans two pages and includes a spend with no output to this address.
+            dsl.execute("""
+                    insert into address_utxo values
+                        ('f', 0, 'alice', 10, 1, 1000),
+                        ('d', 0, 'alice', 11, 2, 1001),
+                        ('c', 0, 'alice', 11, 2, 1001),
+                        ('a', 0, 'alice', 12, 3, 1002)
+                    """);
+            dsl.execute("insert into tx_input values ('f', 0, 'b', 11, 2, 1001)");
+
+            var reader = new UtxoStorageReaderImpl(null, dsl);
+            var hashes = new ArrayList<String>();
+            for (int page = 0; page < 3; page++) {
+                var rows = reader.findTransactionsByAddress("alice", page, 2, order);
+                assertThat(rows).hasSize(page == 2 ? 1 : 2);
+                hashes.addAll(rows.stream().map(AddressTransaction::getTxHash).toList());
+            }
+            var expected = List.of("f", "b", "c", "d", "a");
+            assertThat(hashes).containsExactlyElementsOf(order == Order.desc ? expected.reversed() : expected);
+        }
+    }
 
     @ParameterizedTest
     @EnumSource(Order.class)

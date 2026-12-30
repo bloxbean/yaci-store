@@ -201,7 +201,8 @@ public class UtxoStorageReaderImpl implements UtxoStorageReader {
         Select<?> combinedTx = addressUtxoTx
                 .union(spentTx);
 
-        // Fetch distinct tx_hash results with pagination and order by slot in descending order
+        // A page can split a slot, so order transactions within it by hash.
+        SortOrder sortOrder = order == Order.desc ? SortOrder.DESC : SortOrder.ASC;
         List<AddressTransaction> result = dsl
                 .selectDistinct(
                         DSL.field("tx_hash", String.class).as("txHash"),
@@ -211,7 +212,8 @@ public class UtxoStorageReaderImpl implements UtxoStorageReader {
                         DSL.field("slot", Long.class).as("slot")
                 )
                 .from(combinedTx.asTable("combined_tx"))
-                .orderBy(order.equals(Order.desc) ? DSL.field("slot").desc() : DSL.field("slot").asc())
+                .orderBy(field(DSL.name("slot")).sort(sortOrder),
+                        field(DSL.name("txHash")).sort(sortOrder))
                 .limit(pageable.getPageSize())
                 .offset((int) pageable.getOffset())
                 .fetchInto(AddressTransaction.class);
