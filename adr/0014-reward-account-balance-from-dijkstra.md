@@ -77,6 +77,8 @@ earlier rewards under the current rule. Rewards that have only withdrawals from 
 - **Existing databases.** An instance that indexed Dijkstra blocks with an earlier version has missed
   deposits and withdrawals. It must roll back to before the fork and sync again. A migration cannot
   restore them. If reward pruning was on, it may also have deleted rewards that still count.
+  Rolling back to the fork does not restore those. Such an instance needs a backup from before the fork, or
+  a sync from before the oldest deleted reward.
 - **Reward table size.** With pruning on, `reward` grows from Dijkstra on. A stored balance per account
   at some epoch would make pruning possible again. That can be a later change.
 - **Snapshots.** A catalog from an earlier version has no `direct_deposit` relation. The export refuses
