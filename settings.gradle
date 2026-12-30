@@ -136,6 +136,11 @@ project(':extensions:assets-ext').projectDir = new File('extensions/assets-ext')
 
 include ':starters:assets-ext-spring-boot-starter'
 
+include ':extensions:dbsync-compat'
+project(':extensions:dbsync-compat').projectDir = new File('extensions/dbsync-compat')
+
+include ':starters:dbsync-compat-spring-boot-starter'
+
 include 'e2e-tests'
 
 // Example apps that embed yaci-store as a library.

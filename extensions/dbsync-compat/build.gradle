@@ -1,0 +1,33 @@
+apply from : "../../publish-common.gradle"
+
+// Testcontainers above the Spring Boot BOM's 1.19.x, which cannot talk to Docker Engine 29+. Test scope only.
+ext['testcontainers.version'] = '1.21.4'
+
+dependencies {
+    api project(":components:common")
+    api project(":components:core")
+    api project(":components:events")
+    api project(":stores:utxo")
+
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.flywaydb:flyway-core'
+    implementation 'org.flywaydb:flyway-database-postgresql'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
+    // The tests bind store.dbsync-compat.* through the starter, as an application does.
+    testImplementation project(':starters:dbsync-compat-spring-boot-starter')
+    testImplementation 'org.testcontainers:postgresql'
+    testImplementation 'org.testcontainers:junit-jupiter'
+    testRuntimeOnly 'org.postgresql:postgresql'
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            pom {
+                name = 'Yaci Store DB-Sync Compat Extension'
+                description = 'Yaci Store DB-Sync Compat Extension - keeps a db-sync compatible schema current from the yaci-store tables'
+            }
+        }
+    }
+}
