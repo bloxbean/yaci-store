@@ -65,6 +65,8 @@ public class TransactionExporter extends AbstractTableExporter {
                     t.epoch,
                     to_timestamp(COALESCE(t.block_time, 0)) as block_time,
                     t.tx_index,
+                    t.parent_tx_hash,
+                    t.sub_tx_index,
                     t.fee,
                     t.invalid,
                     t.network_id,

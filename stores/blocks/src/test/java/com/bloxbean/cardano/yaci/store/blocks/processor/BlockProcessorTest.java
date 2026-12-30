@@ -133,6 +133,24 @@ class BlockProcessorTest {
     }
 
     @Test
+    void subTransactionOutputsAreIncludedOnlyWhenTheParentIsValid() {
+        var child = SubTransaction.builder()
+                .body(TransactionBody.builder().txHash("child")
+                        .outputs(List.of(output(lovelace(4_000_000), token(1)))).build())
+                .build();
+        var valid = outputTransaction("valid", List.of(output(lovelace(5_000_000))), null).toBuilder()
+                .subTransactions(List.of(child, child)).build();
+        var invalid = outputTransaction("invalid", List.of(output(lovelace(9_000_000))), 1_000_000L).toBuilder()
+                .totalCollateral(BigInteger.valueOf(3_000_000)).subTransactions(List.of(child)).build();
+
+        blockProcessor.handleBlockHeaderEvent(blockEvent(List.of(valid, invalid), List.of(1)));
+
+        verify(blockStorage).save(blockArgCaptor.capture());
+        assertThat(blockArgCaptor.getValue().getTotalOutput()).isEqualTo(5_000_000 + 2 * 4_000_000 + 1_000_000);
+        assertThat(blockArgCaptor.getValue().getTotalFees()).isEqualTo(200_000 + 3_000_000);
+    }
+
+    @Test
     void invalidBabbageTransactionIncludesOnlyCollateralReturnLovelace() {
         var body = outputTransaction("invalid", List.of(output(lovelace(48_000_000))), null).toBuilder()
                 .totalCollateral(BigInteger.valueOf(3_000_000))

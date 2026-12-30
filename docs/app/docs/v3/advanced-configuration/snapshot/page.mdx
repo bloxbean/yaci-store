@@ -1182,6 +1182,10 @@ the first group.
   then; days exported before that restore it as NULL and are listed as a limitation. See
   [Widening an exporter](#widening-an-exporter) to re-export them. For a pointer address, the
   column holds the pointer, not a key hash, so it cannot be derived from `stake_address`.
+- **`transaction.parent_tx_hash` and `transaction.sub_tx_index`** are exported from this release on.
+  A catalog exported earlier has no such columns until its next daily `transaction` export adds them,
+  and `snapshot export` refuses until then. Days exported before that restore them as NULL, which is
+  correct for every day before Dijkstra.
 - **`invalid_token`** is exported from this release on, for the rows found on chain (CIP-68,
   CIP-113). A catalog created earlier has no `invalid_token` relation, and `snapshot export` refuses
   until the analytics store has exported it for every past day, which it does on its own; wait for

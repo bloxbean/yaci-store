@@ -38,6 +38,12 @@ public class TxnEntity extends BlockAwareEntity {
     @Column(name = "tx_index")
     private Integer txIndex;
 
+    @Column(name = "parent_tx_hash")
+    private String parentTxHash;
+
+    @Column(name = "sub_tx_index")
+    private Integer subTxIndex;
+
     @Column(name = "epoch")
     private Integer epoch;
 

@@ -57,14 +57,14 @@ public class TransactionStorageReaderImpl implements TransactionStorageReader {
 
     @Override
     public List<Txn> getTransactionsByBlockHash(String blockHash) {
-        return txnEntityRepository.findAllByBlockHash(blockHash)
+        return txnEntityRepository.findAllByBlockHashAndParentTxHashIsNull(blockHash)
                 .stream()
                 .map(mapper::toTxn).collect(Collectors.toList());
     }
 
     @Override
     public List<Txn> getTransactionsByBlockNumber(long blockNumber) {
-        return txnEntityRepository.findAllByBlockNumber(blockNumber)
+        return txnEntityRepository.findAllByBlockNumberAndParentTxHashIsNull(blockNumber)
                 .stream()
                 .map(mapper::toTxn).collect(Collectors.toList());
     }

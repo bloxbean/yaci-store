@@ -91,4 +91,29 @@ class TransactionStorageReaderImplTest {
         assertThat(epoch6Donation).isNull();
 
     }
+
+    @Test
+    void blockTransactions_listOnlyTopLevelTransactions() {
+        transactionStorage.saveAll(List.of(
+                blockTxn("a", 0, null, null),
+                blockTxn("c1", 1, "b", 0),
+                blockTxn("c2", 1, "b", 1),
+                blockTxn("b", 1, null, null),
+                blockTxn("d", 2, null, null)));
+
+        assertThat(transactionStorageReader.getTransactionsByBlockNumber(10))
+                .extracting(Txn::getTxHash).containsExactlyInAnyOrder("a", "b", "d");
+        assertThat(transactionStorageReader.getTransactionsByBlockHash("block10"))
+                .extracting(Txn::getTxHash).containsExactlyInAnyOrder("a", "b", "d");
+
+        Txn child = transactionStorageReader.getTransactionByTxHash("c2").orElseThrow();
+        assertThat(child.getParentTxHash()).isEqualTo("b");
+        assertThat(child.getSubTxIndex()).isEqualTo(1);
+        assertThat(child.getTxIndex()).isEqualTo(1);
+    }
+
+    private static Txn blockTxn(String txHash, int txIndex, String parentTxHash, Integer subTxIndex) {
+        return Txn.builder().txHash(txHash).blockNumber(10L).blockHash("block10").slot(200L)
+                .txIndex(txIndex).parentTxHash(parentTxHash).subTxIndex(subTxIndex).build();
+    }
 }

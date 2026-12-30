@@ -14,6 +14,9 @@ dependencies {
 
     testImplementation project(':starters:spring-boot-starter')
 
+    // SubTransactionRecoveryPostgresIT: the rows of a sub transaction in both stores.
+    testImplementation project(':stores:transaction')
+
     // UnspentUtxoTablePostgresIT: the unspent-table SQL on PostgreSQL (skipped without Docker).
     testImplementation 'org.testcontainers:postgresql'
     testImplementation 'org.testcontainers:junit-jupiter'
