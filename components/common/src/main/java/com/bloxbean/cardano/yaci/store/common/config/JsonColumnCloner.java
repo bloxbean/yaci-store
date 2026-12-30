@@ -49,8 +49,9 @@ public class JsonColumnCloner implements JsonSerializer {
         if (object instanceof Serializable serializable) {
             try {
                 return (T) SerializationHelper.clone(serializable);
-            } catch (RuntimeException e) {
-                //Serializable on the outside but not all the way down: fall back to JSON
+            } catch (RuntimeException | LinkageError e) {
+                //Serializable on the outside but not all the way down: fall back to JSON. In a native image a type
+                //without serialization metadata fails with a LinkageError (MissingReflectionRegistrationError).
             }
         }
 
