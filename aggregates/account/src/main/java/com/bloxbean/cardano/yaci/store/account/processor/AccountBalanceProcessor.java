@@ -27,6 +27,7 @@ import com.bloxbean.cardano.yaci.store.core.annotation.ReadOnly;
 import com.bloxbean.cardano.yaci.store.events.EventMetadata;
 import com.bloxbean.cardano.yaci.store.events.GenesisBalance;
 import com.bloxbean.cardano.yaci.store.events.GenesisBlockEvent;
+import com.bloxbean.cardano.yaci.store.events.RollbackEvent;
 import com.bloxbean.cardano.yaci.store.events.internal.CommitEvent;
 import com.bloxbean.cardano.yaci.store.events.internal.PreCommitEvent;
 import com.bloxbean.cardano.yaci.store.utxo.domain.AddressUtxoEvent;
@@ -74,7 +75,7 @@ public class AccountBalanceProcessor {
 
     private int nAddrBalanceRecordToKeep = 3;
 
-    private Map<Long, AddressUtxoEvent> addressUtxoEventsMap = new ConcurrentHashMap<>();
+    private volatile Map<Long, AddressUtxoEvent> addressUtxoEventsMap = new ConcurrentHashMap<>();
 
     private TransactionTemplate transactionTemplate;
 
@@ -123,15 +124,28 @@ public class AccountBalanceProcessor {
 
     }
 
+    /**
+     * Drops the blocks of a batch that never reached PreCommitEvent. They may not be on the chain after the rollback.
+     */
+    @EventListener
+    public void handleRollback(RollbackEvent rollbackEvent) {
+        addressUtxoEventsMap.clear();
+    }
+
     @EventListener
     @Transactional
     public void handlePostProcessingEvent(PreCommitEvent event) {
         if (!accountStoreProperties.isBalanceAggregationEnabled())
             return;
 
+        //Take the batch out of the field: if this save is still running when a restart starts a new session, it must not
+        //clear the blocks of that session when it ends
+        Map<Long, AddressUtxoEvent> batchEventsMap = addressUtxoEventsMap;
+        addressUtxoEventsMap = new ConcurrentHashMap<>();
+
         try {
             log.info("### Starting account balance calculation upto block: {} ###", event.getMetadata().getBlock());
-            Collection<AddressUtxoEvent> addressUtxoEvents = addressUtxoEventsMap.values();
+            Collection<AddressUtxoEvent> addressUtxoEvents = batchEventsMap.values();
 
             var accountConfigOpt = accountConfigService.getConfig(ConfigIds.LAST_ACCOUNT_BALANCE_PROCESSED_BLOCK);
             Long lastProcessedBlock = accountConfigOpt.map(accountConfigEntity -> accountConfigEntity.getBlock())
@@ -332,7 +346,7 @@ public class AccountBalanceProcessor {
                     event.getMetadata().getBlockHash(), event.getMetadata().getSlot());
             metricCollectorService.collectLastAccountBalanceProcessedBlockMetric(event.getMetadata().getBlock());
         } finally {
-            addressUtxoEventsMap.clear();
+            batchEventsMap.clear();
         }
     }
 
