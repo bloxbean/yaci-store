@@ -97,10 +97,10 @@ Neither affects any balance.
 2. **Should `withdrawal` and `direct_deposit` have `ledger_tx_index`?** A sub-transaction and its parent
    have the same `slot` and `tx_index`, so these columns cannot order their rows. With `ledger_tx_index`, as
    in the certificate and governance tables ([#1528](https://github.com/bloxbean/yaci-store/pull/1528)), an
-   account history could list them in ledger order and page through them reliably. The cost is one more
-   column in both tables and a backfill of `withdrawal`, where rows older than the `tx_index` column have no
-   position to copy. Adding it later is harder: the rows of sub-transactions would then need their position
-   from `transaction`, which can be pruned.
+   account history could list them in ledger order. Stable paging does not need it: `tx_hash` can break the
+   tie. The cost is one more column in both tables and a backfill of `withdrawal`, where rows older than the
+   `tx_index` column have no position to copy. Adding it later is harder: the rows of sub-transactions would
+   then need their position from `transaction`, which can be pruned.
 
 ## Verification
 
