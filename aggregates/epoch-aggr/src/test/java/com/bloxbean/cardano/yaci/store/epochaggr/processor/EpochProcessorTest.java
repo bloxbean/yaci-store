@@ -1,5 +1,6 @@
 package com.bloxbean.cardano.yaci.store.epochaggr.processor;
 
+import com.bloxbean.cardano.yaci.store.common.config.StoreProperties;
 import com.bloxbean.cardano.yaci.store.epochaggr.service.EpochService;
 import com.bloxbean.cardano.yaci.store.events.EventMetadata;
 import com.bloxbean.cardano.yaci.store.events.internal.CommitEvent;
@@ -15,6 +16,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 class EpochProcessorTest {
     @Mock
     private EpochService epochService;
+    @Mock
+    private StoreProperties storeProperties;
 
     @InjectMocks
     private EpochProcessor epochProcessor;
@@ -23,6 +26,16 @@ class EpochProcessorTest {
     void testScheduleEpochDataAggregation() {
         epochProcessor.scheduleEpochDataAggregation();
         Mockito.verify(epochService).aggregateData();
+    }
+
+    /** With Spring AOT, @ReadOnly(false) is evaluated at build time, so the processor can exist in read-only mode. */
+    @Test
+    void testScheduleEpochDataAggregation_inReadOnlyMode_shouldNotAggregate() {
+        Mockito.when(storeProperties.isReadOnlyMode()).thenReturn(true);
+
+        epochProcessor.scheduleEpochDataAggregation();
+
+        Mockito.verifyNoInteractions(epochService);
     }
 
     @Test

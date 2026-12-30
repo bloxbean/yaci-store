@@ -3,6 +3,7 @@ dependencies {
     api project(":components:core")
 
     compileOnly project(":aggregates:account")
+    testImplementation project(":aggregates:account")
 }
 
 publishing {
