@@ -23,6 +23,11 @@ snapshot-table:
   import:
     target-table: cip113_registry_node
     mode: MAPPED
+    columns:
+      # An export from before this column has only NULLs. tx_index is the same without sub-transactions.
+      ledger_tx_index:
+        source: ledger_tx_index
+        converter: "ledger-tx-index"
     ignore-source-columns: [block_date, date]
     batch-boundary: FILE_SET
     batch-size: 64

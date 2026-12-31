@@ -20,15 +20,15 @@ import java.util.Optional;
 public interface Cip113RegistryNodeRepository extends JpaRepository<Cip113RegistryNode, Cip113RegistryNodeId> {
 
     /**
-     * The current node of a key in the given registries: the latest by slot, then by transaction index, then by output
+     * The current node of a key in the given registries: the latest by slot, then by ledger position, then by output
      * index (two registries can each hold a node of the key in the same transaction).
      */
-    Optional<Cip113RegistryNode> findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescTxIndexDescOutputIndexDesc(
+    Optional<Cip113RegistryNode> findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescLedgerTxIndexDescOutputIndexDesc(
             String key, Collection<String> registryPolicyIds);
 
     /**
      * The latest versions of each of the keys in the given registries: the highest slot, then the highest
-     * {@code tx_index} within that slot. Within one registry a node is in at most one output per transaction (it holds
+     * {@code ledger_tx_index} within that slot. Within one registry a node is in at most one output per transaction (it holds
      * the one NFT of its key), so a key has one row, unless two registries each hold a node of it in that transaction;
      * the caller then takes the highest {@code output_index}, as the single lookup does.
      */
@@ -36,7 +36,7 @@ public interface Cip113RegistryNodeRepository extends JpaRepository<Cip113Regist
             "WHERE e.key IN :keys AND e.registryPolicyId IN :registries " +
             "AND e.slot = (SELECT MAX(e2.slot) FROM Cip113RegistryNode e2 " +
             "WHERE e2.key = e.key AND e2.registryPolicyId IN :registries) " +
-            "AND e.txIndex = (SELECT MAX(e3.txIndex) FROM Cip113RegistryNode e3 " +
+            "AND e.ledgerTxIndex = (SELECT MAX(e3.ledgerTxIndex) FROM Cip113RegistryNode e3 " +
             "WHERE e3.key = e.key AND e3.slot = e.slot AND e3.registryPolicyId IN :registries)")
     List<Cip113RegistryNode> findLatestByKeys(@Param("keys") Collection<String> keys,
                                               @Param("registries") Collection<String> registryPolicyIds);

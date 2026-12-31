@@ -124,7 +124,8 @@ public class Cip68Processor {
         List<TxInputOutput> withReferenceNft = new ArrayList<>();
         for (TxInputOutput txIo : addressUtxoEvent.getTxInputOutputs()) {
             if (hasReferenceNftOutput(txIo)) {
-                withReferenceNft.add(new TxInputOutput(txIo.getTxHash(), List.of(), txIo.getOutputs()));
+                withReferenceNft.add(new TxInputOutput(txIo.getTxHash(), List.of(), txIo.getOutputs(),
+                        txIo.getLedgerTxIndex()));
             }
         }
         if (!withReferenceNft.isEmpty()) {
@@ -210,7 +211,7 @@ public class Cip68Processor {
 
             for (AddressUtxo output : txIo.getOutputs()) {
                 try {
-                    indexOutput(output, assetUnitsInTx, slot, entities, indexedInBlock);
+                    indexOutput(output, assetUnitsInTx, slot, txIo.getLedgerTxIndex(), entities, indexedInBlock);
                 } catch (RuntimeException e) {
                     skipOutput(output, slot, e);
                 }
@@ -222,8 +223,8 @@ public class Cip68Processor {
         }
     }
 
-    private void indexOutput(AddressUtxo output, Set<String> assetUnitsInTx, Long slot, List<Cip68Metadata> entities,
-                             Set<String> indexedInBlock) {
+    private void indexOutput(AddressUtxo output, Set<String> assetUnitsInTx, Long slot, Integer ledgerTxIndex,
+                             List<Cip68Metadata> entities, Set<String> indexedInBlock) {
         List<Amt> refNfts = cip68TokenService.extractReferenceNfts(output);
         SharedDatum shared = null;
         if (refNfts.size() > 1 && !cip68DatumParser.hasNestedMetadata(output.getInlineDatum())) {
@@ -235,6 +236,7 @@ public class Cip68Processor {
             // one reference NFT failing must not take the others of the output with it: only that one is skipped
             try {
                 toEntity(output, refNft, assetUnitsInTx, slot, shared, indexedInBlock).ifPresent(entity -> {
+                    entity.setLedgerTxIndex(ledgerTxIndex);
                     entities.add(entity);
                     indexedInBlock.add(refNft.toUnit());
                 });

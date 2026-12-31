@@ -83,13 +83,13 @@ public class Cip68TokenService {
      * labels across its history (the per-row label reflects whichever user-token prefix was
      * co-minted in that transaction, or was guessed from the datum), so the truthful latest metadata is
      * "max slot for this reference NFT, regardless of label" — see
-     * {@link Cip68MetadataRepository#findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc}.
+     * {@link Cip68MetadataRepository#findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc}.
      * The label of the token asked for decides what CIP-68 requires of it and whether its image is its logo.
      *
      * @param label the label of the token asked for: {@code 333} (FT) or {@code 444} (RFT)
      */
     public Optional<FungibleTokenMetadata> findSubject(String policyId, String assetName, int label, List<String> properties) {
-        return metadataReferenceNftRepository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(
+        return metadataReferenceNftRepository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(
                         policyId, assetName)
                 .map(referenceNft -> toFungibleTokenMetadata(referenceNft, label, properties));
     }

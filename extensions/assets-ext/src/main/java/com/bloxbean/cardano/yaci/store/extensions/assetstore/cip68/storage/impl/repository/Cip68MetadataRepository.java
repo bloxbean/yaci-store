@@ -36,7 +36,7 @@ public interface Cip68MetadataRepository extends JpaRepository<Cip68Metadata, Ci
      * later updates happened to be co-minted alongside a 222-prefixed NFT will have its newest
      * row stored under label 222). Filtering by label here would silently return stale metadata.
      */
-    Optional<Cip68Metadata> findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(
+    Optional<Cip68Metadata> findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(
             String policyId, String assetName);
 
     /** Whether any datum of this reference NFT is stored, whatever its label. */
@@ -71,7 +71,7 @@ public interface Cip68MetadataRepository extends JpaRepository<Cip68Metadata, Ci
      * (MySQL's default), {@code aabb...} and {@code AABB...} are distinct keys but match the same row; in one query the
      * ranking returns it once, but keys in two queries would return it twice, so rows are kept once per stored pair.
      * <p>
-     * No label filter — see {@link #findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc} for why.
+     * No label filter — see {@link #findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc} for why.
      *
      * @param concatenatedKeys {@code policy_id || asset_name} keys (reference-NFT asset names); keys shorter than a
      *                         policy ID are skipped
@@ -110,7 +110,7 @@ public interface Cip68MetadataRepository extends JpaRepository<Cip68Metadata, Ci
      * PostgreSQL, H2, and MySQL 8+.
      */
     @Query(value = "SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY policy_id, asset_name " +
-            "ORDER BY slot DESC, tx_index DESC) AS rn FROM cip68_metadata " +
+            "ORDER BY slot DESC, ledger_tx_index DESC) AS rn FROM cip68_metadata " +
             "WHERE policy_id IN (:policyIds) AND asset_name IN (:assetNames) " +
             "AND CONCAT(policy_id, asset_name) IN (:concatenatedKeys)) ranked WHERE rn = 1",
             nativeQuery = true)

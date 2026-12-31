@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest(properties = {
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=none",
-        "spring.sql.init.schema-locations=classpath:db/store/h2/V0_1700_1__init.sql,classpath:db/store/h2/V0_1700_2__validation_errors.sql"
+        "spring.sql.init.schema-locations=classpath*:db/store/h2/V0_1700_*.sql"
 })
 @DisplayName("Cip68RollbackProcessor on H2")
 class Cip68RollbackProcessorH2IT {
@@ -194,6 +194,7 @@ class Cip68RollbackProcessorH2IT {
     private void save(String policyId, long slot, String txHash, int txIndex, String name) {
         repository.save(Cip68Metadata.builder()
                 .policyId(policyId).assetName(REF_NFT_ASSET_NAME).slot(slot).txHash(txHash).txIndex(txIndex)
+                .ledgerTxIndex(txIndex)
                 .label(333).version(1L).datum("00").name(name).lastSyncedAt(LocalDateTime.now())
                 .build());
         entityManager.flush();
@@ -201,7 +202,7 @@ class Cip68RollbackProcessorH2IT {
     }
 
     private java.util.Optional<Cip68Metadata> latest(String policyId) {
-        return repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(policyId, REF_NFT_ASSET_NAME);
+        return repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(policyId, REF_NFT_ASSET_NAME);
     }
 
     private List<Long> slots() {
@@ -223,7 +224,7 @@ class Cip68RollbackProcessorH2IT {
 
         return AddressUtxoEvent.builder()
                 .metadata(EventMetadata.builder().slot(slot).build())
-                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(utxo)).build()))
+                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(utxo)).ledgerTxIndex(0).build()))
                 .build();
     }
 

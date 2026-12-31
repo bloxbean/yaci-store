@@ -221,16 +221,17 @@ class ColumnPlannerTest {
                 .byId("cip68-metadata").orElseThrow();
         // Column types as DuckLake records them for Cip68MetadataExporter's query
         Map<String, String> exported = source("policy_id", "varchar", "asset_name", "varchar",
-                "slot", "int64", "tx_hash", "varchar", "tx_index", "int32", "label", "int32",
+                "slot", "int64", "tx_hash", "varchar", "tx_index", "int32",
+                "ledger_tx_index", "int32", "label", "int32",
                 "name", "varchar", "description", "varchar", "ticker", "varchar", "url", "varchar",
                 "decimals", "int64", "logo", "varchar", "image", "varchar", "media_type", "varchar",
                 "version", "int64", "datum", "varchar", "properties", "varchar",
                 "validation_errors", "varchar",
                 "last_synced_at", "timestamp", "block_date", "date", "date", "date");
-        // V0_1700_1__init.sql, with V0_1700_2__validation_errors.sql
+        // V0_1700_1__init.sql, with V0_1700_2__validation_errors.sql and V0_1700_5__add_ledger_tx_index.sql
         Map<String, String> columns = source("policy_id", "character varying(56)",
                 "asset_name", "character varying(64)", "slot", "bigint", "tx_hash", "character varying(64)",
-                "tx_index", "integer", "label", "integer", "name", "text",
+                "tx_index", "integer", "ledger_tx_index", "integer", "label", "integer", "name", "text",
                 "description", "text", "ticker", "text", "url", "text",
                 "decimals", "bigint", "logo", "text", "image", "text", "media_type", "text",
                 "version", "bigint", "datum", "text", "properties", "jsonb",
@@ -251,22 +252,23 @@ class ColumnPlannerTest {
                 .byId("cip113-registry-node").orElseThrow();
         // Column types as DuckLake records them for Cip113RegistryNodeExporter's query
         Map<String, String> exported = source("key", "varchar", "registry_policy_id", "varchar",
-                "slot", "int64", "tx_hash", "varchar", "tx_index", "int32", "output_index", "int32",
+                "slot", "int64", "tx_hash", "varchar", "tx_index", "int32",
+                "ledger_tx_index", "int32", "output_index", "int32",
                 "next", "varchar", "minting_logic_script", "varchar", "transfer_logic_script", "varchar",
                 "third_party_transfer_logic_script", "varchar", "unfracking_logic_script", "varchar",
                 "global_state_policy_id", "varchar", "datum", "varchar",
                 "last_synced_at", "timestamp", "block_date", "date", "date", "date");
-        // V0_1700_4__cip113_registry_node.sql
+        // V0_1700_4__cip113_registry_node.sql, with V0_1700_5__add_ledger_tx_index.sql
         Map<String, String> columns = source("key", "character varying(64)",
                 "registry_policy_id", "character varying(56)", "slot", "bigint", "tx_hash", "character varying(64)",
-                "tx_index", "integer", "output_index", "integer", "next", "character varying(64)",
+                "tx_index", "integer", "ledger_tx_index", "integer", "output_index", "integer", "next", "character varying(64)",
                 "minting_logic_script", "character varying(56)", "transfer_logic_script", "character varying(56)",
                 "third_party_transfer_logic_script", "character varying(56)",
                 "unfracking_logic_script", "character varying(56)", "global_state_policy_id", "character varying(56)",
                 "datum", "text", "last_synced_at", "timestamp without time zone");
         Map<String, Boolean> nullable = new LinkedHashMap<>();
         columns.keySet().forEach(c -> nullable.put(c, !java.util.Set.of("key", "registry_policy_id", "slot",
-                "tx_hash", "tx_index", "output_index", "next", "datum").contains(c)));
+                "tx_hash", "tx_index", "ledger_tx_index", "output_index", "next", "datum").contains(c)));
         TargetTable target = new TargetTable("s", "cip113_registry_node", columns, nullable, Map.of(),
                 List.of("key", "registry_policy_id", "slot", "tx_hash"), false);
 

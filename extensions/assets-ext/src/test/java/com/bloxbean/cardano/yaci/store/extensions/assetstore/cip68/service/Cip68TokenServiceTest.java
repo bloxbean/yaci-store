@@ -432,7 +432,7 @@ class Cip68TokenServiceTest {
             Cip68Metadata latestUnderLabel222 = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(222)
                     .name("SHLF").description("SHLF").ticker("SHLF").decimals(3L).version(1L).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(latestUnderLabel222));
 
             Optional<FungibleTokenMetadata> result = service.findSubject(POLICY, REF_NAME, LABEL_FT, List.of());
@@ -440,12 +440,12 @@ class Cip68TokenServiceTest {
             assertThat(result).isPresent();
             assertThat(result.get().name()).isEqualTo("SHLF");
             // The label-aware overload must not be invoked — see findSubject javadoc.
-            verify(repository).findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME);
+            verify(repository).findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME);
         }
 
         @Test
         void returnsEmptyWhenNoRowFound() {
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.empty());
 
             assertThat(service.findSubject(POLICY, REF_NAME, LABEL_FT, List.of())).isEmpty();
@@ -458,7 +458,7 @@ class Cip68TokenServiceTest {
             Cip68Metadata row = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(333)
                     .name("No description").ticker("ff").version(1L).validationErrors(List.of(stored)).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(row));
 
             FungibleTokenMetadata result = service.findSubject(POLICY, REF_NAME, LABEL_FT, List.of()).orElseThrow();
@@ -479,7 +479,7 @@ class Cip68TokenServiceTest {
             Cip68Metadata guessedNft = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(LABEL_NFT)
                     .name("Coin").image("ipfs://QmCoin").version(1L).validationErrors(List.of()).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(guessedNft));
 
             FungibleTokenMetadata result = service.findSubject(POLICY, REF_NAME, LABEL_FT, List.of()).orElseThrow();
@@ -495,7 +495,7 @@ class Cip68TokenServiceTest {
         void aRowWithoutErrorsHasAnEmptyList() {
             Cip68Metadata row = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(333).name("Fine").description("d").version(1L).validationErrors(List.of()).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(row));
 
             assertThat(service.findSubject(POLICY, REF_NAME, LABEL_FT, List.of()).orElseThrow().validationErrors()).isEmpty();
@@ -505,7 +505,7 @@ class Cip68TokenServiceTest {
         void aRowIndexedBeforeValidationExistedKeepsNullErrors() {
             Cip68Metadata row = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(333).name("Old").description("d").version(1L).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(row));
 
             assertThat(service.findSubject(POLICY, REF_NAME, LABEL_FT, List.of()).orElseThrow().validationErrors()).isNull();
@@ -516,7 +516,7 @@ class Cip68TokenServiceTest {
             Cip68Metadata rft = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(444)
                     .name("Edition").image("ipfs://QmImage").version(1L).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(rft));
 
             assertThat(service.findSubject(POLICY, REF_NAME, LABEL_RFT, List.of()).orElseThrow().logo()).isEqualTo("ipfs://QmImage");
@@ -531,7 +531,7 @@ class Cip68TokenServiceTest {
                         .policyId(POLICY).assetName(REF_NAME).slot(200L).label(storedLabel)
                         .name("Rich").description("A rich token").image("ipfs://QmRich").version(1L)
                         .validationErrors(List.of()).build();
-                when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+                when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                         .thenReturn(Optional.of(row));
 
                 FungibleTokenMetadata result = service.findSubject(POLICY, REF_NAME, LABEL_RFT, List.of()).orElseThrow();
@@ -546,7 +546,7 @@ class Cip68TokenServiceTest {
             Cip68Metadata rft = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(LABEL_RFT)
                     .name("Edition").description("d").image("ipfs://QmImage").version(1L).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(rft));
 
             assertThat(service.findSubject(POLICY, REF_NAME, LABEL_FT, List.of()).orElseThrow().logo()).isNull();
@@ -557,7 +557,7 @@ class Cip68TokenServiceTest {
             Cip68Metadata rft = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(444)
                     .name("Edition").image("iagon://x").version(1L).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(rft));
 
             // the validation errors of the row say the scheme is not allowed; the value is not hidden
@@ -569,7 +569,7 @@ class Cip68TokenServiceTest {
             Cip68Metadata ft = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(333)
                     .name("Coin").logo("ipfs://QmLogo").image("ipfs://QmImage").version(1L).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(ft));
 
             assertThat(service.findSubject(POLICY, REF_NAME, LABEL_FT, List.of()).orElseThrow().logo()).isEqualTo("ipfs://QmLogo");
@@ -581,14 +581,14 @@ class Cip68TokenServiceTest {
             Cip68Metadata withImage = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(LABEL_RFT)
                     .name("Edition").logo("ipfs://QmLogo").image("ipfs://QmImage").version(1L).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(withImage));
             assertThat(service.findSubject(POLICY, REF_NAME, LABEL_RFT, List.of()).orElseThrow().logo()).isEqualTo("ipfs://QmImage");
 
             Cip68Metadata withoutImage = Cip68Metadata.builder()
                     .policyId(POLICY).assetName(REF_NAME).slot(200L).label(LABEL_RFT)
                     .name("Edition").logo("ipfs://QmLogo").version(1L).build();
-            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF_NAME))
+            when(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF_NAME))
                     .thenReturn(Optional.of(withoutImage));
             assertThat(service.findSubject(POLICY, REF_NAME, LABEL_RFT, List.of()).orElseThrow().logo()).isNull();
         }

@@ -111,11 +111,11 @@ class SnapshotSpecLoaderTest {
 
     /** An older export has NULL there; without the converter the restored rows would have no ledger position. */
     @Test
-    void mappedCertificateAndGovernanceTablesFillLedgerTxIndexForOlderExports() {
+    void mappedTablesFillLedgerTxIndexForOlderExports() {
         SnapshotSpecRegistry registry = SnapshotSpecRegistry.builtIn();
         for (String id : java.util.List.of("stake-registration", "delegation", "pool", "gov-action-proposal",
                 "voting-procedure", "committee-registration", "committee-deregistration", "delegation-vote",
-                "drep-registration", "drep")) {
+                "drep-registration", "drep", "cip68-metadata", "cip113-registry-node")) {
             assertThat(registry.byId(id).orElseThrow().importSpec().columns().get("ledger_tx_index").converter())
                     .as(id).isEqualTo("ledger-tx-index");
         }

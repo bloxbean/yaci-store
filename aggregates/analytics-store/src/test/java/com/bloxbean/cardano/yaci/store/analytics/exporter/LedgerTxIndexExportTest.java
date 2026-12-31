@@ -15,7 +15,7 @@ class LedgerTxIndexExportTest {
 
     /** A snapshot restores these tables from the exports, and their readers order rows by ledger_tx_index. */
     @Test
-    void everyCertificateAndGovernanceExportHasTheLedgerPosition() {
+    void everyExportOrderedByLedgerPositionHasIt() {
         StorageWriter writer = mock(StorageWriter.class);
         when(writer.getSourceSchema()).thenReturn("source");
         var properties = new AnalyticsStoreProperties();
@@ -31,7 +31,9 @@ class LedgerTxIndexExportTest {
                 new CommitteeDeRegistrationExporter(writer, null, null, properties, null),
                 new DelegationVoteExporter(writer, null, null, properties, null),
                 new DRepRegistrationExporter(writer, null, null, properties, null),
-                new DRepExporter(writer, null, null, properties, null));
+                new DRepExporter(writer, null, null, properties, null),
+                new Cip68MetadataExporter(writer, null, null, properties, null),
+                new Cip113RegistryNodeExporter(writer, null, null, properties, null));
 
         for (var exporter : exporters) {
             String sql = exporter.buildQuery(PartitionValue.ofDate(LocalDate.of(2023, 11, 14)), new SlotRange(10, 20));

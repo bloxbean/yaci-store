@@ -67,7 +67,7 @@ handles it by the datum format:
   which was arbitrary (the first asset in the output's list) and matches neither the CIP nor a strict reading.
 
 The key includes `tx_hash`, so every metadata update is a new row and the table keeps the full history. The latest row for a
-reference NFT is the one with the highest `(slot, tx_index)`. A rollback deletes the rows after the
+reference NFT is the one with the highest `(slot, ledger_tx_index)`. A rollback deletes the rows after the
 rollback slot.
 
 *Trade-off:* the table grows with updates. In exchange, a rollback needs no reconstruction and the

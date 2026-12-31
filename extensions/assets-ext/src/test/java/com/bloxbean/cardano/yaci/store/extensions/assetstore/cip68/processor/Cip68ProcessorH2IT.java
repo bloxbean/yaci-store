@@ -24,6 +24,8 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -48,7 +50,7 @@ import static org.assertj.core.api.Assertions.tuple;
 @DataJpaTest(properties = {
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=none",
-        "spring.sql.init.schema-locations=classpath:db/store/h2/V0_1700_1__init.sql,classpath:db/store/h2/V0_1700_2__validation_errors.sql"
+        "spring.sql.init.schema-locations=classpath*:db/store/h2/V0_1700_*.sql"
 })
 @DisplayName("Cip68Processor on H2")
 class Cip68ProcessorH2IT {
@@ -115,7 +117,7 @@ class Cip68ProcessorH2IT {
         entityManager.clear();
 
         assertThat(repository.findAll()).extracting(Cip68Metadata::getSlot).containsExactlyInAnyOrder(100L, 500L);
-        assertThat(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY_ID, REF_NFT_ASSET_NAME))
+        assertThat(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY_ID, REF_NFT_ASSET_NAME))
                 .hasValueSatisfying(latest -> assertThat(latest.getName()).isNull());
     }
 
@@ -137,7 +139,7 @@ class Cip68ProcessorH2IT {
         entityManager.clear();
 
         assertThat(repository.findAll()).extracting(Cip68Metadata::getTxIndex).containsExactlyInAnyOrder(0, 1);
-        assertThat(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY_ID, REF_NFT_ASSET_NAME))
+        assertThat(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY_ID, REF_NFT_ASSET_NAME))
                 .hasValueSatisfying(latest -> assertThat(latest.getName()).isNull());
     }
 
@@ -156,8 +158,28 @@ class Cip68ProcessorH2IT {
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY_ID, REF_NFT_ASSET_NAME))
+        assertThat(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY_ID, REF_NFT_ASSET_NAME))
                 .hasValueSatisfying(latest -> assertThat(latest.getName()).isEqualTo("Updated name"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"a, b", "b, a"})
+    void theParentsDatumIsServedOverTheOneOfItsSubTransaction(String child, String parent) {
+        // The child mints the token and the parent updates its datum; both have the parent's tx_index
+        processor.collectForBatch(blockOf(1L, 100L,
+                transaction(child, 5, output(child, 3, 0, POLICY_ID + REF_NFT_ASSET_NAME, datum("Child", true)),
+                        output(child, 3, 1, FT_UNIT, null)),
+                transaction(parent, 6, output(parent, 3, 0, POLICY_ID + REF_NFT_ASSET_NAME, datum("Parent", true)))));
+        processor.indexBatchInChainOrder(new CommitEvent<>(EventMetadata.builder().block(1L).build(), List.of()));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(repository.findAll())
+                .extracting(Cip68Metadata::getName, Cip68Metadata::getTxIndex, Cip68Metadata::getLedgerTxIndex)
+                .containsExactlyInAnyOrder(tuple("Child", 3, 5), tuple("Parent", 3, 6));
+        Cip68StorageReaderImpl reader = new Cip68StorageReaderImpl(new Cip68TokenService(repository));
+        assertThat(reader.findBySubject(FT_UNIT)).hasValueSatisfying(token -> assertThat(token.name()).isEqualTo("Parent"));
+        assertThat(reader.findBySubjects(List.of(FT_UNIT), List.of()).get(FT_UNIT).name()).isEqualTo("Parent");
     }
 
     private static final String FT_UNIT = POLICY_ID + "0014df10" + REF_NFT_ASSET_NAME.substring(8);
@@ -169,8 +191,13 @@ class Cip68ProcessorH2IT {
                 .build();
     }
 
+    /** A transaction of a block without sub-transactions: its ledger position is its index. */
     private static TxInputOutput transaction(String hashChar, AddressUtxo... outputs) {
-        return TxInputOutput.builder().txHash(hashChar.repeat(64)).outputs(List.of(outputs)).build();
+        return transaction(hashChar, outputs[0].getTxIndex(), outputs);
+    }
+
+    private static TxInputOutput transaction(String hashChar, int ledgerTxIndex, AddressUtxo... outputs) {
+        return TxInputOutput.builder().txHash(hashChar.repeat(64)).outputs(List.of(outputs)).ledgerTxIndex(ledgerTxIndex).build();
     }
 
     private static AddressUtxo output(String hashChar, int txIndex, int outputIndex, String unit, String inlineDatum) {
@@ -195,7 +222,7 @@ class Cip68ProcessorH2IT {
                 Amt.builder().unit(POLICY_ID + "0014df10" + REF_NFT_ASSET_NAME.substring(8)).quantity(BigInteger.valueOf(1_000)).build()));
         processor.processTransaction(AddressUtxoEvent.builder()
                 .metadata(EventMetadata.builder().slot(100L).build())
-                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(emptyNameRef, namedRef, userTokens)).build()))
+                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(emptyNameRef, namedRef, userTokens)).ledgerTxIndex(0).build()))
                 .build());
         entityManager.flush();
         entityManager.clear();
@@ -235,7 +262,7 @@ class Cip68ProcessorH2IT {
         AddressUtxo userToken = output(1, POLICY_ID + "0014df10" + REF_NFT_ASSET_NAME.substring(8), null);
         processor.processTransaction(AddressUtxoEvent.builder()
                 .metadata(EventMetadata.builder().slot(100L).build())
-                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(ref, userToken)).build()))
+                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(ref, userToken)).ledgerTxIndex(0).build()))
                 .build());
         entityManager.flush();
         entityManager.clear();
@@ -286,7 +313,7 @@ class Cip68ProcessorH2IT {
 
         return AddressUtxoEvent.builder()
                 .metadata(EventMetadata.builder().slot(100L).build())
-                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(utxo)).build()))
+                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(utxo)).ledgerTxIndex(0).build()))
                 .build();
     }
 

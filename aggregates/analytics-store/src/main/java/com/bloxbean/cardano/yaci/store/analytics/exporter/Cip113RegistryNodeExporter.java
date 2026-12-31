@@ -62,6 +62,7 @@ public class Cip113RegistryNodeExporter extends AbstractTableExporter {
                     n.slot,
                     n.tx_hash,
                     n.tx_index,
+                    n.ledger_tx_index,
                     n.output_index,
                     n.next,
                     n.minting_logic_script,

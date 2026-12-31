@@ -155,7 +155,8 @@ One row per **version** of a node: each output that carries a node is a row.
 | `registry_policy_id` | `VARCHAR(56)` NOT NULL | The policy of the registry NFT the output holds: which registry the node belongs to (see below) |
 | `slot` | `BIGINT` NOT NULL | The slot of the output |
 | `tx_hash` | `VARCHAR(64)` NOT NULL | The transaction of the output |
-| `tx_index` | `INTEGER` NOT NULL | Orders two versions of a node in one slot. Not in the key |
+| `tx_index` | `INTEGER` NOT NULL | The transaction's index in its block; a sub-transaction has its parent's |
+| `ledger_tx_index` | `INTEGER` NOT NULL | The transaction's position in the order the ledger applies the block: orders two versions of a node in one slot. Not in the key. Added in `V0_1700_5` |
 | `output_index` | `INTEGER` NOT NULL | Which output of the transaction |
 | `next` | `VARCHAR(64)` NOT NULL | The next key in the sorted list, or the `0xff` sentinel |
 | `minting_logic_script`, `transfer_logic_script`, `third_party_transfer_logic_script`, `unfracking_logic_script` | `VARCHAR(56)` | The 28-byte hash of each credential, `NULL` when absent. A `NULL` unfracking script means unfracking is forbidden |
@@ -183,10 +184,10 @@ registration.
 
 So each row records the registry whose NFT it holds, and **reads use only the configured registries**. The rows of a registry that is no
 longer configured stay in the table, but they are not served. A policy registered in more than one configured registry is served from its
-most recent node: the latest by `slot`, then `tx_index`, then `output_index`. To keep serving the old registrations when a new registry is
+most recent node: the latest by `slot`, then `ledger_tx_index`, then `output_index`. To keep serving the old registrations when a new registry is
 deployed, a client lists both.
 
-**The current node of a policy** is its latest row in the configured registries, by `slot`, then `tx_index`, then `output_index`. A node is
+**The current node of a policy** is its latest row in the configured registries, by `slot`, then `ledger_tx_index`, then `output_index`. A node is
 never removed (Context), so the latest version is the live one.
 
 **What the table does not hold, on purpose:**
@@ -218,7 +219,7 @@ was not written by the registry. Each case is still recorded in `invalid_token` 
 first 256 characters of the datum in `details`), so it can be found without reading the logs.
 
 **Nodes are indexed straight from each block's event,** not at the end of the batch as CIP-68 is (ADR 0010). Whether a node is stored does
-not depend on any row stored before it, and two versions of a node are ordered by their own slot and `tx_index`, so the blocks of a
+not depend on any row stored before it, and two versions of a node are ordered by their own slot and `ledger_tx_index`, so the blocks of a
 parallel sync can be indexed in any order.
 
 ### 5. CIP-113 has its own flag, and the registries are bundled per network
@@ -367,7 +368,7 @@ unpruned mainnet database. yaci-store's `PluginStateService` cannot hold the map
 ### G. Store only the current node, as the registry does
 
 The registry's primary key is `(key, slot)`, and the last write of a slot replaces the earlier ones. Not chosen: assets-ext never updates a
-row in place and keeps history ordered by `slot` and `tx_index`, as `cip68_metadata` does. The history costs one row per node output: 7 on
+row in place and keeps history ordered by `slot` and `ledger_tx_index`, as `cip68_metadata` does. The history costs one row per node output: 7 on
 mainnet.
 
 ## Open questions

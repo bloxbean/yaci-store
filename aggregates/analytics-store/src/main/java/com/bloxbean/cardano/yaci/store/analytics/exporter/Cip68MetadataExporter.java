@@ -61,6 +61,7 @@ public class Cip68MetadataExporter extends AbstractTableExporter {
                     c.slot,
                     c.tx_hash,
                     c.tx_index,
+                    c.ledger_tx_index,
                     c.label,
                     c.name,
                     c.description,

@@ -1,7 +1,12 @@
 package com.bloxbean.cardano.yaci.store.metadata.storage.impl;
 
+import com.bloxbean.cardano.yaci.core.model.AuxData;
 import com.bloxbean.cardano.yaci.store.common.util.UUIDUtil;
+import com.bloxbean.cardano.yaci.store.events.AuxDataEvent;
+import com.bloxbean.cardano.yaci.store.events.EventMetadata;
+import com.bloxbean.cardano.yaci.store.events.domain.TxAuxData;
 import com.bloxbean.cardano.yaci.store.metadata.domain.TxMetadataLabel;
+import com.bloxbean.cardano.yaci.store.metadata.processor.MetadataProcessor;
 import com.bloxbean.cardano.yaci.store.metadata.storage.TxMetadataStorage;
 import com.bloxbean.cardano.yaci.store.metadata.storage.impl.mapper.MetadataMapperImpl;
 import com.bloxbean.cardano.yaci.store.metadata.storage.impl.model.TxMetadataLabelEntity;
@@ -21,6 +26,7 @@ import org.springframework.context.annotation.Import;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest
 @AutoConfigureJooq
@@ -54,6 +60,30 @@ class TxMetadataStorageImplTest {
                 .singleElement().satisfies(row -> assertThat(row.getBody()).isEqualTo("{\"v\":2}"));
         assertThat(rows).filteredOn(row -> row.getLabel().equals("674"))
                 .singleElement().satisfies(row -> assertThat(row.getBody()).isEqualTo("{\"msg\":\"b\"}"));
+    }
+
+    /** A sub-transaction and its parent have the same label, in the same block and with the same tx_index. */
+    @Test
+    void metadataOfASubTransactionAndItsParent_areTwoRowsAndRollBackTogether() {
+        var event = new AuxDataEvent(EventMetadata.builder().slot(200L).block(20).blockTime(1000L).build(),
+                List.of(auxData("child"), auxData("parent")));
+        var processor = new MetadataProcessor(txMetadataStorage, published -> { });
+
+        processor.handleAuxDataEvent(event);
+        processor.handleAuxDataEvent(event);
+
+        assertThat(repository.findAll())
+                .extracting(TxMetadataLabelEntity::getTxHash, TxMetadataLabelEntity::getTxIndex,
+                        TxMetadataLabelEntity::getLabel, TxMetadataLabelEntity::getBody)
+                .containsExactlyInAnyOrder(tuple("child", 3, "674", "\"child\""), tuple("parent", 3, "674", "\"parent\""));
+
+        txMetadataStorage.deleteBySlotGreaterThan(199);
+        assertThat(repository.findAll()).isEmpty();
+    }
+
+    private static TxAuxData auxData(String txHash) {
+        return TxAuxData.builder().txHash(txHash).txIndex(3)
+                .auxData(AuxData.builder().metadataJson("{\"674\":\"" + txHash + "\"}").build()).build();
     }
 
     private TxMetadataLabel label(String label, String body) {
