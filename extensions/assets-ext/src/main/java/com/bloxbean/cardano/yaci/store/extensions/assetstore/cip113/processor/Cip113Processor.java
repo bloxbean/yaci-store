@@ -37,7 +37,7 @@ import java.util.Optional;
  * <p>
  * A registry node is an output holding one NFT of a configured registry policy. It is indexed straight from the block's
  * {@link AddressUtxoEvent}, not at the end of the batch as CIP-68 is: whether a node is stored does not depend on any
- * row stored before it, and two versions of a node are ordered by their own slot and {@code tx_index}, so the blocks of
+ * row stored before it, and two versions of a node are ordered by their own slot and {@code ledger_tx_index}, so the blocks of
  * a parallel sync can be indexed in any order. It does not read the utxo store's tables, so it works whatever the utxo
  * store's pruning, indexes or plugin filters.
  * <p>
@@ -72,7 +72,7 @@ public class Cip113Processor {
         List<Cip113RegistryNode> nodes = new ArrayList<>();
         for (TxInputOutput txInputOutput : addressUtxoEvent.getTxInputOutputs()) {
             for (AddressUtxo output : txInputOutput.getOutputs()) {
-                findRegistryNft(output).ifPresent(registryNft -> indexOutput(output, registryNft, slot).ifPresent(nodes::add));
+                findRegistryNft(output).ifPresent(registryNft -> indexOutput(output, registryNft, slot, txInputOutput.getLedgerTxIndex()).ifPresent(nodes::add));
             }
         }
         if (!nodes.isEmpty()) {
@@ -95,7 +95,8 @@ public class Cip113Processor {
                 .findFirst();
     }
 
-    private Optional<Cip113RegistryNode> indexOutput(AddressUtxo output, AssetType registryNft, Long slot) {
+    private Optional<Cip113RegistryNode> indexOutput(AddressUtxo output, AssetType registryNft, Long slot,
+                                                     Integer ledgerTxIndex) {
         try {
             ParseResult result = registryNodeParser.parseDetailed(output.getInlineDatum());
             ParsedRegistryNode parsed = result.node();
@@ -109,7 +110,7 @@ public class Cip113Processor {
                 report(output, slot, registryNft, InvalidTokenReason.REGISTRY_NODE_SPOOFED, spoofed);
                 return Optional.empty();
             }
-            return Optional.of(toEntity(output, registryNft, parsed, slot));
+            return Optional.of(toEntity(output, registryNft, parsed, slot, ledgerTxIndex));
         } catch (RuntimeException e) {
             // never stop the sync for one output (ADR 0004): record it, as CIP-68 does
             log.warn("CIP-113 registry node {}#{} skipped: indexing it failed unexpectedly", output.getTxHash(),
@@ -135,13 +136,15 @@ public class Cip113Processor {
         return null;
     }
 
-    private Cip113RegistryNode toEntity(AddressUtxo output, AssetType registryNft, ParsedRegistryNode parsed, Long slot) {
+    private Cip113RegistryNode toEntity(AddressUtxo output, AssetType registryNft, ParsedRegistryNode parsed, Long slot,
+                                        Integer ledgerTxIndex) {
         return Cip113RegistryNode.builder()
                 .key(parsed.key())
                 .registryPolicyId(registryNft.policyId())
                 .slot(slot)
                 .txHash(output.getTxHash())
                 .txIndex(output.getTxIndex())
+                .ledgerTxIndex(ledgerTxIndex)
                 .outputIndex(output.getOutputIndex())
                 .next(parsed.next())
                 .mintingLogicScript(parsed.mintingLogicScript())

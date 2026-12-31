@@ -21,6 +21,10 @@ snapshot-table:
     target-table: cip68_metadata
     mode: MAPPED
     columns:
+      # An export from before this column has only NULLs. tx_index is the same without sub-transactions.
+      ledger_tx_index:
+        source: ledger_tx_index
+        converter: "ledger-tx-index"
       properties:
         source: properties
         converter: "varchar-to-jsonb"

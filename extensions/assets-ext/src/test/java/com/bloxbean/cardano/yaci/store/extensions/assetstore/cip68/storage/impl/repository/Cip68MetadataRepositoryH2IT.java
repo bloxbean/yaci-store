@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.tuple;
 @DataJpaTest(properties = {
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=none",
-        "spring.sql.init.schema-locations=classpath:db/store/h2/V0_1700_1__init.sql,classpath:db/store/h2/V0_1700_2__validation_errors.sql"
+        "spring.sql.init.schema-locations=classpath*:db/store/h2/V0_1700_*.sql"
 })
 @DisplayName("Cip68MetadataRepository.findLatestByConcatenatedKeys on H2")
 class Cip68MetadataRepositoryH2IT {
@@ -49,7 +49,7 @@ class Cip68MetadataRepositoryH2IT {
     private EntityManager entityManager;
 
     @Test
-    @DisplayName("returns the latest row per requested pair, by slot and then tx_index")
+    @DisplayName("returns the latest row per requested pair, by slot and then ledger_tx_index")
     void returnsLatestRowPerPair() {
         save(POLICY_1, REF_A, 100, "11", 0, "a-v1");
         save(POLICY_1, REF_A, 200, "22", 0, "a-v2");
@@ -61,6 +61,23 @@ class Cip68MetadataRepositoryH2IT {
 
         assertThat(rows).extracting(Cip68Metadata::getPolicyId, Cip68Metadata::getAssetName, Cip68Metadata::getName)
                 .containsExactlyInAnyOrder(tuple(POLICY_1, REF_A, "a-v3"), tuple(POLICY_2, REF_B, "b-v1"));
+    }
+
+    @Test
+    @DisplayName("a parent comes after its sub-transactions, which have the same tx_index")
+    void returnsTheParentsRowOverItsSubTransactions() {
+        // One token's child has the lower tx hash and is saved first, the other's the higher one and is saved last
+        save(POLICY_1, REF_A, 200, "11", 3, 5, "a-child");
+        save(POLICY_1, REF_A, 200, "22", 3, 6, "a-parent");
+        save(POLICY_2, REF_B, 200, "33", 3, 6, "b-parent");
+        save(POLICY_2, REF_B, 200, "44", 3, 5, "b-child");
+
+        assertThat(repository.findLatestByConcatenatedKeys(List.of(POLICY_1 + REF_A, POLICY_2 + REF_B)))
+                .extracting(Cip68Metadata::getName).containsExactlyInAnyOrder("a-parent", "b-parent");
+        assertThat(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY_1, REF_A))
+                .get().extracting(Cip68Metadata::getName).isEqualTo("a-parent");
+        assertThat(repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY_2, REF_B))
+                .get().extracting(Cip68Metadata::getName).isEqualTo("b-parent");
     }
 
     @Test
@@ -120,9 +137,15 @@ class Cip68MetadataRepositoryH2IT {
         assertThat(repository.findLatestByConcatenatedKeys(List.of())).isEmpty();
     }
 
+    /** A row of a block without sub-transactions: the ledger position of a transaction is its index. */
     private void save(String policyId, String assetName, long slot, String txByte, int txIndex, String name) {
+        save(policyId, assetName, slot, txByte, txIndex, txIndex, name);
+    }
+
+    private void save(String policyId, String assetName, long slot, String txByte, int txIndex, int ledgerTxIndex, String name) {
         repository.save(Cip68Metadata.builder()
                 .policyId(policyId).assetName(assetName).slot(slot).txHash(txByte.repeat(32)).txIndex(txIndex)
+                .ledgerTxIndex(ledgerTxIndex)
                 .label(333).version(1L).datum("00").name(name).lastSyncedAt(LocalDateTime.now())
                 .build());
         entityManager.flush();

@@ -37,8 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest(properties = {
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=none",
-        "spring.sql.init.schema-locations=classpath:db/store/h2/V0_1700_1__init.sql,classpath:db/store/h2/V0_1700_2__validation_errors.sql,"
-                + "classpath:db/store/h2/V0_1700_3__invalid_token.sql"
+        "spring.sql.init.schema-locations=classpath*:db/store/h2/V0_1700_*.sql"
 })
 @DisplayName("invalid_token on H2")
 class InvalidTokenH2IT {
@@ -157,7 +156,7 @@ class InvalidTokenH2IT {
         AddressUtxo utxo = AddressUtxo.builder().txHash(TX_HASH).txIndex(0).outputIndex(0).inlineDatum(datum).amounts(List.of(refNft)).build();
         return AddressUtxoEvent.builder()
                 .metadata(EventMetadata.builder().slot(slot).build())
-                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(utxo)).build()))
+                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(utxo)).ledgerTxIndex(0).build()))
                 .build();
     }
 }

@@ -30,9 +30,11 @@ import java.math.BigInteger;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static com.bloxbean.cardano.yaci.store.extensions.assetstore.cip113.Cip113MainnetNodes.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * The CIP-113 table created by the module's own H2 migration, written by {@link Cip113Processor} from mainnet registry
@@ -42,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest(properties = {
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=none",
-        "spring.sql.init.schema-locations=classpath:db/store/h2/V0_1700_4__cip113_registry_node.sql"
+        "spring.sql.init.schema-locations=classpath*:db/store/h2/V0_1700_*.sql"
 })
 @DisplayName("CIP-113 registry nodes on H2")
 class Cip113RegistryNodeH2IT {
@@ -113,7 +115,7 @@ class Cip113RegistryNodeH2IT {
         index(200L, nodeOutput(TX_2, 1, 0, POLICY_01C2, datumWithNext(POLICY_01C2, "ff".repeat(30))),
                 nodeOutput(TX_3, 4, 0, POLICY_01C2, POLICY_01C2_DATUM));
 
-        assertThat(repository.findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescTxIndexDescOutputIndexDesc(POLICY_01C2, MAINNET))
+        assertThat(repository.findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescLedgerTxIndexDescOutputIndexDesc(POLICY_01C2, MAINNET))
                 .get().extracting(Cip113RegistryNode::getTxHash).isEqualTo(TX_3);
         Map<String, ProgrammableTokenCip113> latest = reader.findByPolicyIds(List.of(POLICY_01C2, POLICY_B6F4));
         assertThat(latest).containsOnlyKeys(POLICY_01C2);
@@ -137,7 +139,7 @@ class Cip113RegistryNodeH2IT {
 
         assertThat(repository.count()).isEqualTo(1);
         assertThat(reader.findByPolicyId(POLICY_B6F4)).isEmpty();
-        assertThat(repository.findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescTxIndexDescOutputIndexDesc(POLICY_01C2, MAINNET))
+        assertThat(repository.findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescLedgerTxIndexDescOutputIndexDesc(POLICY_01C2, MAINNET))
                 .get().extracting(Cip113RegistryNode::getNext).isEqualTo(POLICY_B6F4);
     }
 
@@ -194,7 +196,7 @@ class Cip113RegistryNodeH2IT {
         index(200L, registryBNode(TX_2, 0, 0, POLICY_01C2, datumWithNext(POLICY_01C2, POLICY_B6F4)));
 
         assertThat(repository.count()).isEqualTo(2);
-        assertThat(repository.findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescTxIndexDescOutputIndexDesc(
+        assertThat(repository.findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescLedgerTxIndexDescOutputIndexDesc(
                 POLICY_01C2, List.of(REGISTRY_POLICY_ID, REGISTRY_B)))
                 .get().extracting(Cip113RegistryNode::getRegistryPolicyId).isEqualTo(REGISTRY_B);
         assertThat(reader.findByPolicyIds(List.of(POLICY_01C2))).containsOnlyKeys(POLICY_01C2);
@@ -217,9 +219,46 @@ class Cip113RegistryNodeH2IT {
                 .extracting(ProgrammableTokenCip113::globalStatePolicyId).isEqualTo(latestGlobalState);
         assertThat(reader.findByPolicyIds(List.of(POLICY_01C2)).get(POLICY_01C2).globalStatePolicyId())
                 .as("the batch picks the same node as the single lookup").isEqualTo(latestGlobalState);
-        assertThat(repository.findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescTxIndexDescOutputIndexDesc(
+        assertThat(repository.findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescLedgerTxIndexDescOutputIndexDesc(
                 POLICY_01C2, List.of(REGISTRY_POLICY_ID, REGISTRY_B)))
                 .get().extracting(Cip113RegistryNode::getOutputIndex).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a parent that updates the node after its sub-transaction holds the current node")
+    void subTransactionAndParentUpdateTheSameNode() {
+        String childState = "cc".repeat(28);
+        String parentState = "218ba0c5b7156b13c51e41096e34f0310823adf0e0d3fc70a741f3c2";
+        index(100L, nodeOutput(TX_3, 0, 0, POLICY_01C2, datumWithGlobalState("dd".repeat(28))));
+        // Both have the parent's tx_index, and the child's output index is the higher one
+        index(200L, List.of(
+                transaction(5, nodeOutput(TX_2, 3, 1, POLICY_01C2, datumWithGlobalState(childState))),
+                transaction(6, nodeOutput(TX_1, 3, 0, POLICY_01C2, POLICY_01C2_DATUM))));
+
+        assertThat(repository.findAll()).filteredOn(node -> node.getSlot() == 200L)
+                .extracting(Cip113RegistryNode::getTxHash, Cip113RegistryNode::getTxIndex, Cip113RegistryNode::getLedgerTxIndex)
+                .containsExactlyInAnyOrder(tuple(TX_2, 3, 5), tuple(TX_1, 3, 6));
+        assertThat(reader.findByPolicyId(POLICY_01C2)).get()
+                .extracting(ProgrammableTokenCip113::globalStatePolicyId).isEqualTo(parentState);
+        assertThat(reader.findByPolicyIds(List.of(POLICY_01C2)).get(POLICY_01C2).globalStatePolicyId())
+                .isEqualTo(parentState);
+
+        rollbackProcessor.handleRollback(RollbackEvent.builder().rollbackTo(new Point(100L, "aa".repeat(32))).build());
+        entityManager.clear();
+
+        assertThat(repository.findAll()).extracting(Cip113RegistryNode::getTxHash).containsExactly(TX_3);
+        assertThat(reader.findByPolicyId(POLICY_01C2)).get()
+                .extracting(ProgrammableTokenCip113::globalStatePolicyId).isEqualTo("dd".repeat(28));
+    }
+
+    @Test
+    @DisplayName("an event without a ledger position, as from an older publisher, is stored with the transaction index")
+    void eventWithoutLedgerTxIndex() {
+        index(100L, List.of(TxInputOutput.builder()
+                .outputs(List.of(nodeOutput(TX_1, 3, 0, POLICY_01C2, POLICY_01C2_DATUM))).build()));
+
+        assertThat(repository.findAll()).extracting(Cip113RegistryNode::getTxIndex, Cip113RegistryNode::getLedgerTxIndex)
+                .containsExactly(tuple(3, 3));
     }
 
     /** A node output of {@link #REGISTRY_B}: at its script address, holding its NFT. */
@@ -227,10 +266,19 @@ class Cip113RegistryNodeH2IT {
         return output(txHash, txIndex, outputIndex, REGISTRY_B, REGISTRY_B + key, BigInteger.ONE, datum);
     }
 
+    /** Outputs of a block without sub-transactions: the ledger position of a transaction is its index. */
     private void index(long slot, AddressUtxo... outputs) {
+        index(slot, Stream.of(outputs).map(output -> transaction(output.getTxIndex(), output)).toList());
+    }
+
+    private static TxInputOutput transaction(int ledgerTxIndex, AddressUtxo output) {
+        return TxInputOutput.builder().outputs(List.of(output)).ledgerTxIndex(ledgerTxIndex).build();
+    }
+
+    private void index(long slot, List<TxInputOutput> transactions) {
         processor.processTransaction(AddressUtxoEvent.builder()
                 .metadata(EventMetadata.builder().slot(slot).build())
-                .txInputOutputs(List.of(TxInputOutput.builder().outputs(List.of(outputs)).build()))
+                .txInputOutputs(transactions)
                 .build());
         entityManager.flush();
         entityManager.clear();

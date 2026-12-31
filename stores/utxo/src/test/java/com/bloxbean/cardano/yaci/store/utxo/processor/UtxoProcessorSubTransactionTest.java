@@ -74,8 +74,9 @@ class UtxoProcessorSubTransactionTest {
                 .hasSize(2).hasSameSizeAs(child.getInputs());
 
         verify(publisher).publishEvent(utxoEvent.capture());
-        assertThat(utxoEvent.getValue().getTxInputOutputs()).extracting(TxInputOutput::getTxHash)
-                .containsExactly(CHILD, PARENT);
+        assertThat(utxoEvent.getValue().getTxInputOutputs())
+                .extracting(TxInputOutput::getTxHash, TxInputOutput::getLedgerTxIndex)
+                .containsExactly(tuple(CHILD, 0), tuple(PARENT, 1));
     }
 
     @Test
@@ -94,6 +95,9 @@ class UtxoProcessorSubTransactionTest {
 
         assertThat(spent.getValue()).extracting(TxInput::getSpentTxHash).doesNotContain(CHILD);
         assertThat(unspent.getValue()).extracting(AddressUtxo::getTxHash).doesNotContain(CHILD);
+        verify(publisher).publishEvent(utxoEvent.capture());
+        assertThat(utxoEvent.getValue().getTxInputOutputs())
+                .extracting(TxInputOutput::getTxHash, TxInputOutput::getLedgerTxIndex).containsExactly(tuple(PARENT, 0));
     }
 
     private void process(TransactionEvent event) {

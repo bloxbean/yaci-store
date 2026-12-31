@@ -28,7 +28,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 import static com.bloxbean.cardano.yaci.store.common.util.ListUtil.partition;
 
@@ -191,24 +190,15 @@ public class ShelleyBlockEventPublisher implements BlockEventPublisher<Block> {
             return true;
         }, sessionGuard.propagating(eventExecutor));
 
+        //AuxData, certificates, mints and governance: with the sub-transactions, in ledger order
+        List<AppliedTransaction> appliedTransactions = AppliedTransaction.from(transactions);
+
         //AuxData event
         var txAuxDataEvent = CompletableFuture.supplyAsync(() -> {
-            //Index over the full list so tx_index counts invalid transactions, then filter
-            List<TxAuxData> txAuxDataList = IntStream.range(0, transactions.size())
-                    .filter(i -> !transactions.get(i).isInvalid())
-                    .filter(i -> transactions.get(i).getAuxData() != null)
-                    .mapToObj(i -> TxAuxData.builder()
-                            .txHash(transactions.get(i).getTxHash())
-                            .txIndex(i)
-                            .auxData(transactions.get(i).getAuxData())
-                            .build()
-                    ).collect(Collectors.toList());
+            List<TxAuxData> txAuxDataList = getTxAuxData(appliedTransactions);
             publisher.publishEvent(new AuxDataEvent(eventMetadata, txAuxDataList));
             return true;
         }, sessionGuard.propagating(eventExecutor));
-
-        //Certificates and governance: with the sub-transactions, in ledger order
-        List<AppliedTransaction> appliedTransactions = AppliedTransaction.from(transactions);
 
         //Certificate event
         var txCertificateEvent = CompletableFuture.supplyAsync(() -> {
@@ -219,18 +209,7 @@ public class ShelleyBlockEventPublisher implements BlockEventPublisher<Block> {
 
         //Mints
         var txMintBurnEvent = CompletableFuture.supplyAsync(() -> {
-            //Index over the full list so tx_index counts invalid transactions, then filter
-            List<TxMintBurn> txMintBurnEvents = IntStream.range(0, transactions.size())
-                    .filter(i -> !transactions.get(i).isInvalid())
-                    .filter(i -> transactions.get(i).getBody().getMint() != null
-                            && transactions.get(i).getBody().getMint().size() > 0)
-                    .mapToObj(i -> TxMintBurn.builder()
-                            .txHash(transactions.get(i).getTxHash())
-                            .txIndex(i)
-                            .amounts(sanitizeAmounts(transactions.get(i).getBody().getMint()))
-                            .build()
-                    ).filter(txMintBurn -> !txMintBurn.getAmounts().isEmpty())
-                    .collect(Collectors.toList());
+            List<TxMintBurn> txMintBurnEvents = getTxMintBurns(appliedTransactions);
             publisher.publishEvent(new MintBurnEvent(eventMetadata, txMintBurnEvents));
             return true;
         }, sessionGuard.propagating(eventExecutor));
@@ -279,39 +258,19 @@ public class ShelleyBlockEventPublisher implements BlockEventPublisher<Block> {
 
         publisher.publishEvent(new ScriptEvent(eventMetadata, txScriptsList));
 
-        //AuxData event
-        //Index over the full list so tx_index counts invalid transactions, then filter
-        List<TxAuxData> txAuxDataList = IntStream.range(0, transactions.size())
-                .filter(i -> !transactions.get(i).isInvalid())
-                .filter(i -> transactions.get(i).getAuxData() != null)
-                .mapToObj(i -> TxAuxData.builder()
-                        .txHash(transactions.get(i).getTxHash())
-                        .txIndex(i)
-                        .auxData(transactions.get(i).getAuxData())
-                        .build()
-                ).collect(Collectors.toList());
-        publisher.publishEvent(new AuxDataEvent(eventMetadata, txAuxDataList));
-
-        //Certificates and governance: with the sub-transactions, in ledger order
+        //AuxData, certificates, mints and governance: with the sub-transactions, in ledger order
         List<AppliedTransaction> appliedTransactions = AppliedTransaction.from(transactions);
+
+        //AuxData event
+        List<TxAuxData> txAuxDataList = getTxAuxData(appliedTransactions);
+        publisher.publishEvent(new AuxDataEvent(eventMetadata, txAuxDataList));
 
         //Certificate event
         List<TxCertificates> txCertificatesList = getTxCertificates(appliedTransactions);
         publisher.publishEvent(new CertificateEvent(eventMetadata, txCertificatesList));
 
         //Mints
-        //Index over the full list so tx_index counts invalid transactions, then filter
-        List<TxMintBurn> txMintBurnEvents = IntStream.range(0, transactions.size())
-                .filter(i -> !transactions.get(i).isInvalid())
-                .filter(i -> transactions.get(i).getBody().getMint() != null
-                        && transactions.get(i).getBody().getMint().size() > 0)
-                .mapToObj(i -> TxMintBurn.builder()
-                        .txHash(transactions.get(i).getTxHash())
-                        .txIndex(i)
-                        .amounts(sanitizeAmounts(transactions.get(i).getBody().getMint()))
-                        .build()
-                ).filter(txMintBurn -> !txMintBurn.getAmounts().isEmpty())
-                .collect(Collectors.toList());
+        List<TxMintBurn> txMintBurnEvents = getTxMintBurns(appliedTransactions);
         publisher.publishEvent(new MintBurnEvent(eventMetadata, txMintBurnEvents));
 
         //Updates
@@ -349,6 +308,32 @@ public class ShelleyBlockEventPublisher implements BlockEventPublisher<Block> {
                         .assetNameBytes(amount.getAssetNameBytes())
                         .quantity(amount.getQuantity())
                         .build()).collect(Collectors.toList());
+    }
+
+    private List<TxAuxData> getTxAuxData(List<AppliedTransaction> appliedTransactions) {
+        return appliedTransactions.stream()
+                .filter(applied -> !applied.transaction().isInvalid())
+                .filter(applied -> applied.transaction().getAuxData() != null)
+                .map(applied -> TxAuxData.builder()
+                        .txHash(applied.transaction().getTxHash())
+                        .txIndex(applied.txIndex())
+                        .auxData(applied.transaction().getAuxData())
+                        .build())
+                .toList();
+    }
+
+    private List<TxMintBurn> getTxMintBurns(List<AppliedTransaction> appliedTransactions) {
+        return appliedTransactions.stream()
+                .filter(applied -> !applied.transaction().isInvalid())
+                .filter(applied -> applied.transaction().getBody().getMint() != null
+                        && !applied.transaction().getBody().getMint().isEmpty())
+                .map(applied -> TxMintBurn.builder()
+                        .txHash(applied.transaction().getTxHash())
+                        .txIndex(applied.txIndex())
+                        .amounts(sanitizeAmounts(applied.transaction().getBody().getMint()))
+                        .build())
+                .filter(txMintBurn -> !txMintBurn.getAmounts().isEmpty())
+                .toList();
     }
 
     private List<TxCertificates> getTxCertificates(List<AppliedTransaction> appliedTransactions) {

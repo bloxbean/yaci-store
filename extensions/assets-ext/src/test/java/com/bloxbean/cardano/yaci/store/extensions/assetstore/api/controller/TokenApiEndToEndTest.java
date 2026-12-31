@@ -83,7 +83,7 @@ class TokenApiEndToEndTest {
     }
 
     private void store(Cip68Metadata row) {
-        when(cip68Repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(row.getPolicyId(), row.getAssetName()))
+        when(cip68Repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(row.getPolicyId(), row.getAssetName()))
                 .thenReturn(Optional.of(row));
         when(cip68Repository.findLatestByConcatenatedKeys(anyList())).thenReturn(List.of(row));
     }
@@ -268,7 +268,7 @@ class TokenApiEndToEndTest {
 
     @Test
     void aSubjectNothingKnowsIsA404() throws Exception {
-        when(cip68Repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc(POLICY, REF)).thenReturn(Optional.empty());
+        when(cip68Repository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc(POLICY, REF)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/api/v1/tokens/subject/{s}", FT_SUBJECT)).andExpect(status().isNotFound());
     }

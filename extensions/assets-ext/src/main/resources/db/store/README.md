@@ -70,12 +70,12 @@ already stored, or a datum whose transaction also has a 333 or 444 token. See AD
 Primary key is `(policy_id, asset_name, slot, tx_hash)` — keying on `tx_hash` (like the rest of
 yaci-store: stake_registration, governance, etc.) means the table preserves the full history of
 reference-NFT updates, including multiple updates within the same slot (intra-block tx chaining),
-without in-place overwrites. `tx_index` is a non-key ordering column: the latest row is resolved by
-`ORDER BY slot DESC, tx_index DESC`. **`label` is per-row, not per-asset**: a single reference
+without in-place overwrites. `ledger_tx_index` is a non-key ordering column: the latest row is resolved by
+`ORDER BY slot DESC, ledger_tx_index DESC`. **`label` is per-row, not per-asset**: a single reference
 NFT accumulates rows under multiple labels over its lifetime (an FT whose later
 updates happened to be co-minted alongside a 222-prefixed NFT will have its newest
 row stored under label=222). Read-path queries must **not** filter by label — see
-`Cip68MetadataRepository.findFirstByPolicyIdAndAssetNameOrderBySlotDescTxIndexDesc`.
+`Cip68MetadataRepository.findFirstByPolicyIdAndAssetNameOrderBySlotDescLedgerTxIndexDesc`.
 
 | Column | Type | Bound / Rationale |
 |---|---|---|
@@ -83,7 +83,8 @@ row stored under label=222). Read-path queries must **not** filter by label — 
 | `asset_name` | `VARCHAR(64)` NOT NULL | 0–32 B ledger max. |
 | `slot` | `BIGINT` NOT NULL | |
 | `tx_hash` | `VARCHAR(64)` NOT NULL | Cardano transaction hash. PK component — tx identity preserves per-update history. |
-| `tx_index` | `INTEGER` NOT NULL | Producing tx's index within its block. Non-key ordering column — disambiguates same-slot updates. |
+| `tx_index` | `INTEGER` NOT NULL | Producing tx's index within its block; a sub-transaction has its parent's. |
+| `ledger_tx_index` | `INTEGER` NOT NULL | Producing tx's position in the order the ledger applies the block; a sub-transaction comes before its parent. Non-key ordering column — disambiguates same-slot updates. Added in `V0_1700_5`. |
 | `label` | `INTEGER` NOT NULL | 222 / 333 / 444. See note above. |
 | `name` | `TEXT` | CIP-68 datum field. Stored as written, however long. |
 | `description` | `TEXT` | Can be arbitrarily long. |
@@ -165,7 +166,7 @@ resync fills them in, and brings back the tokens that were dropped before; it is
 One row per **version** of a registry node: the output that carries it (ADR 0011). A node is an output at the registry's script address
 holding one NFT of the registry policy, whose token name is the node's key. It is re-created on every insert after it (its `next` changes) and
 on every update of its scripts, and never removed, so a key has one row per version in its registry. Reads take only the configured
-registries, and the current node of a key is its latest row there by `slot`, then `tx_index`, then `output_index` (two registries can each
+registries, and the current node of a key is its latest row there by `slot`, then `ledger_tx_index`, then `output_index` (two registries can each
 hold a node of the key in one transaction). No row is updated in place. Filled by `Cip113Processor` from `AddressUtxoEvent`, not from the utxo store's tables, so it does not
 depend on the utxo store's pruning, indexes or plugin filters. Mainnet has 9 node outputs so far (2026-11-24), a few kB.
 
@@ -179,7 +180,8 @@ payment credential is the registry policy ID) and it holds the registry NFT of i
 | `registry_policy_id` | `VARCHAR(56)` NOT NULL | The policy of the registry NFT the node holds: which registry it belongs to. Reads take only the configured registries. |
 | `slot` | `BIGINT` NOT NULL | |
 | `tx_hash` | `VARCHAR(64)` NOT NULL | PK component: each version is its own row. |
-| `tx_index` | `INTEGER` NOT NULL | Orders two versions of a node in the same slot. Not part of the key. |
+| `tx_index` | `INTEGER` NOT NULL | The transaction's index in its block; a sub-transaction has its parent's. |
+| `ledger_tx_index` | `INTEGER` NOT NULL | The transaction's position in the order the ledger applies the block; a sub-transaction comes before its parent. Orders two versions of a node in the same slot. Not part of the key. Added in `V0_1700_5`. |
 | `output_index` | `INTEGER` NOT NULL | The output that carries the node. |
 | `next` | `VARCHAR(64)` NOT NULL | The next key in the sorted list, or the `0xff` sentinel after the last node. Reserved in H2 and MySQL: quoted there. |
 | `minting_logic_script`, `transfer_logic_script`, `third_party_transfer_logic_script`, `unfracking_logic_script` | `VARCHAR(56)` | The 28-byte hash of each credential, key or script (which one is not kept: the API does not serve it). `NULL` when absent; a `NULL` unfracking script means unfracking is forbidden. |

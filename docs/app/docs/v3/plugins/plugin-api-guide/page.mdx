@@ -1326,6 +1326,7 @@ These domain classes are used specifically in event contexts and are not part of
 txInputOutput.txHash     // String: Transaction hash
 txInputOutput.inputs     // List<TxInput>: Transaction inputs
 txInputOutput.outputs    // List<AddressUtxo>: Transaction outputs
+txInputOutput.ledgerTxIndex // Integer: Position in the order the ledger applies the block; a sub-transaction comes before its parent
 ```
 
 #### `TxCertificates`
@@ -1351,6 +1352,7 @@ txCerts.certificates     // List<Certificate>: Certificate data (yaci-core)
 ```mvel
 // Transaction reference
 txMintBurn.txHash        // String: Transaction hash
+txMintBurn.txIndex       // Integer: Position of the transaction in the block; a sub-transaction has its parent's
 txMintBurn.amounts       // List<Amount>: Asset amounts (see [`Amount`](#amount))
 ```
 

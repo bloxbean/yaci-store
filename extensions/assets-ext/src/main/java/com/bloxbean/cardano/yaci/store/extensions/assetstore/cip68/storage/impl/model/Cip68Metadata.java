@@ -58,12 +58,19 @@ public class Cip68Metadata {
     private String txHash;
 
     /**
-     * Index of the producing transaction within its block. Not part of the primary key; kept as
-     * an ordering column so the latest row is resolved deterministically by
-     * {@code ORDER BY slot DESC, tx_index DESC} (disambiguating same-slot intra-block updates).
+     * Index of the producing transaction within its block. A sub-transaction has its parent's.
      */
     @Column(name = "tx_index", nullable = false)
     private Integer txIndex;
+
+    /**
+     * Position of the producing transaction in the order the ledger applies its block; a sub-transaction
+     * comes before its parent. Not part of the primary key; kept as an ordering column so the latest row is
+     * resolved deterministically by {@code ORDER BY slot DESC, ledger_tx_index DESC} (disambiguating
+     * same-slot intra-block updates).
+     */
+    @Column(name = "ledger_tx_index", nullable = false)
+    private Integer ledgerTxIndex;
 
     /**
      * CIP-68 label: 222 (NFT), 333 (FT), 444 (RFT). Set by Cip68Processor based on the

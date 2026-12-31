@@ -81,7 +81,7 @@ public class ByronUtxoProcessor {
 
             //publish event
             if (outputAddressUtxos.size() > 0)
-                txInputOutputList.add(new TxInputOutput(byronTx.getTxHash(), spentOutputs, outputAddressUtxos));
+                txInputOutputList.add(new TxInputOutput(byronTx.getTxHash(), spentOutputs, outputAddressUtxos, currentTxIndex));
         }
 
         publisher.publishEvent(new AddressUtxoEvent(metadata, txInputOutputList));

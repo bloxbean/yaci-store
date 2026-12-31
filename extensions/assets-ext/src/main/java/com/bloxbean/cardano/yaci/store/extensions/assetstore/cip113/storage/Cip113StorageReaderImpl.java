@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
  * empty.
  * <p>
  * Only the nodes of the configured registries count. A policy registered in more than one of them is served from its
- * most recent node: the latest by slot, then transaction index, then output index.
+ * most recent node: the latest by slot, then ledger position of the transaction, then output index.
  */
 @RequiredArgsConstructor
 public class Cip113StorageReaderImpl implements Cip113StorageReader {
@@ -32,7 +32,7 @@ public class Cip113StorageReaderImpl implements Cip113StorageReader {
         if (!cip113Configuration.isEnabled() || policyId == null || policyId.isEmpty()) {
             return Optional.empty();
         }
-        return registryNodeRepository.findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescTxIndexDescOutputIndexDesc(
+        return registryNodeRepository.findFirstByKeyAndRegistryPolicyIdInOrderBySlotDescLedgerTxIndexDescOutputIndexDesc(
                         policyId.toLowerCase(Locale.ROOT), cip113Configuration.getRegistryNftPolicyIds())
                 .map(Cip113StorageReaderImpl::toExtension);
     }

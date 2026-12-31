@@ -20,4 +20,17 @@ public class TxInputOutput {
     private String txHash;
     private List<TxInput> inputs;
     private List<AddressUtxo> outputs;
+
+    /** Position in the order the ledger applies the block. A sub-transaction comes before its parent. */
+    private Integer ledgerTxIndex;
+
+    /**
+     * Equals the outputs' txIndex if the event does not set it, as for an event from an older publisher; null if there
+     * is no output either.
+     */
+    public Integer getLedgerTxIndex() {
+        if (ledgerTxIndex != null || outputs == null || outputs.isEmpty())
+            return ledgerTxIndex;
+        return outputs.get(0).getTxIndex();
+    }
 }

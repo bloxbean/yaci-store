@@ -75,11 +75,12 @@ public class UtxoProcessor {
             for (var appliedTransaction : event.appliedTransactions()) {
                 Transaction transaction = appliedTransaction.transaction();
                 int txIndex = appliedTransaction.txIndex();
+                int ledgerTxIndex = appliedTransaction.ledgerTxIndex();
                 Optional<TxInputOutput> txInputOutputOptional;
                 if (transaction.isInvalid()) {
-                    txInputOutputOptional = handleInvalidTransaction(event.getMetadata(), transaction, txIndex);
+                    txInputOutputOptional = handleInvalidTransaction(event.getMetadata(), transaction, txIndex, ledgerTxIndex);
                 } else {
-                    txInputOutputOptional = handleValidTransaction(event.getMetadata(), transaction, txIndex);
+                    txInputOutputOptional = handleValidTransaction(event.getMetadata(), transaction, txIndex, ledgerTxIndex);
                 }
                 txInputOutputOptional.ifPresent(txInputOutputs::add);
             }
@@ -98,7 +99,8 @@ public class UtxoProcessor {
         }
     }
 
-    private Optional<TxInputOutput> handleValidTransaction(EventMetadata metadata, Transaction transaction, int txIndex) {
+    private Optional<TxInputOutput> handleValidTransaction(EventMetadata metadata, Transaction transaction, int txIndex,
+                                                           int ledgerTxIndex) {
         if (transaction.isInvalid())
             return Optional.empty();
 
@@ -128,14 +130,15 @@ public class UtxoProcessor {
 
         //publish event
         if (outputAddressUtxos.size() > 0 || spentOutupts.size() > 0)
-            return Optional.of(new TxInputOutput(transaction.getTxHash(), spentOutupts, outputAddressUtxos));
+            return Optional.of(new TxInputOutput(transaction.getTxHash(), spentOutupts, outputAddressUtxos, ledgerTxIndex));
         else {
             log.warn("No input or output found for transaction: " + transaction.getTxHash());
             return Optional.empty();
         }
     }
 
-    private Optional<TxInputOutput> handleInvalidTransaction(EventMetadata metadata, Transaction transaction, int txIndex) {
+    private Optional<TxInputOutput> handleInvalidTransaction(EventMetadata metadata, Transaction transaction, int txIndex,
+                                                           int ledgerTxIndex) {
         if (!transaction.isInvalid())
             return Optional.empty();
 
@@ -174,7 +177,7 @@ public class UtxoProcessor {
 
         List<AddressUtxo> outputs = collateralOutputUtxo != null? List.of(collateralOutputUtxo) : Collections.emptyList();
 
-        return Optional.of(new TxInputOutput(transaction.getTxHash(), collateralInputUtxos, outputs));
+        return Optional.of(new TxInputOutput(transaction.getTxHash(), collateralInputUtxos, outputs, ledgerTxIndex));
     }
 
     private AddressUtxo getAddressUtxo(@NonNull EventMetadata eventMetadata, @NonNull Utxo utxo, int txIndex) {

@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 /**
  * One version of a CIP-113 registry node: the output that carries it (ADR 0011). A node is re-created on every insert
  * after it and every update, so a key has one row per version in its registry, and its current node is the latest by
- * {@code slot}, then {@code tx_index}, over the configured registries. No row is updated in place.
+ * {@code slot}, then {@code ledger_tx_index}, over the configured registries. No row is updated in place.
  */
 @Entity
 @Table(name = "cip113_registry_node")
@@ -53,9 +53,16 @@ public class Cip113RegistryNode {
     @EqualsAndHashCode.Include
     private String txHash;
 
-    /** Index of the transaction in its block: orders two versions of a node in the same slot. Not part of the key. */
+    /** Index of the transaction in its block; a sub-transaction has its parent's. */
     @Column(name = "tx_index", nullable = false)
     private Integer txIndex;
+
+    /**
+     * Position of the transaction in the order the ledger applies the block: orders two versions of a node in the same
+     * slot. A sub-transaction comes before its parent. Not part of the key.
+     */
+    @Column(name = "ledger_tx_index", nullable = false)
+    private Integer ledgerTxIndex;
 
     @Column(name = "output_index", nullable = false)
     private Integer outputIndex;

@@ -61,7 +61,7 @@ class AddressTxAmountProcessorTest {
         var input = TxInput.builder().txHash("funding").outputIndex(0).spentTxHash("child").build();
 
         processor.processAddressUtxoEvent(new AddressUtxoEvent(metadata,
-                List.of(new TxInputOutput("child", List.of(input), List.of()))));
+                List.of(new TxInputOutput("child", List.of(input), List.of(), 0))));
         processor.handleRemainingTxInputOuputs(new PreCommitEvent(metadata));
 
         return saved;
