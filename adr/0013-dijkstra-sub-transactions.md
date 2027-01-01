@@ -7,9 +7,10 @@ occupies one position in the block and pays the fee once.
 ## Status
 
 [The maintainers chose the single-table model][decision] on December 22,
-2026. This ADR is a draft. How Store records ledger order and recovers
-from partial writes remains open. The [integration branch][tracking] is a
-separate decision.
+2026. This draft incorporates [Huy's analysis of ordering and recovery][review].
+The implementation is under review in [core and UTxOs][core],
+[certificates and governance][certs], and [mint and metadata][mint].
+The [integration branch][tracking] is a separate decision.
 
 ## Why child identity matters
 
@@ -47,7 +48,7 @@ and `tx_index` to the child. Keep each body's effects under its own hash.
 
 For block `A, B{C1, C2}, D`, the [ledger applies the children][ledger] in
 [encoded order][sequence] before B. The last column illustrates the
-required order. Its storage is open.
+required order. The core event layer assigns it once per block.
 
 | Body | `parent_tx_hash` | `tx_index` | `sub_tx_index` | Application order |
 | --- | --- | ---: | ---: | ---: |
@@ -125,29 +126,51 @@ foreign key or cascading delete.
   preserve the earlier application. Coordinate occurrence tracking with
   [the EB provenance proposal][provenance].
 
-## Open implementation questions
+## Ordering within a block
 
-Two decisions need evidence from the actual writers. The outcomes below
-apply regardless of the mechanism chosen.
+Keep the public `tx_index` and each body's certificate indexes unchanged.
+Use `ledger_tx_index` on effect tables where the relative order of two
+bodies determines the result. In the example above, C1, C2, and B occupy
+positions 1, 2, and 3. D still has block index 2. On `transaction`, order by
+`tx_index` and then `sub_tx_index` with the parent last in ascending order.
+Reverse both keys and the null placement for descending pages.
 
-1. **How is ledger order stored?** Evaluate an internal `ledger_tx_index`
-   or an equivalent shared ordering for delegation, deregistration, stake
-   snapshots, and governance. Keep `tx_index` as the block position.
-   Certificate indexes restart in each body. If C1 delegates at index 6,
-   C2 at 0, and B at 0 for the same stake key, B wins. If B omits its
-   delegation, C2 wins. Compare certificate indexes only within one body.
-2. **How do writers recover from a partial write?** The [UTxO listener][utxo]
-   runs at order 2 and the [transaction listener][txn] at order 3.
-   [Parallel sync][parallel] also dispatches other effects asynchronously.
-   Identify the commit and restart boundaries in both modes. Interrupt
-   processing after one writer commits but before another finishes.
-   Restart and replay the block. The final state and checkpoint must match
-   a clean run, including when an existing transaction row would otherwise
-   mask missing effects.
+Compare certificate indexes only within one body. If C1 delegates at
+certificate index 6, C2 at 0, and B at 0 for the same stake key, B wins.
+If B omits its delegation, C2 wins. Use the same order across tables so
+a parent's DRep unregistration supersedes its child's earlier vote.
+A later metadata update in the parent also supersedes a child's update.
+
+For data that predates nested transactions, initialize `ledger_tx_index`
+from `tx_index`, including when restoring old snapshots. Update the
+delegation snapshot index and measure migration time and locks on a
+mainnet-sized database before rollout.
+
+## Recovery after a partial write
+
+In [sequential sync][parallel], the block writers and cursor commit
+together. In parallel sync, listeners can commit independently. The
+cursor advances only after the batch completes. In both modes, the
+cursor determines what is complete. An existing transaction row alone
+cannot establish that its UTxOs, certificates, or other effects committed.
+
+Record the enclosing block's slot on every child effect. A writer failure
+can stop sync with a partial batch still visible until restart. On
+[startup][restart], roll back above the last committed cursor, discard
+pending in-memory effects, and fetch again. Treat a stopped writer as
+unhealthy even if its HTTP endpoint still answers.
+
+To verify recovery, interrupt the [UTxO writer][utxo] and the
+[transaction writer][txn] at different commit boundaries. Restart and
+compare the rows, spends, and cursor with a clean run. Repeat with the
+later block's UTxOs and the earlier block's transactions committed first.
+The [core PR][core] reports a PostgreSQL replay and a live interrupted
+Musashi sync through block 7,300. Recheck any additional writers in the
+same configuration used for deployment.
 
 ## Verification
 
-The six existing tests exercise the earlier companion-table projection
+The baseline tests exercise the earlier companion-table projection
 on one JDBC connection. They document fixture identity, ordering, and
 accounting. The `transaction_child` table, cascading delete, and
 parent-first inserts belong to that earlier design. These tests do not
@@ -244,6 +267,11 @@ both sequential and parallel sync.
    10,000 ADA output, and a 200,000-lovelace fee.
 
 [decision]: https://github.com/bloxbean/yaci-store/pull/1493#issuecomment-7942112830
+[review]: https://github.com/bloxbean/yaci-store/pull/1493#issuecomment-8031100214
+[core]: https://github.com/bloxbean/yaci-store/pull/1524
+[certs]: https://github.com/bloxbean/yaci-store/pull/1528
+[mint]: https://github.com/bloxbean/yaci-store/pull/1541
+[restart]: ../components/core/src/main/java/com/bloxbean/cardano/yaci/store/core/service/StartService.java
 [tracking]: https://github.com/bloxbean/yaci-store/issues/1483
 [payment]: https://github.com/bloxbean/yaci-store/issues/1425#issuecomment-7409597641
 [fixture]: ../stores/utxo/src/test/resources/nested-transaction/musashi-59625.hex
