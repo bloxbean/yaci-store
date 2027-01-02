@@ -28,10 +28,11 @@ import static com.bloxbean.cardano.yaci.store.script.jooq.Tables.DATUM;
 public class DatumStorageImpl implements DatumStorage {
     private final static String PLUGIN_SCRIPT_DATUM_SAVE = "script.datum.save";
 
-    //The blocks of a batch are processed in parallel, so a later block can save a datum first. Keep the datum of the
-    //lowest slot, and within a slot the one saved first, as the transactions of a block are processed in order.
-    private static final BinaryOperator<Datum> FIRST_DATUM =
-            BinaryOperator.minBy(Comparator.comparing(Datum::getSlot, Comparator.nullsLast(Comparator.naturalOrder())));
+    //The blocks of a batch are processed in parallel, and datums and redeemer data come from different processors,
+    //so a later transaction can save a datum first. Keep the datum of the earliest transaction.
+    private static final BinaryOperator<Datum> FIRST_DATUM = BinaryOperator.minBy(
+            Comparator.comparing(Datum::getSlot, Comparator.nullsLast(Comparator.<Long>naturalOrder()))
+                    .thenComparing(Datum::getTxIndex, Comparator.nullsLast(Comparator.<Integer>naturalOrder())));
 
     private final DatumRepository datumRepository;
     private final DSLContext dsl;
