@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
-import java.util.stream.Collectors;
+import java.util.function.BinaryOperator;
 
 import static com.bloxbean.cardano.yaci.store.common.util.ListUtil.partition;
 import static com.bloxbean.cardano.yaci.store.script.jooq.Tables.DATUM;
@@ -27,6 +27,12 @@ import static com.bloxbean.cardano.yaci.store.script.jooq.Tables.DATUM;
 @Slf4j
 public class DatumStorageImpl implements DatumStorage {
     private final static String PLUGIN_SCRIPT_DATUM_SAVE = "script.datum.save";
+
+    //The blocks of a batch are processed in parallel, and datums and redeemer data come from different processors,
+    //so a later transaction can save a datum first. Keep the datum of the earliest transaction.
+    private static final BinaryOperator<Datum> FIRST_DATUM = BinaryOperator.minBy(
+            Comparator.comparing(Datum::getSlot, Comparator.nullsLast(Comparator.<Long>naturalOrder()))
+                    .thenComparing(Datum::getTxIndex, Comparator.nullsLast(Comparator.<Integer>naturalOrder())));
 
     private final DatumRepository datumRepository;
     private final DSLContext dsl;
@@ -37,7 +43,7 @@ public class DatumStorageImpl implements DatumStorage {
 
     private TransactionTemplate transactionTemplate;
 
-    private Set<Datum> datumCache = Collections.synchronizedSet(new HashSet<>());
+    private final Map<String, Datum> datumCache = Collections.synchronizedMap(new HashMap<>());
 
     public DatumStorageImpl(DatumRepository datumRepository, DSLContext dsl, ParallelExecutor executorHelper, StoreProperties storeProperties,
                             PlatformTransactionManager transactionManager) {
@@ -61,11 +67,9 @@ public class DatumStorageImpl implements DatumStorage {
     public void saveAll(Collection<Datum> datumList) {
         if (datumList == null || datumList.isEmpty()) return;
 
-        datumList = datumList.stream()
-                        .filter(datum -> !StringUtil.isEmpty(datum.getDatum()))
-                                .collect(Collectors.toSet());
-
-        datumCache.addAll(datumList);
+        datumList.stream()
+                .filter(datum -> !StringUtil.isEmpty(datum.getDatum()))
+                .forEach(datum -> datumCache.merge(datum.getHash(), datum, FIRST_DATUM));
     }
 
     @Transactional
@@ -77,9 +81,9 @@ public class DatumStorageImpl implements DatumStorage {
             LocalDateTime localDateTime = LocalDateTime.now();
 
             if (datumCache.size() <= storeProperties.getDbBatchSize() || !storeProperties.isDbParallelInsert()) {
-                saveDatumsInPartition(datumCache.stream().toList(), localDateTime);
+                saveDatumsInPartition(datumCache.values().stream().toList(), localDateTime);
             } else {
-               List<List<Datum>> partitions = partition(datumCache.stream().toList(), storeProperties.getDbBatchSize());
+               List<List<Datum>> partitions = partition(datumCache.values().stream().toList(), storeProperties.getDbBatchSize());
                List<Future> futures = new ArrayList<>();
                 for (var partition: partitions) {
                     var future = CompletableFuture.supplyAsync(() -> {

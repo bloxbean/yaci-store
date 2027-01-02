@@ -37,12 +37,13 @@ public class OutputDatumProcessor {
     @EventListener
     @Transactional
     public void handleOutputDatumInTransaction(TransactionEvent transactionEvent) {
-        for (Transaction transaction : transactionEvent.getTransactions()) {
-            handleOutputDatums(transactionEvent.getMetadata(), transaction);
+        List<Transaction> transactions = transactionEvent.getTransactions();
+        for (int txIndex = 0; txIndex < transactions.size(); txIndex++) {
+            handleOutputDatums(transactionEvent.getMetadata(), transactions.get(txIndex), txIndex);
         }
     }
 
-    private void handleOutputDatums(EventMetadata metadata, Transaction transaction) {
+    private void handleOutputDatums(EventMetadata metadata, Transaction transaction, int txIndex) {
         //Get both inline datum / datum hash from outputs
         List<OutputDatumContext> outputDatumContexts = AppliedOutput.from(transaction)
                 .map(appliedOutput -> {
@@ -78,6 +79,7 @@ public class OutputDatumProcessor {
             if (log.isTraceEnabled())
                 log.trace("Found datumList >> " + datumList.size());
 
+            datumList.forEach(datum -> datum.setTxIndex(txIndex));
             datumStorage.saveAll(datumList);
         }
 

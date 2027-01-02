@@ -80,8 +80,9 @@ public class ScriptRedeemerDatumProcessor {
         if (transactionEvent.getMetadata().isParallelMode()) //Skip when parallel mode as it will be handled by BlockCacheProcessedEvent
             return;
 
-        for (Transaction transaction : transactionEvent.getTransactions()) {
-            handleScriptTransaction(transactionEvent.getMetadata(), transaction);
+        List<Transaction> transactions = transactionEvent.getTransactions();
+        for (int txIndex = 0; txIndex < transactions.size(); txIndex++) {
+            handleScriptTransaction(transactionEvent.getMetadata(), transactions.get(txIndex), txIndex);
         }
     }
 
@@ -110,8 +111,9 @@ public class ScriptRedeemerDatumProcessor {
 
     private void processBlockPartition(List<BatchBlock> blockCacheList) {
         blockCacheList.stream().parallel().forEach(SyncSessionContext.propagating((BatchBlock blockCache) -> {
-            for (Transaction transaction : blockCache.getTransactions()) {
-                handleScriptTransaction(blockCache.getMetadata(), transaction);
+            List<Transaction> transactions = blockCache.getTransactions();
+            for (int txIndex = 0; txIndex < transactions.size(); txIndex++) {
+                handleScriptTransaction(blockCache.getMetadata(), transactions.get(txIndex), txIndex);
             }
         }));
     }
@@ -122,8 +124,9 @@ public class ScriptRedeemerDatumProcessor {
      *
      * @param metadata
      * @param transaction
+     * @param txIndex position of the transaction in the block
      */
-    private void handleScriptTransaction(EventMetadata metadata, Transaction transaction) {
+    private void handleScriptTransaction(EventMetadata metadata, Transaction transaction, int txIndex) {
         if (transaction.isInvalid())
             return;
 
@@ -193,6 +196,7 @@ public class ScriptRedeemerDatumProcessor {
                             .datum(redeemer.getData().getCbor())
                             .createdAtTx(transaction.getTxHash())
                             .slot(metadata.getSlot())
+                            .txIndex(txIndex)
                             .build())
                     .toList();
 
